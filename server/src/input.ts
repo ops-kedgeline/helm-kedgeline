@@ -1,0 +1,121 @@
+// Checks for everything that comes in from outside.
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { ASK_LINES, OPTION_MAX, wrap } from "../../shared/contract.ts";
+import { tidy } from "./text.ts";
+
+const name = z.string().trim().min(1).max(100);
+const key = z.string().min(1).max(200);
+const urgency = z.enum(["low", "normal", "high"]);
+const seconds = z.int().min(1).max(365 * 24 * 3600);
+const shown = z.string().refine((text) => tidy(text) !== "", "must not be empty");
+
+export const NewCard = z.object({
+  text: shown,
+  source: name,
+  body: z.string().nullish(),
+  urgency: urgency.default("normal"),
+  dedupe_key: key.nullish(),
+  ttl_s: seconds.nullish(),
+});
+
+export const NewAsk = z.object({
+  question: shown
+    .transform(tidy)
+    .refine((text) => wrap(text).length <= ASK_LINES, `needs more than ${ASK_LINES} lines on the glasses, make it shorter`),
+  options: z
+    .array(shown.transform((text) => tidy(text).replaceAll("\n", " ")).refine((o) => o.length <= OPTION_MAX, `must be at most ${OPTION_MAX} characters`))
+    .min(2, "must have 2 or 3 choices")
+    .max(3, "must have 2 or 3 choices")
+    .refine((options) => new Set(options).size === options.length, "must all be different"),
+  source: name,
+  body: z.string().nullish(),
+  urgency: urgency.default("normal"),
+  confirm: z.boolean().default(false),
+  ttl_s: seconds.default(3600),
+  idempotency_key: key.nullish(),
+});
+
+export const Answer = z.object({ option: z.int().min(0) });
+
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as "22:00"');
+
+// Strict, because a misspelt condition would otherwise make a rule match every card.
+export const Gate = z.strictObject({
+  rules: z
+    .array(
+      z.strictObject({
+        source: name.optional(),
+        urgency: urgency.optional(),
+        contains: z.string().min(1).max(200).optional(),
+        action: z.enum(["now", "hold", "drop"]),
+      }),
+    )
+    .max(200),
+  quiet: z
+    .strictObject({ start: clock, end: clock, timezone: z.string().refine(isTimezone, "must be a name such as Europe/London") })
+    .refine((quiet) => quiet.start !== quiet.end, "must start and end at different times")
+    .nullable(),
+  max_now_per_hour: z.int().min(0).max(1000),
+});
+
+function isTimezone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const NewHook = z.object({ name, template: z.string().trim().min(1).max(1000).nullish() });
+
+const battery = z.int().min(0).max(100);
+export const Event = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("delivered"), event_id: key, card_id: key, battery: battery.optional() }),
+  z.object({ type: z.literal("timeout"), event_id: key, card_id: key }),
+  z.object({ type: z.literal("later"), event_id: key, card_id: key }),
+  z.object({ type: z.literal("answer"), event_id: key, card_id: key, option: z.int().min(0) }),
+  z.object({ type: z.literal("status"), event_id: key, battery }),
+]);
+
+export const GlanceRequest = z.object({ event_id: key });
+
+const wait = z.coerce.number().int().min(0).max(25).default(0);
+export const WaitQuery = z.object({ wait });
+export const ListQuery = z.object({
+  status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]).optional(),
+  kind: z.enum(["info", "ask"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  before: z.uuid().optional(),
+});
+
+/** 400 when the body is not JSON. */
+export async function readJson(c: Context): Promise<unknown> {
+  const raw = await c.req.text();
+  try {
+    // Postgres cannot store NUL characters or half emoji, so take them out here, once.
+    return JSON.parse(raw, (_, v) => (typeof v === "string" ? v.replaceAll("\0", "").toWellFormed() : v));
+  } catch {
+    throw new HTTPException(400, { message: "The body must be JSON." });
+  }
+}
+
+/** 422 when the body is JSON but not what the route needs. */
+export const readBody = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> =>
+  check(schema, await readJson(c), 422);
+
+export const readQuery = <T extends z.ZodType>(c: Context, schema: T): z.output<T> => {
+  // An empty value, as in `?status=`, means not given.
+  const given = Object.entries(c.req.query()).filter(([, value]) => value !== "");
+  return check(schema, Object.fromEntries(given), 400);
+};
+
+function check<T extends z.ZodType>(schema: T, value: unknown, status: 400 | 422): z.output<T> {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  const issue = result.error.issues[0];
+  const where = issue.path.length ? issue.path.join(".") : "The request";
+  throw new HTTPException(status, { message: `${where}: ${issue.message}.` });
+}

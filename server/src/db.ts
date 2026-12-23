@@ -1,0 +1,110 @@
+import { PGlite } from "@electric-sql/pglite";
+import { mkdirSync } from "node:fs";
+import pg from "pg";
+
+export interface Sql {
+  query<T>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+export interface Db extends Sql {
+  transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+const SCHEMA = [
+  // Stops two starting servers from creating the same table at once.
+  `select pg_advisory_xact_lock(4256)`,
+  `create table if not exists cards (
+    seq bigint generated always as identity primary key,
+    id text not null unique,
+    kind text not null,
+    text text not null,
+    body text,
+    source text not null,
+    urgency text not null,
+    options jsonb not null,
+    confirm boolean not null,
+    status text not null,
+    gate_reason text not null,
+    answer int,
+    answered_via text,
+    repeats int not null default 0,
+    created_at timestamptz not null,
+    delivered_at timestamptz,
+    answered_at timestamptz,
+    expires_at timestamptz,
+    lit boolean not null,
+    dedupe_key text,
+    idempotency_key text unique
+  )`,
+  `create index if not exists cards_open on cards (kind, status) where status in ('queued', 'held', 'delivered')`,
+  `create index if not exists cards_created on cards (created_at)`,
+  `create index if not exists cards_dedupe on cards (source, dedupe_key) where dedupe_key is not null`,
+  `create table if not exists hooks (
+    id text primary key,
+    name text not null,
+    template text,
+    secret_hash text not null,
+    created_at timestamptz not null,
+    last_used_at timestamptz
+  )`,
+  // Events already handled, so that retries do nothing. Glances keep their result.
+  `create table if not exists device_events (
+    type text not null,
+    event_id text not null,
+    result jsonb,
+    created_at timestamptz not null,
+    primary key (type, event_id)
+  )`,
+  // One row. Locking it is what makes changes to cards take turns (see store.ts).
+  `create table if not exists state (
+    id int primary key check (id = 1),
+    gate jsonb not null,
+    last_seen_at timestamptz,
+    battery int
+  )`,
+  `insert into state (id, gate) values (1, '{"rules": [], "quiet": null, "max_now_per_hour": 12}')
+    on conflict (id) do nothing`,
+];
+
+/** Opens Postgres for a URL, or embedded PGlite for a folder ("memory://" keeps nothing). */
+export async function openDatabase(where: { url: string } | { dir: string }): Promise<Db> {
+  const db = "url" in where ? openPostgres(where.url) : await openPglite(where.dir);
+  await db.transaction(async (sql) => {
+    for (const statement of SCHEMA) await sql.query(statement);
+  });
+  return db;
+}
+
+async function openPglite(dir: string): Promise<Db> {
+  if (!dir.startsWith("memory://")) mkdirSync(dir, { recursive: true });
+  return PGlite.create(dir);
+}
+
+const on = (target: pg.Pool | pg.PoolClient): Sql => ({
+  query: async <T>(text: string, params?: unknown[]) => ({ rows: (await target.query(text, params)).rows as T[] }),
+});
+
+function openPostgres(url: string): Db {
+  // An open connection keeps both Neon and Railway awake, so let go of idle ones quickly.
+  const pool = new pg.Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
+  pool.on("error", (error) => console.error("An idle database connection failed:", error.message));
+  return {
+    ...on(pool),
+    async transaction(work) {
+      const client = await pool.connect();
+      let broken = false;
+      try {
+        await client.query("begin");
+        const result = await work(on(client));
+        await client.query("commit");
+        return result;
+      } catch (error) {
+        await client.query("rollback").catch(() => (broken = true));
+        throw error;
+      } finally {
+        client.release(broken);
+      }
+    },
+    close: () => pool.end(),
+  };
+}

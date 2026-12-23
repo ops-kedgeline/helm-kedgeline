@@ -1,0 +1,325 @@
+// The four tools agents see. Descriptions are written for the agent that reads them.
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { ASK_LINES, CARD_LINES, COLS, OPTION_MAX, toAscii, wrap, type Card } from "../../shared/contract.ts";
+import { HelmError, type HelmClient, type NewAsk } from "./client.ts";
+
+const POLL_S = 25; // the API's longest wait
+const DEFAULT_WAIT_S = 45; // many MCP clients give up after 60 seconds
+const MAX_WAIT_S = 600;
+const RETRY_MS = 1000;
+
+const STATUS = z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]);
+
+const common = {
+  source: z.string().min(1).default("agent").describe("Your own short, stable name, such as deploy-agent. The wearer's rules can match on it, so do not change it between calls."),
+  body: z.string().optional().describe("Longer details for the wearer to read later in the web app. Never shown on the glasses."),
+  ttl_s: z.number().int().positive().optional(),
+};
+
+const cardResult = {
+  id: z.string(),
+  status: STATUS,
+  gate_reason: z.string().describe("Why it was shown, held or dropped"),
+  shown_text: z.string().describe("The text as the glasses show it"),
+  cut: z.boolean().describe("True if the text was too long and was cut"),
+};
+
+const askResult = {
+  id: z.string().describe("Pass this to check_answer"),
+  status: STATUS,
+  answered: z.boolean(),
+  answer: z.string().nullable().describe("The option the wearer chose, or null. Null never means yes or no"),
+  answer_index: z.number().int().nullable().describe("Position of the answer in options, counting from 0"),
+  question: z.string(),
+  options: z.array(z.string()),
+  gate_reason: z.string(),
+  expires_at: z.string().nullable(),
+};
+
+const statusResult = {
+  battery: z.number().nullable().describe("Percent, or null if not known"),
+  last_seen_at: z.string().nullable().describe("ISO 8601 UTC, or null if never seen"),
+  open_questions: z.number(),
+  queued: z.number(),
+  held: z.number(),
+  shown_last_hour: z.number(),
+};
+
+const LINE_RULE = `lines of ${COLS} characters, wrapped at spaces, plain ASCII (other characters become "?")`;
+
+export function createHelmMcpServer(client: HelmClient): McpServer {
+  const server = new McpServer(
+    { name: "helm", version: "0.1.0" },
+    {
+      instructions:
+        "These tools reach a person through their smart glasses. The screen is tiny and lighting it drains a small battery, so send little: one short card beats several, and nothing beats a card they do not need.",
+    },
+  );
+
+  server.registerTool(
+    "show_card",
+    {
+      title: "Show a card on the glasses",
+      description: `Put a short piece of information in front of the wearer. They cannot reply to it; use ask_user when you need an answer.
+
+Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 8 words, for example "Deploy done. 0 errors, 4m 12s". Longer text is cut; put details in body.
+
+Lighting the glasses costs battery. Send one short card at the end, not several along the way, and skip anything the wearer would not miss.
+
+The wearer's rules decide what happens, so read the status in the result:
+- queued: goes to the glasses now.
+- held: waits until the wearer next looks. This is normal and not a failure. Do not send it again or raise the urgency to get past it.
+- dropped: the rules said not to show it. It stays in the history. Do not send it again.`,
+      inputSchema: {
+        text: z.string().min(1).describe(`What the glasses show, at most ${CARD_LINES} lines of ${COLS} characters`),
+        source: common.source,
+        body: common.body,
+        urgency: z.enum(["low", "normal", "high"]).default("normal").describe("high asks to light the glasses now: only for something the wearer must act on soon. normal and low usually wait for the next look."),
+        dedupe_key: z.string().min(1).optional().describe("A name for the thing this card is about, such as build-main. Another card with the same source and dedupe_key soon after updates the first one instead of adding a card. Use it for status that changes, and when you may retry."),
+        ttl_s: common.ttl_s.describe("Seconds until the card is no longer worth showing"),
+      },
+      outputSchema: cardResult,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (input, { signal }) => {
+      const card = await client.createCard(input, signal);
+      const cut = wrap(toAscii(input.text)).length > CARD_LINES;
+      const sentences = [describeCard(card)];
+      if (card.repeats > 0) sentences.push("It was merged into an earlier card with the same dedupe_key.");
+      if (cut) {
+        sentences.push(`The text was too long for ${CARD_LINES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
+        sentences.push("The full text is in the web app.");
+      }
+      return reply(sentences.join(" "), { id: card.id, status: card.status, gate_reason: card.gate_reason, shown_text: card.text, cut });
+    },
+  );
+
+  server.registerTool(
+    "ask_user",
+    {
+      title: "Ask the wearer a question",
+      description: `Ask the wearer to choose between 2 or 3 short options, and wait for the answer.
+
+Limits: the question gets ${ASK_LINES} ${LINE_RULE}. Each option is at most ${OPTION_MAX} characters, and all must differ. Example: question "Deploy v2.3 to production?", options ["Deploy", "Wait"]. A question that does not fit is refused, not cut.
+
+Each question lights the glasses and interrupts a person. Ask only when you need their decision, and ask one question instead of several.
+
+Waiting: returns as soon as there is an answer, or after wait_s seconds. "Not answered yet" is a normal result: the question stays open, so carry on with other work and use check_answer with the id later. To wait longer, call ask_user again with the same idempotency_key and the same question. A status of held is not a failure either; the wearer sees the question the next time they look. Never treat silence, a dismissed question or an expired question as a yes, and do not pick an option yourself.
+
+Set confirm to true when a wrong press would be hard to undo, such as deleting, paying, sending or deploying. The wearer then has to approve the choice a second time. Leave it off otherwise, since it keeps the screen lit for longer.`,
+      inputSchema: {
+        question: z.string().min(1).describe(`At most ${ASK_LINES} lines of ${COLS} characters`),
+        options: z.array(z.string().min(1)).min(2).max(3).describe(`2 or 3 different answers, at most ${OPTION_MAX} characters each, most likely first`),
+        source: common.source,
+        body: common.body,
+        urgency: z.enum(["low", "normal", "high"]).default("normal").describe("high also gets past quiet hours and the hourly limit: only when waiting would cause harm."),
+        confirm: z.boolean().default(false).describe("Require a second press. For choices that are hard to undo."),
+        wait_s: z.number().int().min(0).max(MAX_WAIT_S).default(DEFAULT_WAIT_S).describe(`Seconds to wait for the answer, 0 to ${MAX_WAIT_S}. 0 asks and returns at once. Keep it below your client's tool timeout, which is often 60.`),
+        ttl_s: common.ttl_s.describe("Seconds until the question expires unanswered. The default is 3600."),
+        idempotency_key: z.string().min(1).optional().describe("Makes retries safe: a call with a key that was used before returns to that first question, and its answer if there is one, instead of asking again. Choose a key that is unique to this decision, such as deploy-v2.3-run-81, and send the same one if the call fails or times out. Use a new key to really ask again. Without a key, every call is a new question."),
+      },
+      outputSchema: { ...askResult, idempotency_key: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ wait_s, ...input }, { signal, _meta, sendNotification }) => {
+      checkAsk(input.question, input.options);
+      const started = performance.now(); // unlike Date.now, never steps back
+      const elapsed = () => (performance.now() - started) / 1000;
+      const key = input.idempotency_key ?? randomUUID();
+
+      let card = await createAsk(client, { ...input, idempotency_key: key }, signal);
+      if (!sameAsk(card, input)) {
+        throw new Error(`Nothing was asked. The idempotency_key ${quote(key)} already belongs to a different question: ${quote(card.text)} with options ${card.options.map(quote).join(", ")}${card.confirm ? " and confirm on" : ""}. Use a new key for a new question.`);
+      }
+
+      const progressToken = _meta?.progressToken;
+      let problem: HelmError | undefined;
+      while (isOpen(card) && elapsed() < wait_s) {
+        if (progressToken !== undefined) {
+          await sendNotification({
+            method: "notifications/progress",
+            params: { progressToken, progress: elapsed(), total: wait_s, message: `${describeOpen(card)} Waiting for an answer.` },
+          });
+        }
+        const pollStarted = performance.now();
+        try {
+          card = await client.getCard(card.id, Math.min(POLL_S, Math.ceil(wait_s - elapsed())), signal);
+          problem = undefined;
+        } catch (error) {
+          signal.throwIfAborted();
+          if (!(error instanceof HelmError)) throw error;
+          problem = error;
+          if (!error.temporary) break;
+        }
+        // Never ask the server more than once a second, even if it replies early.
+        // The extra 2 ms are for timers that fire early, or it would look once more.
+        const pause = Math.min(RETRY_MS - (performance.now() - pollStarted), (wait_s - elapsed()) * 1000 + 2);
+        if (isOpen(card) && pause > 0) await sleep(pause, undefined, { signal });
+      }
+      if (problem) {
+        throw new Error(`The question was sent (id ${card.id}), but looking for the answer failed: ${problem.message} It is not known whether it was answered. Try check_answer with that id later; do not ask again.`);
+      }
+      return reply(describeAsk(card), { ...askFields(card), idempotency_key: key });
+    },
+  );
+
+  server.registerTool(
+    "check_answer",
+    {
+      title: "Check an earlier question",
+      description: `Look up a question you asked before with ask_user, by its id. Returns at once and does not light the glasses, so it is free for the wearer.
+
+If it is still not answered, do other work and check again after a minute or more. To wait for the answer instead, call ask_user again with the same question and idempotency_key. Never treat an unanswered, dismissed or expired question as a yes.`,
+      inputSchema: { id: z.string().min(1).describe("The id that ask_user returned") },
+      outputSchema: askResult,
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id }, { signal }) => {
+      const card = await client.getCard(id, 0, signal).catch((error: unknown) => {
+        if (error instanceof HelmError && error.status === 404) throw new Error(`There is no question with the id ${quote(id)}. Use the id that ask_user returned.`);
+        throw error;
+      });
+      if (card.kind !== "ask") throw new Error(`${quote(id)} is a card from show_card, not a question, so it has no answer.`);
+      return reply(describeAsk(card), askFields(card));
+    },
+  );
+
+  server.registerTool(
+    "glasses_status",
+    {
+      title: "Check the glasses",
+      description: "Battery level, when the glasses were last seen, and how many questions are still open. Does not light the glasses. Useful before asking something urgent, or when an answer is taking long. There is no need to call it before every card.",
+      outputSchema: statusResult,
+      annotations: { readOnlyHint: true },
+    },
+    async ({ signal }) => {
+      const { device, counts, now_last_hour } = await client.getStatus(signal);
+      const sentences = [
+        device.last_seen_at ? `The glasses were last seen ${ago(device.last_seen_at)}.` : "The glasses have not connected yet.",
+        device.battery === null ? "Their battery level is not known." : `Their battery was at ${device.battery}%.`,
+        `Open questions: ${counts.open_asks}. Queued to show now: ${counts.queued}. Held for the next look: ${counts.held}. Sent to light the glasses in the last hour: ${now_last_hour}.`,
+      ];
+      return reply(sentences.join(" "), {
+        battery: device.battery,
+        last_seen_at: device.last_seen_at,
+        open_questions: counts.open_asks,
+        queued: counts.queued,
+        held: counts.held,
+        shown_last_hour: now_last_hour,
+      });
+    },
+  );
+
+  return server;
+}
+
+/** Say exactly which text does not fit, before the server refuses it. */
+function checkAsk(question: string, options: string[]) {
+  const problems: string[] = [];
+  const lines = wrap(toAscii(question));
+  if (lines.length === 0) problems.push("The question is empty.");
+  if (lines.length > ASK_LINES) {
+    problems.push(`The question needs ${lines.length} lines and the limit is ${ASK_LINES} lines of ${COLS} characters. It wraps as: ${lines.join(" / ")}.`);
+  }
+  const clean = options.map((option) => toAscii(option).trim());
+  clean.forEach((option, i) => {
+    if (option === "") problems.push(`Option ${i + 1} is empty.`);
+    if (option.length > OPTION_MAX) problems.push(`Option ${i + 1}, ${quote(option)}, has ${option.length} characters and the limit is ${OPTION_MAX}.`);
+  });
+  if (new Set(clean).size < clean.length) problems.push("The options must all be different.");
+  if (problems.length > 0) throw new Error(`Nothing was asked. ${problems.join(" ")}`);
+}
+
+/** Create the question. The key makes it safe to try a second time after a lost reply. */
+async function createAsk(client: HelmClient, ask: NewAsk & { idempotency_key: string }, signal: AbortSignal): Promise<Card> {
+  try {
+    return await client.createAsk(ask, signal).catch(async (error: unknown) => {
+      if (!(error instanceof HelmError && error.temporary)) throw error;
+      await sleep(RETRY_MS, undefined, { signal });
+      return client.createAsk(ask, signal);
+    });
+  } catch (error) {
+    if (!(error instanceof HelmError)) throw error;
+    if (!error.temporary) throw new Error(`Nothing was asked. ${error.message}`);
+    throw new Error(`${error.message} It is not known whether the question was sent. It is safe to call ask_user again with the idempotency_key ${quote(ask.idempotency_key)}.`);
+  }
+}
+
+/** Compare without spaces, since the server may store the text already wrapped. */
+function sameAsk(card: Card, asked: { question: string; options: string[]; confirm: boolean }): boolean {
+  const plain = (texts: string[]) => JSON.stringify(texts.map((text) => toAscii(text).replace(/\s+/g, "")));
+  return card.confirm === asked.confirm && plain([card.text, ...card.options]) === plain([asked.question, ...asked.options]);
+}
+
+function isOpen(card: Card): boolean {
+  return card.status === "queued" || card.status === "held" || card.status === "delivered";
+}
+
+function askFields(card: Card) {
+  const answered = card.status === "answered";
+  const answer = answered && card.answer !== null ? card.options[card.answer] : undefined;
+  if (answered && answer === undefined) throw new Error(`The server says question ${card.id} was answered but not with which option. Do not guess; ask the person another way.`);
+  return {
+    id: card.id,
+    status: card.status,
+    answered,
+    answer: answer ?? null,
+    answer_index: answered ? card.answer : null,
+    question: card.text,
+    options: card.options,
+    gate_reason: card.gate_reason,
+    expires_at: card.expires_at,
+  };
+}
+
+function describeAsk(card: Card): string {
+  const { answer } = askFields(card);
+  if (answer !== null) return `The wearer chose ${quote(answer)}.`;
+  if (card.status === "dismissed") return "The wearer closed the question without answering. There is no answer, so do not assume one.";
+  if (isOpen(card)) return `Not answered yet. ${describeOpen(card)} Call check_answer with id ${card.id} later. Do not assume an answer.`;
+  return `The question ${card.status === "expired" ? "expired" : "was dropped"} without an answer. Do not assume one.`;
+}
+
+function describeOpen(card: Card): string {
+  if (card.status === "queued") return "The question is on its way to the glasses.";
+  if (card.status === "held") return `The question is held until the wearer next looks${because(card)}. That is normal.`;
+  return "The question was shown on the glasses.";
+}
+
+function describeCard(card: Card): string {
+  switch (card.status) {
+    case "queued":
+      return "The card is on its way to the glasses.";
+    case "held":
+      return `The card is held until the wearer next looks${because(card)}. This is normal; do not send it again.`;
+    case "dropped":
+      return `The card will not be shown${because(card)}. It is kept in the history; do not send it again.`;
+    case "delivered":
+      return "The card was already shown, so the glasses do not light up again.";
+    default:
+      return `The card is ${card.status}.`;
+  }
+}
+
+/** The gate writes "held: quiet hours". After a timeout the reason is still the first one, so it no longer explains the status. */
+function because(card: Card): string {
+  const prefix = `${card.status}: `;
+  return card.gate_reason.startsWith(prefix) ? ` (${card.gate_reason.slice(prefix.length)})` : "";
+}
+
+function ago(iso: string): string {
+  // The second allows for the server's clock being slightly ahead of this one.
+  const minutes = Math.floor((Date.now() - Date.parse(iso) + 1000) / 60_000);
+  if (minutes < 1) return "less than a minute ago";
+  if (minutes < 120) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  return `${Math.floor(minutes / 60)} hours ago`;
+}
+
+const quote = (text: string) => JSON.stringify(text);
+
+function reply<T extends Record<string, unknown>>(text: string, structuredContent: T) {
+  return { content: [{ type: "text" as const, text }], structuredContent };
+}

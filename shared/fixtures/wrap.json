@@ -1,0 +1,184 @@
+[
+  {
+    "input": "Hi",
+    "ascii": "Hi",
+    "wrap": [
+      "Hi"
+    ],
+    "card": [
+      "Hi"
+    ],
+    "ask": [
+      "Hi"
+    ]
+  },
+  {
+    "input": "Build 42 passed. Ship it?",
+    "ascii": "Build 42 passed. Ship it?",
+    "wrap": [
+      "Build 42",
+      "passed. Ship",
+      "it?"
+    ],
+    "card": [
+      "Build 42",
+      "passed. Ship",
+      "it?"
+    ],
+    "ask": [
+      "Build 42",
+      "passed. Ship",
+      "it?"
+    ]
+  },
+  {
+    "input": "Meeting moved to 3pm, room 4",
+    "ascii": "Meeting moved to 3pm, room 4",
+    "wrap": [
+      "Meeting moved",
+      "to 3pm, room",
+      "4"
+    ],
+    "card": [
+      "Meeting moved",
+      "to 3pm, room",
+      "4"
+    ],
+    "ask": [
+      "Meeting moved",
+      "to 3pm, room",
+      "4"
+    ]
+  },
+  {
+    "input": "WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW ",
+    "ascii": "WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW ",
+    "wrap": [
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW"
+    ],
+    "card": [
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWW.."
+    ],
+    "ask": [
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWWWW",
+      "WWWWWWWWWWW.."
+    ]
+  },
+  {
+    "input": "Supercalifragilisticexpialidocious ok",
+    "ascii": "Supercalifragilisticexpialidocious ok",
+    "wrap": [
+      "Supercalifrag",
+      "ilisticexpial",
+      "idocious ok"
+    ],
+    "card": [
+      "Supercalifrag",
+      "ilisticexpial",
+      "idocious ok"
+    ],
+    "ask": [
+      "Supercalifrag",
+      "ilisticexpial",
+      "idocious ok"
+    ]
+  },
+  {
+    "input": "3 new\ndeploy ok\nPR 12 merged\nrain at 4pm",
+    "ascii": "3 new\ndeploy ok\nPR 12 merged\nrain at 4pm",
+    "wrap": [
+      "3 new",
+      "deploy ok",
+      "PR 12 merged",
+      "rain at 4pm"
+    ],
+    "card": [
+      "3 new",
+      "deploy ok",
+      "PR 12 merged",
+      "rain at 4pm"
+    ],
+    "ask": [
+      "3 new",
+      "deploy ok",
+      "PR 12 merge.."
+    ]
+  },
+  {
+    "input": "  spaces   between  words ",
+    "ascii": "  spaces   between  words ",
+    "wrap": [
+      "spaces",
+      "between words"
+    ],
+    "card": [
+      "spaces",
+      "between words"
+    ],
+    "ask": [
+      "spaces",
+      "between words"
+    ]
+  },
+  {
+    "input": "\n\nblank lines\n\n",
+    "ascii": "\n\nblank lines\n\n",
+    "wrap": [
+      "blank lines"
+    ],
+    "card": [
+      "blank lines"
+    ],
+    "ask": [
+      "blank lines"
+    ]
+  },
+  {
+    "input": "exactly13char next",
+    "ascii": "exactly13char next",
+    "wrap": [
+      "exactly13char",
+      "next"
+    ],
+    "card": [
+      "exactly13char",
+      "next"
+    ],
+    "ask": [
+      "exactly13char",
+      "next"
+    ]
+  },
+  {
+    "input": "Café “résumé” — done… 🚀",
+    "ascii": "Cafe \"resume\" - done... ?",
+    "wrap": [
+      "Cafe \"resume\"",
+      "- done... ?"
+    ],
+    "card": [
+      "Cafe \"resume\"",
+      "- done... ?"
+    ],
+    "ask": [
+      "Cafe \"resume\"",
+      "- done... ?"
+    ]
+  },
+  {
+    "input": "",
+    "ascii": "",
+    "wrap": [],
+    "card": [],
+    "ask": []
+  }
+]

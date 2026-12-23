@@ -1,0 +1,65 @@
+[
+  {
+    "name": "card-1-line",
+    "text": "Hi"
+  },
+  {
+    "name": "card-3-lines",
+    "text": "Meeting moved to 3pm, room 4"
+  },
+  {
+    "name": "card-cut",
+    "text": "WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW WWWWWWWWWWWWW "
+  },
+  {
+    "name": "card-newlines",
+    "text": "3 new\ndeploy ok\nPR 12 merged\nrain at 4pm"
+  },
+  {
+    "name": "card-long-word",
+    "text": "Supercalifragilisticexpialidocious ok"
+  },
+  {
+    "name": "card-ascii-1",
+    "text": "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQR"
+  },
+  {
+    "name": "card-ascii-2",
+    "text": "STUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  },
+  {
+    "name": "ask-1-line",
+    "text": "Ship it?",
+    "options": [
+      "Yes",
+      "No"
+    ]
+  },
+  {
+    "name": "ask-3-lines",
+    "text": "Build 42 passed. Ship it?",
+    "options": [
+      "Ship it",
+      "Wait"
+    ]
+  },
+  {
+    "name": "ask-second-option",
+    "text": "Delete the old backups?",
+    "options": [
+      "Delete",
+      "Keep",
+      "Ask later"
+    ],
+    "press": "single"
+  },
+  {
+    "name": "ask-confirm",
+    "text": "Delete the old backups?",
+    "options": [
+      "Delete",
+      "Keep"
+    ],
+    "press": "long"
+  }
+]

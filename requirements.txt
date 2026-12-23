@@ -1,0 +1,8 @@
+brilliant-sdk==1.0.0
+brilliant-ble==3.5.1
+brilliant-msg==7.3.0
+halo-emulator==3.0.0
+hypothesis==6.177.3
+numpy==2.5.5
+pytest==9.2.0
+pytest-xdist==3.9.0

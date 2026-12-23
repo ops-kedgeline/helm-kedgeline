@@ -1,0 +1,95 @@
+"""The real server and the real bridge with the glasses in the emulator, for tests."""
+import json
+import os
+import socket
+import subprocess
+import threading
+import time
+import urllib.request
+
+from conftest import ROOT, wait_for
+
+from bridge.api import Api
+from bridge.link import EmulatorLink
+from bridge.relay import Relay
+
+
+def call(url, body=None, token="dev-api"):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=60) as reply:
+        text = reply.read().decode()
+    for line in text.splitlines():  # the agent tools answer as an event stream
+        if line.startswith("data: ") and '"result"' in line:
+            return json.loads(line[6:])
+    return json.loads(text)
+
+
+def tool(server, name, **arguments):
+    """An agent uses one of the tools at /mcp."""
+    params = {"name": name, "arguments": arguments}
+    reply = call(f"{server}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params})
+    assert not reply["result"].get("isError"), reply
+    return reply["result"]["structuredContent"]
+
+
+class Server:
+    """server/ with its own empty database, which survives kill() and start()."""
+
+    def __init__(self, folder):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+        self._folder = folder
+        self._env = os.environ | {"HELM_DEV": "1", "PORT": str(self.port), "HELM_DATA_DIR": str(folder / "db")}
+        self._env.pop("DATABASE_URL", None)
+
+    def start(self):
+        with open(self._folder / "server.log", "a") as log:
+            self._process = subprocess.Popen(["node", "src/index.ts"], cwd=ROOT / "server", env=self._env, stdout=log, stderr=log)
+        assert wait_for(self._up, 30)
+
+    def _up(self):
+        assert self._process.poll() is None, (self._folder / "server.log").read_text()
+        try:
+            return call(f"{self.url}/healthz")["ok"]
+        except OSError:
+            return False
+
+    def kill(self):
+        """At once, without a chance to finish anything."""
+        self._process.kill()
+        self._process.wait(10)
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *_):
+        self.kill()
+
+
+class Bridge:
+    """The bridge and the glasses, connected to the server at `url`."""
+
+    def __init__(self, url, link=None):
+        self._link = link or EmulatorLink()
+        self._relay = Relay(Api(url, "dev-device"), self._link)
+        self._thread = threading.Thread(target=self._relay.run, daemon=True)
+        self.emulator = self._link.emulator
+
+    def __enter__(self):
+        self._thread.start()
+        assert wait_for(self.emulator.is_running)
+        time.sleep(0.5)
+        return self
+
+    def __exit__(self, *_):
+        self._relay.stop()
+        self._thread.join(5)
+        error = self.emulator.get_error()
+        self._link.close()
+        assert error is None

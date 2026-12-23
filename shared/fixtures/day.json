@@ -1,0 +1,535 @@
+{
+ "sent_by_services": 161,
+ "lights": [
+  {
+   "at": 25,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Ship build 42?",
+    "options": [
+     "Ship",
+     "Wait"
+    ],
+    "confirm": true
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 32,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "5 new\nRain from 4pm\nInvoice 881 w\nPR 12 merged",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 40,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Site is down: 502 from checkout",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 77,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nPR 12 merged\nAna replied i\nBuild 42 pass",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 90,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 122,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nAna replied i\nBuild 42 pass\nTests are gre",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 150,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Build failed on main",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 155,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Retry the failed test?",
+    "options": [
+     "Retry",
+     "Skip"
+    ],
+    "confirm": false
+   },
+   "wearer": "single, long"
+  },
+  {
+   "at": 167,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nTests are gre\nBackup finish\nNew signup: K",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 212,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nNew signup: K\nRain from 4pm\nInvoice 881 w",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 220,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Delete 14 old branches?",
+    "options": [
+     "Delete",
+     "Keep"
+    ],
+    "confirm": true
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 257,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nRain from 4pm\nInvoice 881 w\nPR 12 merged",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 260,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Meeting moved to 3pm, room 4",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 285,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Ship build 42?",
+    "options": [
+     "Ship",
+     "Wait"
+    ],
+    "confirm": true
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 302,
+   "why": "glance",
+   "card": {
+    "kind": "ask",
+    "text": "Ship build 42?",
+    "options": [
+     "Ship",
+     "Wait"
+    ],
+    "confirm": true
+   },
+   "wearer": "double"
+  },
+  {
+   "at": 347,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "13 new\nAna replied i\nBuild 42 pass\nTests are gre",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 350,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 370,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Card payment was refused",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 392,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nTests are gre\nBackup finish\nNew signup: K",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 415,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Retry the failed test?",
+    "options": [
+     "Retry",
+     "Skip"
+    ],
+    "confirm": false
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 437,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nBackup finish\nNew signup: K\nRain from 4pm",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 480,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Site is down: 502 from checkout",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 480,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Delete 14 old branches?",
+    "options": [
+     "Delete",
+     "Keep"
+    ],
+    "confirm": true
+   },
+   "wearer": "single, long"
+  },
+  {
+   "at": 482,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nRain from 4pm\nInvoice 881 w\nPR 12 merged",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 527,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nPR 12 merged\nAna replied i\nBuild 42 pass",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 545,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Ship build 42?",
+    "options": [
+     "Ship",
+     "Wait"
+    ],
+    "confirm": true
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 572,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nAna replied i\nBuild 42 pass\nTests are gre",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 590,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Build failed on main",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 610,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 617,
+   "why": "glance",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "double"
+  },
+  {
+   "at": 662,
+   "why": "glance",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "double"
+  },
+  {
+   "at": 675,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Retry the failed test?",
+    "options": [
+     "Retry",
+     "Skip"
+    ],
+    "confirm": false
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 700,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Meeting moved to 3pm, room 4",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 707,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "19 new\nRain from 4pm\nInvoice 881 w\nPR 12 merged",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 740,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Delete 14 old branches?",
+    "options": [
+     "Delete",
+     "Keep"
+    ],
+    "confirm": true
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 752,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nInvoice 881 w\nPR 12 merged\nAna replied i",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 797,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nAna replied i\nBuild 42 pass\nTests are gre",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 805,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Ship build 42?",
+    "options": [
+     "Ship",
+     "Wait"
+    ],
+    "confirm": true
+   },
+   "wearer": "single, long"
+  },
+  {
+   "at": 810,
+   "why": "sent",
+   "card": {
+    "kind": "info",
+    "text": "Card payment was refused",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 842,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "6 new\nTests are gre\nBackup finish\nNew signup: K",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 870,
+   "why": "sent",
+   "card": {
+    "kind": "ask",
+    "text": "Reply to Ana: yes to Friday?",
+    "options": [
+     "Yes",
+     "No",
+     "Later"
+    ],
+    "confirm": false
+   },
+   "wearer": "long"
+  },
+  {
+   "at": 887,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nBackup finish\nNew signup: K\nRain from 4pm",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  },
+  {
+   "at": 932,
+   "why": "glance",
+   "card": {
+    "kind": "info",
+    "text": "7 new\nSite is down:\nRain from 4pm\nInvoice 881 w",
+    "options": [],
+    "confirm": false
+   },
+   "wearer": "nothing"
+  }
+ ]
+}

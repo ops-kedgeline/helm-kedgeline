@@ -1,0 +1,94 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
+import { requireToken } from "./auth.ts";
+import type { Config } from "./config.ts";
+import type { Db } from "./db.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, NewAsk, NewCard, NewHook, WaitQuery } from "./input.ts";
+import { readBody, readJson, readQuery } from "./input.ts";
+import { createStore } from "./store.ts";
+
+const MAX_BODY = 256 * 1024;
+
+export interface AppOptions {
+  db: Db;
+  config: Config;
+  clock: () => Date;
+}
+
+/** The whole HTTP API, without opening a port. Routes in words: docs/contract.md. */
+export function createApp({ db, config, clock }: AppOptions): Hono {
+  const store = createStore(db, clock);
+
+  const device = new Hono();
+  device.use(requireToken(config.deviceToken));
+  device.get("/next", async (c) => {
+    const { wait } = readQuery(c, WaitQuery);
+    const card = await store.next(wait * 1000, c.req.raw.signal);
+    return card ? c.json({ card }) : c.body(null, 204);
+  });
+  device.post("/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event)) }));
+  device.post("/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id)));
+  device.all("*", (c) => c.notFound()); // so that unknown device paths never reach the API token below
+
+  const api = new Hono();
+  api.use(requireToken(config.apiToken));
+  api.post("/cards", async (c) => {
+    const { card, created } = await store.createCard(await readBody(c, NewCard));
+    return c.json(card, created ? 201 : 200);
+  });
+  api.post("/asks", async (c) => {
+    const { card, created } = await store.createAsk(await readBody(c, NewAsk));
+    return c.json(card, created ? 201 : 200);
+  });
+  api.get("/cards", async (c) => c.json({ cards: await store.list(readQuery(c, ListQuery)) }));
+  api.get("/cards/:id", async (c) => {
+    const { wait } = readQuery(c, WaitQuery);
+    return c.json(await store.get(id(c.req.param("id")), wait * 1000, c.req.raw.signal));
+  });
+  api.post("/cards/:id/answer", async (c) => {
+    const { option } = await readBody(c, Answer);
+    return c.json(await store.answer(id(c.req.param("id")), option));
+  });
+  api.post("/cards/:id/dismiss", async (c) => c.json(await store.dismiss(id(c.req.param("id")))));
+  api.get("/gate", async (c) => c.json(await store.gate()));
+  api.put("/gate", async (c) => c.json(await store.setGate(await readBody(c, Gate))));
+  api.get("/hooks", async (c) => c.json({ hooks: await store.hooks() }));
+  api.post("/hooks", async (c) => c.json(await store.createHook(await readBody(c, NewHook)), 201));
+  api.delete("/hooks/:id", async (c) => {
+    await store.deleteHook(id(c.req.param("id")));
+    return c.body(null, 204);
+  });
+  api.get("/status", async (c) => c.json(await store.status()));
+
+  const app = new Hono();
+  app.use(
+    "/v1/*",
+    cors({ origin: config.webOrigins, allowHeaders: ["Authorization", "Content-Type"], maxAge: 86_400 }),
+  );
+  app.use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "The body is larger than 256 KB." }, 413) }));
+  app.get("/healthz", (c) => c.json({ ok: true }));
+  app.route("/v1/device", device);
+  app.route("/v1", api);
+  app.post("/hooks/:id/:secret", async (c) => {
+    const hook = await store.findHook(id(c.req.param("id")), c.req.param("secret"));
+    const card = await store.hookCard(hook, await readJson(c));
+    return c.json({ id: card.id, status: card.status }, 202);
+  });
+
+  app.notFound((c) => c.json({ error: "There is nothing at this address." }, 404));
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+    // No path here: a webhook's path holds its secret.
+    console.error(`${c.req.method} failed:`, error.message);
+    return c.json({ error: "Something went wrong on the server." }, 500);
+  });
+  return app;
+}
+
+/** IDs are UUIDs. Anything else cannot exist, and may hold characters that Postgres refuses. */
+function id(value: string): string {
+  if (!/^[0-9a-f-]{36}$/.test(value)) throw new HTTPException(404, { message: "There is nothing with this ID." });
+  return value;
+}

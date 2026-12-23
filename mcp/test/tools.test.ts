@@ -1,0 +1,206 @@
+// The four tools, driven by a real MCP client over stdio and over HTTP.
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { CallToolResult, Progress } from "@modelcontextprotocol/sdk/types.js";
+import { TOKEN, startFakeApi, type FakeApi } from "./fake-api.ts";
+import { connectHttp, connectStdio, startHttp, until } from "./helpers.ts";
+
+for (const kind of ["stdio", "http"] as const) {
+  describe(`tools over ${kind}`, () => {
+    let api: FakeApi;
+    let client: Client;
+    let stopHttp = async () => {};
+
+    before(async () => {
+      api = await startFakeApi();
+      if (kind === "stdio") client = await connectStdio(api.url, TOKEN);
+      else {
+        const http = await startHttp(api.url);
+        stopHttp = http.stop;
+        client = await connectHttp(http.url, TOKEN);
+      }
+      await client.listTools(); // makes the client check results against the output schemas
+    });
+    after(async () => {
+      await client?.close();
+      await stopHttp();
+      await api?.stop();
+    });
+
+    async function call(name: string, args: Record<string, unknown> = {}, options = {}) {
+      const result = (await client.callTool({ name, arguments: args }, undefined, options)) as CallToolResult;
+      const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("\n");
+      assert.ok(!text.includes(TOKEN), "a result must never include the token");
+      return { text, isError: result.isError ?? false, data: (result.structuredContent ?? {}) as Record<string, any> };
+    }
+    const ask = (args: Record<string, unknown> = {}, options = {}) =>
+      call("ask_user", { question: "Deploy v2.3 to production?", options: ["Deploy", "Wait"], source: "tester", wait_s: 5, ...args }, options);
+
+    test("offers exactly the four tools", async () => {
+      const { tools } = await client.listTools();
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "show_card"]);
+    });
+
+    test("show_card reports queued, held, dropped, cut and merged", async () => {
+      const queued = await call("show_card", { text: "Deploy done", dedupe_key: "deploy" });
+      assert.match(queued.text, /on its way/);
+      assert.equal(queued.data.cut, false);
+      assert.equal(api.last().source, "agent");
+
+      const merged = await call("show_card", { text: "Deploy done again", dedupe_key: "deploy" });
+      assert.match(merged.text, /merged/);
+      assert.equal(merged.data.id, queued.data.id);
+
+      api.nextStatus = "held";
+      api.gateReason = "held: quiet hours";
+      const held = await call("show_card", { text: "one two three four five six seven eight nine ten eleven twelve thirteen" });
+      assert.equal(held.isError, false);
+      assert.match(held.text, /held until .*quiet hours.*normal/);
+      assert.match(held.text, /too long for 4 lines/);
+      assert.equal(held.data.cut, true);
+
+      api.nextStatus = "dropped";
+      api.gateReason = "dropped: rule 1";
+      const dropped = await call("show_card", { text: "Noise" });
+      assert.equal(dropped.isError, false);
+      assert.match(dropped.text, /will not be shown/);
+      api.nextStatus = "queued";
+    });
+
+    test("ask_user waits, sends progress and returns the choice", async () => {
+      const progress: Progress[] = [];
+      const pending = ask({ confirm: true }, { onprogress: (update: Progress) => progress.push(update) });
+      await until(() => api.polling === 1);
+      assert.equal(api.last().confirm, true);
+      api.close(api.last().id, { status: "answered", answer: 1, answered_via: "glasses" });
+      const result = await pending;
+      assert.equal(result.text, 'The wearer chose "Wait".');
+      assert.deepEqual([result.data.answered, result.data.answer, result.data.answer_index], [true, "Wait", 1]);
+      assert.ok(progress.length >= 1);
+      assert.equal(progress[0].total, 5);
+    });
+
+    test("ask_user gives up waiting without inventing an answer, and check_answer finds it later", async () => {
+      const started = Date.now();
+      const result = await ask({ wait_s: 1 });
+      assert.ok(Date.now() - started < 3000);
+      assert.equal(result.isError, false);
+      assert.match(result.text, /^Not answered yet\./);
+      assert.deepEqual([result.data.answered, result.data.answer, result.data.answer_index], [false, null, null]);
+
+      const { id } = result.data;
+      assert.ok(result.text.includes(id));
+      assert.match((await call("check_answer", { id })).text, /^Not answered yet\./);
+      api.close(id, { status: "answered", answer: 0, answered_via: "web" });
+      assert.equal((await call("check_answer", { id })).data.answer, "Deploy");
+    });
+
+    test("ask_user with wait_s 0 asks and does not poll", async () => {
+      const before = api.requests.length;
+      assert.match((await ask({ wait_s: 0 })).text, /^Not answered yet\./);
+      assert.deepEqual(api.requests.slice(before), ["POST /v1/asks"]);
+    });
+
+    test("dismissed and expired questions have no answer", async () => {
+      for (const status of ["dismissed", "expired"] as const) {
+        const pending = ask();
+        await until(() => api.polling === 1);
+        api.close(api.last().id, { status });
+        const result = await pending;
+        assert.match(result.text, /(do not|Do not) assume one/i);
+        assert.deepEqual([result.data.answered, result.data.answer], [false, null]);
+      }
+    });
+
+    test("a retried ask_user returns to the first question", async () => {
+      const first = await ask({ idempotency_key: `run-81-${kind}`, wait_s: 0 });
+      const cards = api.cards.size;
+      const second = ask({ idempotency_key: `run-81-${kind}` });
+      await until(() => api.polling === 1);
+      api.close(first.data.id, { status: "answered", answer: 0 });
+      const result = await second;
+      assert.equal(result.data.id, first.data.id);
+      assert.equal(result.data.answer, "Deploy");
+      assert.equal(api.cards.size, cards);
+
+      const other = await ask({ idempotency_key: `run-81-${kind}`, question: "Delete all?" });
+      assert.equal(other.isError, true);
+      assert.match(other.text, /already belongs to a different question/);
+    });
+
+    test("a reply lost on the way does not ask twice", async () => {
+      const cards = api.cards.size;
+      api.failures.push({ match: "POST /v1/asks", status: 0 });
+      const result = await ask({ wait_s: 0 });
+      assert.equal(result.isError, false);
+      assert.equal(api.cards.size, cards + 1);
+    });
+
+    test("ask_user survives a short outage while waiting", async () => {
+      api.failures.push({ match: "GET /v1/cards/", status: 503 });
+      const pending = ask();
+      await until(() => api.polling === 1);
+      api.close(api.last().id, { status: "answered", answer: 0 });
+      assert.equal((await pending).data.answer, "Deploy");
+    });
+
+    test("ask_user keeps the id when it cannot look for the answer", async () => {
+      api.failures.push({ match: "GET /v1/cards/", status: 503 });
+      const result = await ask({ wait_s: 1 });
+      assert.equal(result.isError, true);
+      assert.ok(result.text.includes(api.last().id));
+      assert.match(result.text, /not known whether it was answered/);
+    });
+
+    test("cancelling stops the polling and leaves the question open", async () => {
+      const abort = new AbortController();
+      const pending = ask({ wait_s: 60 }, { signal: abort.signal });
+      await until(() => api.polling === 1);
+      abort.abort("no longer needed");
+      await assert.rejects(pending);
+      await until(() => api.polling === 0);
+      const seen = api.requests.length;
+      await sleep(1300); // longer than the pause between polls
+      assert.equal(api.requests.length, seen);
+      assert.equal(api.last().status, "queued");
+      assert.equal((await call("glasses_status")).isError, false); // the connection still works
+    });
+
+    test("says which text is too long, and asks nothing", async () => {
+      const before = api.creates();
+      const result = await ask({ question: "Should I deploy version two point three to production right now?", options: ["Yes", "Definitely not"] });
+      assert.equal(result.isError, true);
+      assert.match(result.text, /question needs 6 lines and the limit is 3 lines of 13/);
+      assert.match(result.text, /Option 2, "Definitely not", has 14 characters and the limit is 11/);
+      assert.match((await ask({ options: ["Yes", "Yes"] })).text, /must all be different/);
+      assert.equal((await ask({ options: ["Yes"] })).isError, true);
+      assert.equal(api.creates(), before);
+    });
+
+    test("passes on the server's reason and hides the token", async () => {
+      const refused = await ask({ source: "refused" });
+      assert.equal(refused.isError, true);
+      assert.equal(refused.text, "Nothing was asked. This source is not allowed [token].");
+      api.failures.push({ match: "POST /v1/cards", status: 500 });
+      assert.match((await call("show_card", { text: "Hello" })).text, /The database is away/);
+    });
+
+    test("check_answer refuses ids that are not questions", async () => {
+      assert.match((await call("check_answer", { id: "nope" })).text, /no question with the id "nope"/);
+      const before = api.requests.length;
+      assert.equal((await call("check_answer", { id: "../status" })).isError, true);
+      assert.equal(api.requests.length, before);
+      const card = await call("show_card", { text: "Info" });
+      assert.match((await call("check_answer", { id: card.data.id })).text, /not a question/);
+    });
+
+    test("glasses_status", async () => {
+      const result = await call("glasses_status");
+      assert.match(result.text, /last seen 5 minutes ago.*81%.*Open questions: 1/);
+      assert.equal(result.data.battery, 81);
+      assert.equal(result.data.open_questions, 1);
+    });
+  });
+}

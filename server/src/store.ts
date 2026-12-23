@@ -1,0 +1,402 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { HTTPException } from "hono/http-exception";
+import type { z } from "zod";
+import type { Card, DeviceEvent, GateSettings, Glance, Kind, Status } from "../../shared/contract.ts";
+import { sameHash, sha256 } from "./auth.ts";
+import { Changes } from "./changes.ts";
+import type { Db, Sql } from "./db.ts";
+import { decide } from "./gate.ts";
+import type { ListQuery, NewAsk, NewCard, NewHook } from "./input.ts";
+import { cardText, digestText, hookText } from "./text.ts";
+
+const MINUTE = 60_000;
+const DEDUPE_MS = 10 * MINUTE;
+
+type Row = Omit<Card, "created_at" | "delivered_at" | "answered_at" | "expires_at"> & {
+  created_at: Date;
+  delivered_at: Date | null;
+  answered_at: Date | null;
+  expires_at: Date | null;
+};
+interface State {
+  gate: GateSettings;
+  last_seen_at: Date | null;
+  battery: number | null;
+}
+interface Hook {
+  id: string;
+  name: string;
+  template: string | null;
+  secret_hash: string;
+  created_at: Date;
+  last_used_at: Date | null;
+}
+interface Draft {
+  kind: Kind;
+  text: string;
+  original: string; // before cutting, so that rules can match all of it
+  body: string | null;
+  source: string;
+  urgency: Card["urgency"];
+  options: string[];
+  confirm: boolean;
+  ttl_s: number | null;
+  dedupe_key: string | null;
+  idempotency_key: string | null;
+}
+
+const isOpen = (card: { kind: Kind; status: Status }) =>
+  card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
+
+export function createStore(db: Db, clock: () => Date) {
+  const changes = new Changes();
+
+  /**
+   * Every use of cards takes the lock on the one `state` row, so they happen one at a time:
+   * no two answers, repeats or gate counts can race. Expired cards are closed on the way in.
+   */
+  function locked<T>(work: (sql: Sql, now: Date, state: State) => Promise<T>): Promise<T> {
+    return db.transaction(async (sql) => {
+      const { rows } = await sql.query<State>("select gate, last_seen_at, battery from state where id = 1 for update");
+      const now = clock();
+      await sql.query(
+        `update cards set status = 'expired' where expires_at <= $1
+          and (status in ('queued', 'held') or (kind = 'ask' and status = 'delivered'))`,
+        [now.toISOString()],
+      );
+      return work(sql, now, rows[0]);
+    });
+  }
+
+  /** `locked`, and then wakes the long polls. Even after an error, since the commit may have worked. */
+  async function changing<T>(work: Parameters<typeof locked<T>>[0]): Promise<T> {
+    try {
+      return await locked(work);
+    } finally {
+      changes.announce();
+    }
+  }
+
+  async function insert(sql: Sql, now: Date, gate: GateSettings, draft: Draft): Promise<Card> {
+    const lastHour = await countLit(sql, now);
+    const searchable = [draft.original, draft.text, draft.body ?? ""].join("\n");
+    const { status, gate_reason } = decide({ ...draft, searchable }, gate, now, lastHour);
+    const expires = draft.ttl_s === null ? null : new Date(now.getTime() + draft.ttl_s * 1000).toISOString();
+    const { rows } = await sql.query<Row>(
+      `insert into cards (id, kind, text, body, source, urgency, options, confirm, status, gate_reason,
+        created_at, expires_at, lit, dedupe_key, idempotency_key)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning *`,
+      [
+        randomUUID(), draft.kind, draft.text, draft.body, draft.source, draft.urgency, JSON.stringify(draft.options),
+        draft.confirm, status, gate_reason, now.toISOString(), expires, status === "queued",
+        draft.dedupe_key, draft.idempotency_key,
+      ],
+    );
+    return toCard(rows[0]);
+  }
+
+  /** The card, or null if nothing came. Asks for the database only when something changed. */
+  let emptyAt = -1; // changes.count when the queue was last seen empty
+  async function next(waitMs: number, client: AbortSignal): Promise<Card | null> {
+    const deadline = performance.now() + waitMs;
+    while (true) {
+      const seen = changes.count;
+      if (emptyAt !== seen) {
+        const { rows } = await locked((sql) =>
+          sql.query<Row>(
+            `select * from cards where status = 'queued'
+              order by kind = 'ask' desc, urgency = 'high' desc, seq limit 1`,
+          ),
+        );
+        if (rows[0]) return toCard(rows[0]);
+        emptyAt = seen;
+      }
+      const left = deadline - performance.now();
+      if (left <= 0 || client.aborted) return null;
+      await changes.after(seen, left, client);
+    }
+  }
+
+  /** With `waitMs`, holds an ask until it is closed, the time is up, or the client leaves. */
+  async function get(id: string, waitMs: number, client: AbortSignal): Promise<Card> {
+    const deadline = performance.now() + waitMs;
+    while (true) {
+      const seen = changes.count;
+      const card = await locked((sql) => find(sql, id));
+      const left = deadline - performance.now();
+      if (card.kind === "info" || !isOpen(card) || left <= 0 || client.aborted) return card;
+      const untilExpiry = card.expires_at ? Date.parse(card.expires_at) - clock().getTime() : Infinity;
+      await changes.after(seen, Math.min(left, Math.max(untilExpiry, 1)), client);
+    }
+  }
+
+  return {
+    next,
+    get,
+
+    createCard: (input: z.output<typeof NewCard>) =>
+      changing(async (sql, now, { gate }) => {
+        const draft = infoDraft(input);
+        if (draft.dedupe_key) {
+          const { rows } = await sql.query<Row>(
+            `update cards set repeats = repeats + 1, text = $1, body = $2 where seq = (
+              select max(seq) from cards where source = $3 and dedupe_key = $4
+                and (status in ('queued', 'held') or created_at > $5))
+             returning *`,
+            [draft.text, draft.body, draft.source, draft.dedupe_key, new Date(now.getTime() - DEDUPE_MS).toISOString()],
+          );
+          if (rows[0]) return { card: toCard(rows[0]), created: false };
+        }
+        return { card: await insert(sql, now, gate, draft), created: true };
+      }),
+
+    createAsk: (input: z.output<typeof NewAsk>) =>
+      changing(async (sql, now, { gate }) => {
+        const { question, body, idempotency_key, ...rest } = input;
+        if (idempotency_key) {
+          const { rows } = await sql.query<Row>("select * from cards where idempotency_key = $1", [idempotency_key]);
+          if (rows[0]) return { card: toCard(rows[0]), created: false };
+        }
+        const draft: Draft = {
+          ...rest,
+          kind: "ask",
+          text: question,
+          original: question,
+          body: body || null,
+          dedupe_key: null,
+          idempotency_key: idempotency_key ?? null,
+        };
+        return { card: await insert(sql, now, gate, draft), created: true };
+      }),
+
+    list: (filter: z.output<typeof ListQuery>) =>
+      locked(async (sql) => {
+        if (filter.before) await find(sql, filter.before);
+        const { rows } = await sql.query<Row>(
+          `select * from cards where ($1::text is null or status = $1) and ($2::text is null or kind = $2)
+            and ($3::text is null or seq < (select seq from cards where id = $3))
+           order by seq desc limit $4`,
+          [filter.status ?? null, filter.kind ?? null, filter.before ?? null, filter.limit],
+        );
+        return rows.map(toCard);
+      }),
+
+    answer: (id: string, option: number) =>
+      changing(async (sql, now) => {
+        const card = await find(sql, id);
+        checkOption(card, option);
+        if (!isOpen(card)) throw new HTTPException(409, { message: `This question is already ${card.status}.` });
+        return setAnswer(sql, now, id, option, "web");
+      }),
+
+    dismiss: (id: string) =>
+      changing(async (sql) => {
+        const card = await find(sql, id);
+        if (card.status === "answered" || card.status === "expired")
+          throw new HTTPException(409, { message: `This card is already ${card.status}.` });
+        await sql.query("update cards set status = 'dismissed' where id = $1", [id]);
+        return find(sql, id);
+      }),
+
+    event: (event: DeviceEvent) =>
+      changing(async (sql, now) => {
+        if (!(await isNewEvent(sql, now, "event", event.event_id))) return false;
+        const battery = "battery" in event ? (event.battery ?? null) : null;
+        await sql.query("update state set last_seen_at = $1, battery = coalesce($2, battery) where id = 1", [
+          now.toISOString(),
+          battery,
+        ]);
+        if (event.type === "status") return true;
+
+        const card = await find(sql, event.card_id);
+        if (event.type === "answer") checkOption(card, event.option);
+        else if (event.type !== "delivered" && card.kind === "info")
+          throw new HTTPException(422, { message: `Only a question can have a ${event.type} event.` });
+        if (!isOpen(card)) return false;
+
+        if (event.type === "answer") {
+          await setAnswer(sql, now, card.id, event.option, "glasses");
+        } else if (event.type === "delivered") {
+          await sql.query(
+            "update cards set status = 'delivered', delivered_at = coalesce(delivered_at, $2) where id = $1",
+            [card.id, now.toISOString()],
+          );
+        } else {
+          const why = event.type === "later" ? "put off on the glasses" : "not answered in time on the glasses";
+          await sql.query("update cards set status = 'held', gate_reason = $2 where id = $1", [card.id, `held: ${why}`]);
+        }
+        return true;
+      }),
+
+    glance: (eventId: string) =>
+      changing(async (sql, now): Promise<Glance> => {
+        if (!(await isNewEvent(sql, now, "glance", eventId))) {
+          const { rows } = await sql.query<{ result: Glance }>(
+            "select result from device_events where type = 'glance' and event_id = $1",
+            [eventId],
+          );
+          return rows[0].result;
+        }
+        await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
+        const glance = await look(sql, now);
+        await sql.query("update device_events set result = $2 where type = 'glance' and event_id = $1", [
+          eventId,
+          JSON.stringify(glance),
+        ]);
+        return glance;
+      }),
+
+    status: () =>
+      locked(async (sql, now, { last_seen_at, battery }) => {
+        const { rows } = await sql.query<{ queued: number; held: number; open_asks: number }>(
+          `select count(*) filter (where status = 'queued')::int as queued,
+            count(*) filter (where status = 'held')::int as held,
+            count(*) filter (where kind = 'ask')::int as open_asks
+           from cards where status in ('queued', 'held', 'delivered')`,
+        );
+        return {
+          device: { last_seen_at: last_seen_at?.toISOString() ?? null, battery },
+          counts: rows[0],
+          now_last_hour: await countLit(sql, now),
+        };
+      }),
+
+    gate: async () => (await db.query<State>("select gate from state where id = 1")).rows[0].gate,
+
+    async setGate(gate: GateSettings) {
+      await db.query("update state set gate = $1 where id = 1", [JSON.stringify(gate)]);
+      return gate;
+    },
+
+    async hooks() {
+      const { rows } = await db.query<Omit<Hook, "secret_hash">>(
+        "select id, name, template, created_at, last_used_at from hooks order by created_at desc, id",
+      );
+      return rows;
+    },
+
+    async createHook({ name, template }: z.output<typeof NewHook>) {
+      const id = randomUUID();
+      const secret = randomBytes(32).toString("base64url");
+      const { rows } = await db.query<Omit<Hook, "secret_hash">>(
+        `insert into hooks (id, name, template, secret_hash, created_at) values ($1, $2, $3, $4, $5)
+         returning id, name, template, created_at, last_used_at`,
+        [id, name, template ?? null, sha256(secret), clock().toISOString()],
+      );
+      return { ...rows[0], path: `/hooks/${id}/${secret}` };
+    },
+
+    async deleteHook(id: string) {
+      const { rows } = await db.query("delete from hooks where id = $1 returning id", [id]);
+      if (!rows[0]) throw new HTTPException(404, { message: "There is no such webhook." });
+    },
+
+    async findHook(id: string, secret: string): Promise<Hook> {
+      const { rows } = await db.query<Hook>("select * from hooks where id = $1", [id]);
+      if (!rows[0] || !sameHash(sha256(secret), rows[0].secret_hash))
+        throw new HTTPException(404, { message: "There is no such webhook." });
+      return rows[0];
+    },
+
+    hookCard: (hook: Hook, payload: unknown) =>
+      changing(async (sql, now, { gate }) => {
+        await sql.query("update hooks set last_used_at = $2 where id = $1", [hook.id, now.toISOString()]);
+        return insert(sql, now, gate, infoDraft({ text: hookText(hook, payload), source: hook.name, urgency: "normal" }));
+      }),
+  };
+}
+
+function infoDraft(input: z.output<typeof NewCard>): Draft {
+  const { text, cut } = cardText(input.text);
+  // Nothing is lost silently: text that was cut goes above the caller's own details
+  const details = [cut ? input.text : null, input.body].filter(Boolean).join("\n\n");
+  return {
+    kind: "info",
+    text,
+    original: input.text,
+    body: details || null,
+    source: input.source,
+    urgency: input.urgency,
+    options: [],
+    confirm: false,
+    ttl_s: input.ttl_s ?? null,
+    dedupe_key: input.dedupe_key ?? null,
+    idempotency_key: null,
+  };
+}
+
+/** What a press on the dark glasses shows. */
+async function look(sql: Sql, now: Date): Promise<Glance> {
+  const ask = await sql.query<Row>(
+    "select * from cards where kind = 'ask' and status in ('held', 'delivered') order by seq limit 1",
+  );
+  if (ask.rows[0]) return { kind: "card", card: toCard(ask.rows[0]) };
+
+  const { rows } = await sql.query<{ id: string; text: string }>(
+    "select id, text from cards where kind = 'info' and status = 'held' order by urgency = 'high' desc, seq desc",
+  );
+  if (rows.length === 0) return { kind: "empty" };
+  await sql.query("update cards set status = 'delivered', delivered_at = $1 where kind = 'info' and status = 'held'", [
+    now.toISOString(),
+  ]);
+  return { kind: "digest", text: digestText(rows.map((r) => r.text)), card_ids: rows.map((r) => r.id) };
+}
+
+async function find(sql: Sql, id: string): Promise<Card> {
+  const { rows } = await sql.query<Row>("select * from cards where id = $1", [id]);
+  if (!rows[0]) throw new HTTPException(404, { message: "There is no such card." });
+  return toCard(rows[0]);
+}
+
+async function setAnswer(sql: Sql, now: Date, id: string, option: number, via: "glasses" | "web"): Promise<Card> {
+  const { rows } = await sql.query<Row>(
+    "update cards set status = 'answered', answer = $2, answered_via = $3, answered_at = $4 where id = $1 returning *",
+    [id, option, via, now.toISOString()],
+  );
+  return toCard(rows[0]);
+}
+
+function checkOption(card: Card, option: number): void {
+  if (card.kind === "info") throw new HTTPException(422, { message: "Only a question can be answered." });
+  if (option >= card.options.length)
+    throw new HTTPException(422, { message: `option must be from 0 to ${card.options.length - 1}.` });
+}
+
+/** How many cards the gate let through in the last hour, whatever happened to them since. */
+async function countLit(sql: Sql, now: Date): Promise<number> {
+  const { rows } = await sql.query<{ n: number }>("select count(*)::int as n from cards where lit and created_at > $1", [
+    new Date(now.getTime() - 60 * MINUTE).toISOString(),
+  ]);
+  return rows[0].n;
+}
+
+async function isNewEvent(sql: Sql, now: Date, type: "event" | "glance", eventId: string): Promise<boolean> {
+  const { rows } = await sql.query(
+    "insert into device_events (type, event_id, created_at) values ($1, $2, $3) on conflict do nothing returning event_id",
+    [type, eventId, now.toISOString()],
+  );
+  return rows.length === 1;
+}
+
+function toCard(row: Row): Card {
+  const iso = (date: Date | null) => date?.toISOString() ?? null;
+  return {
+    id: row.id,
+    kind: row.kind,
+    text: row.text,
+    body: row.body,
+    source: row.source,
+    urgency: row.urgency,
+    options: row.options,
+    confirm: row.confirm,
+    status: row.status,
+    gate_reason: row.gate_reason,
+    answer: row.answer,
+    answered_via: row.answered_via,
+    repeats: row.repeats,
+    created_at: row.created_at.toISOString(),
+    delivered_at: iso(row.delivered_at),
+    answered_at: iso(row.answered_at),
+    expires_at: iso(row.expires_at),
+  };
+}

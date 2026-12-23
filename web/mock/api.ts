@@ -1,0 +1,221 @@
+// A small stand-in for the server, written from docs/contract.md. It keeps
+// everything in memory. For development and tests only; nothing in src/ uses it.
+import {
+  ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap,
+  type Card, type GateSettings, type Urgency,
+} from "../../shared/contract.ts";
+
+interface StoredHook {
+  id: string;
+  name: string;
+  template: string | null;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface MockOptions {
+  token: string;
+  empty?: boolean;
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const fail = (status: number, error: string) => json({ error }, status);
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+const isOpen = (c: Card) => ["queued", "held"].includes(c.status) || (c.kind === "ask" && c.status === "delivered");
+
+export class MockServer {
+  cards: Card[] = []; // newest first
+  hooks: StoredHook[] = [];
+  gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
+  device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
+  requests: string[] = []; // "GET /v1/status", for tests
+  /** Set to make the next matching request fail: a status, or 0 for no answer. */
+  failNext: { match: string; status: number } | null = null;
+  #token: string;
+  #keys = new Map<string, string>();
+
+  constructor(options: MockOptions) {
+    this.#token = options.token;
+    if (!options.empty) this.seed();
+  }
+
+  add(card: Partial<Card> & { text: string }, minutesAgo = 0): Card {
+    const created = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const full: Card = {
+      id: crypto.randomUUID(), kind: "info", body: null, source: "test", urgency: "normal", options: [],
+      confirm: false, status: "held", gate_reason: "held: no rule matched", answer: null, answered_via: null,
+      repeats: 0, created_at: created, delivered_at: null, answered_at: null, expires_at: null, ...card,
+    };
+    this.cards.push(full);
+    this.cards.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return full;
+  }
+
+  seed() {
+    const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+    this.device = { last_seen_at: new Date(Date.now() - 180_000).toISOString(), battery: 82 };
+    this.gate = {
+      rules: [
+        { source: "github", contains: "dependabot", action: "drop" },
+        { source: "billing", urgency: "high", action: "now" },
+      ],
+      quiet: { start: "22:00", end: "07:00", timezone: "Europe/London" },
+      max_now_per_hour: 12,
+    };
+    this.hooks = [
+      { id: "h1", name: "github", template: "{{repository.name}}: {{action}}", created_at: new Date(Date.now() - 9e8).toISOString(), last_used_at: new Date(Date.now() - 6e5).toISOString() },
+      { id: "h2", name: "uptime", template: null, created_at: new Date(Date.now() - 2e8).toISOString(), last_used_at: null },
+    ];
+    this.add({ kind: "ask", text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
+    this.add({ kind: "ask", text: "Delete the\nold backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
+    this.add({ text: "helm: PR 12\nmerged", source: "github", gate_reason: "held: no rule matched", repeats: 3 }, 6);
+    this.add({ text: "Card declined\nfor hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
+    this.add({ text: "The nightly\nreport is\nready with 4\nwarnings to..", body: "The nightly report is ready with 4 warnings to look at before Monday's review.", source: "report-agent", urgency: "low", gate_reason: "held: quiet hours" }, 70);
+    this.add({ text: "dependabot:\nbump vite", source: "github", status: "dropped", gate_reason: "dropped: rule 1" }, 95);
+    this.add({ kind: "ask", text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
+    this.add({ kind: "ask", text: "Reply to\nSam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
+    this.add({ text: "<b>hi</b><img\nsrc=x onerror", source: "uptime", gate_reason: "held: no rule matched" }, 420);
+  }
+
+  /** Same shape as fetch, so tests can use it in place of the network. */
+  fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const route = `${request.method} ${url.pathname}`;
+    this.requests.push(route);
+    if (this.failNext && route.includes(this.failNext.match)) {
+      const { status } = this.failNext;
+      this.failNext = null;
+      if (status === 0) throw new TypeError("Failed to fetch");
+      return fail(status, "Made to fail.");
+    }
+    if (route === "GET /healthz") return json({ ok: true });
+    if (request.headers.get("Authorization") !== `Bearer ${this.#token}`) return fail(401, "Wrong or missing token.");
+    const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : {};
+    return this.#route(route, url, body);
+  };
+
+  #route(route: string, url: URL, body: Record<string, any>): Response {
+    for (const c of this.cards) {
+      if (isOpen(c) && c.expires_at && Date.parse(c.expires_at) <= Date.now()) c.status = "expired";
+    }
+    const one = route.match(/^(GET|POST) \/v1\/cards\/([^/]+)(?:\/(answer|dismiss))?$/);
+    if (one) return this.#oneCard(one[1], one[2], one[3], body);
+    if (route.startsWith("DELETE /v1/hooks/")) {
+      const id = route.split("/").pop();
+      if (!this.hooks.some((h) => h.id === id)) return fail(404, "No such webhook.");
+      this.hooks = this.hooks.filter((h) => h.id !== id);
+      return new Response(null, { status: 204 });
+    }
+    switch (route) {
+      case "GET /v1/status":
+        return json({
+          device: this.device,
+          counts: {
+            queued: this.cards.filter((c) => c.status === "queued").length,
+            held: this.cards.filter((c) => c.status === "held").length,
+            open_asks: this.cards.filter((c) => c.kind === "ask" && isOpen(c)).length,
+          },
+          now_last_hour: this.#nowLastHour(),
+        });
+      case "GET /v1/cards": {
+        const q = url.searchParams;
+        let found = this.cards;
+        if (q.get("before")) found = found.slice(found.findIndex((c) => c.id === q.get("before")) + 1);
+        found = found.filter((c) => (!q.get("status") || c.status === q.get("status")) && (!q.get("kind") || c.kind === q.get("kind")));
+        return json({ cards: found.slice(0, Number(q.get("limit") ?? 50)) });
+      }
+      case "POST /v1/cards": {
+        if (!text(body.text).trim() || !text(body.source)) return fail(400, "A card needs text and a source.");
+        const lines = wrap(toAscii(body.text));
+        return this.#create({
+          text: fit(toAscii(body.text), CARD_LINES).join("\n"),
+          body: body.body ?? (lines.length > CARD_LINES ? body.text : null),
+          source: body.source, urgency: body.urgency,
+        }, body.dedupe_key);
+      }
+      case "POST /v1/asks": {
+        const options: string[] = (body.options ?? []).map((o: unknown) => toAscii(text(o)).trim());
+        const lines = wrap(toAscii(text(body.question)));
+        if (lines.length === 0) return fail(400, "An ask needs a question.");
+        if (lines.length > ASK_LINES) return fail(422, `The question needs ${lines.length} lines and only ${ASK_LINES} fit.`);
+        if (options.length < 2 || options.length > 3 || new Set(options).size < options.length || options.some((o) => !o || o.length > OPTION_MAX)) {
+          return fail(422, `Give 2 or 3 different options of at most ${OPTION_MAX} characters.`);
+        }
+        return this.#create({
+          kind: "ask", text: lines.join("\n"), options, source: body.source, urgency: body.urgency, confirm: body.confirm === true,
+          expires_at: new Date(Date.now() + (body.ttl_s ?? 3600) * 1000).toISOString(),
+        }, body.idempotency_key);
+      }
+      case "GET /v1/gate":
+        return json(this.gate);
+      case "PUT /v1/gate":
+        this.gate = body as GateSettings;
+        return json(this.gate);
+      case "GET /v1/hooks":
+        return json({ hooks: this.hooks });
+      case "POST /v1/hooks": {
+        if (!text(body.name).trim()) return fail(400, "A webhook needs a name.");
+        const hook = { id: crypto.randomUUID().slice(0, 8), name: body.name, template: body.template ?? null, created_at: new Date().toISOString(), last_used_at: null };
+        this.hooks.push(hook);
+        return json({ ...hook, path: `/hooks/${hook.id}/${crypto.randomUUID().replaceAll("-", "")}` }, 201);
+      }
+      default:
+        return fail(404, "No such route.");
+    }
+  }
+
+  #oneCard(method: string, id: string, action: string | undefined, body: Record<string, any>): Response {
+    const card = this.cards.find((c) => c.id === id);
+    if (!card) return fail(404, "No such card.");
+    if (method === "GET" && !action) return json(card);
+    if (!isOpen(card)) return fail(409, "This card is already closed.");
+    if (action === "dismiss") {
+      card.status = "dismissed";
+      return json(card);
+    }
+    if (!card.options[body.option]) return fail(422, "No such option.");
+    Object.assign(card, { status: "answered", answer: body.option, answered_via: "web", answered_at: new Date().toISOString() });
+    return json(card);
+  }
+
+  #nowLastHour() {
+    const since = Date.now() - 3_600_000;
+    return this.cards.filter((c) => ["queued", "delivered"].includes(c.status) && Date.parse(c.created_at) > since).length;
+  }
+
+  #create(card: Partial<Card> & { text: string }, key?: string): Response {
+    const known = key && this.cards.find((c) => c.id === this.#keys.get(key));
+    if (known) return json(known);
+    const [action, why] = this.#decide(card);
+    const status = ({ now: "queued", hold: "held", drop: "dropped" } as const)[action];
+    const made = this.add({ ...card, urgency: card.urgency ?? "normal", status, gate_reason: why });
+    if (key) this.#keys.set(key, made.id);
+    return json(made, 201);
+  }
+
+  #decide(card: Partial<Card> & { text: string }): ["now" | "hold" | "drop", string] {
+    const urgency: Urgency = card.urgency ?? "normal";
+    const ask = card.kind === "ask";
+    const at = this.gate.rules.findIndex((r) =>
+      (!r.source || r.source.toLowerCase() === card.source?.toLowerCase()) &&
+      (!r.urgency || r.urgency === urgency) &&
+      (!r.contains || `${card.text}\n${card.body ?? ""}`.toLowerCase().includes(r.contains.toLowerCase())));
+    let action = at >= 0 ? this.gate.rules[at].action : ask || urgency === "high" ? "now" : "hold";
+    const why = at >= 0 ? `rule ${at + 1}` : ask ? "questions go straight through" : urgency === "high" ? "high urgency" : "no rule matched";
+    if (action === "drop" && ask) return ["hold", `held: ${why}, questions are never dropped`];
+    if (action === "drop") return ["drop", `dropped: ${why}`];
+    if (action === "now" && !(ask && urgency === "high")) {
+      if (this.#quietNow()) return ["hold", "held: quiet hours"];
+      if (this.#nowLastHour() >= this.gate.max_now_per_hour) return ["hold", "held: hourly limit reached"];
+    }
+    return [action, `${action === "now" ? "now" : "held"}: ${why}`];
+  }
+
+  #quietNow() {
+    const quiet = this.gate.quiet;
+    if (!quiet) return false;
+    const now = new Date().toLocaleTimeString("en-GB", { timeZone: quiet.timezone, hour: "2-digit", minute: "2-digit" });
+    return quiet.start < quiet.end ? now >= quiet.start && now < quiet.end : now >= quiet.start || now < quiet.end;
+  }
+}
