@@ -144,6 +144,7 @@ Four Postgres tables: `cards`, `hooks`, `device_events` (so retries do nothing) 
 | 2026-12-23 | Billing shows only what the providers' APIs say | The user wants to see what happens, not projections |
 | 2026-12-23 | Smallest Fly.io machine (256 MB) and Neon compute (0.25 CU) | The server uses 120 to 170 MB. One user |
 | 2026-12-23 | One repo for both hosts: Vercel builds `web/`, Fly.io builds the server from the root | Both use `shared/`, and the server also needs `mcp/` |
+| 2026-12-23 | Every new function comes with a test, and the README is updated in the same work | The user's choice |
 | 2026-12-23 | iPhone app later | The user wants the feature set first. Plan: [iphone-relay.md](iphone-relay.md) |
 
 ## Open points
@@ -160,6 +161,8 @@ Four Postgres tables: `cards`, `hooks`, `device_events` (so retries do nothing) 
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Tests for every button and failure message in the web app, a real Postgres in the GitHub checks, and a limit: 95% of functions must be tested |
+| 2026-12-23 | New README, checked against the project. Notes on Brilliant's Noa app: [noa.md](noa.md) |
 | 2026-12-23 | GitHub checks every push, and deploys the server from `main` when the checks pass |
 | 2026-12-23 | The server runs on Fly.io, with its data in Neon |
 | 2026-12-23 | Billing screen |

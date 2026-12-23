@@ -7,7 +7,7 @@
   },
   "scripts": {
     "eval": "node --env-file-if-exists=.env evals/run.ts",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --experimental-test-coverage \"--test-coverage-include=src/**\" --test-coverage-functions=95 \"test/*.test.ts\"",
     "typecheck": "tsc"
   },
   "dependencies": {

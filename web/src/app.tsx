@@ -127,10 +127,13 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
     if (wasOff.current && !off) void refresh();
     wasOff.current = off;
   }, [off, refresh]);
-  // No answer may mean that it turned itself off.
+  // No answer may mean that it turned itself off. Once it answers again, the switch may too.
   const { recheck } = power;
+  const wasLost = useRef(false);
   useEffect(() => {
-    if (server.error?.status === 0) recheck();
+    const lost = server.error?.status === 0;
+    if (lost || wasLost.current) recheck();
+    wasLost.current = lost;
   }, [server.error, recheck]);
   const left = useActivity(api, server, off, recheck);
 

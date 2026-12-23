@@ -444,3 +444,268 @@ describe("webhooks", () => {
     expect(mock.hooks).toHaveLength(0);
   });
 });
+
+describe("every other control", () => {
+  const press = async (name: string) => user.click(await screen.findByRole("button", { name }));
+  const alert = async () => (await screen.findByRole("alert")).textContent;
+  const type = async (label: string, text: string) => {
+    await user.clear(screen.getByLabelText(label));
+    await user.type(screen.getByLabelText(label), text);
+  };
+
+  it("inbox: dismisses a question and a card, and shows questions oldest first", async () => {
+    const newer = mock.add({ kind: "ask", text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
+    mock.add({ kind: "ask", text: "First?", options: ["Yes", "No"], status: "queued" }, 9);
+    const card = mock.add({ text: "Build done", status: "held", repeats: 2, urgency: "low", body: "All 318 checks" }, 2);
+    open();
+    await question("Second?");
+    expect(screen.getAllByRole("article").map((ask) => within(ask).getByRole("heading").textContent)).toEqual(["First?", "Second?"]);
+    expect(screen.getByText("repeated 2 times")).toBeTruthy();
+    await user.click(within(await question("Second?")).getByRole("button", { name: "Dismiss" }));
+    await press("Dismiss Build done");
+    await waitFor(() => expect([newer.status, card.status]).toEqual(["dismissed", "dismissed"]));
+    expect((await question("Second?")).textContent).toContain("Dismissed without an answer");
+  });
+
+  it("inbox: can take back a choice before it is sent", async () => {
+    const card = mock.add({ kind: "ask", text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
+    open();
+    await question("Delete it?");
+    await press("Delete");
+    await press("Cancel");
+    expect(screen.getByRole("button", { name: "Keep" })).toBeTruthy();
+    expect(card.status).toBe("queued");
+  });
+
+  it("inbox: explains a choice that came too late or was refused", async () => {
+    const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    open();
+    await question("Ship it?");
+    mock.failNext = { match: "/answer", status: 500 };
+    await press("Ship");
+    expect(await alert()).toBe("Not sent. Made to fail.");
+    card.status = "expired";
+    await press("Ship");
+    await waitFor(async () => expect(await alert()).toBe("This expired before your choice arrived."));
+  });
+
+  it("inbox: finds an open question older than the newest 50", async () => {
+    mock.add({ kind: "ask", text: "Old but open?", options: ["Yes", "No"], status: "delivered" }, 100);
+    for (let i = 0; i < 50; i++) mock.add({ kind: "ask", text: `closed ${i}`, options: ["Yes", "No"], status: "expired" }, i);
+    open();
+    expect(await question("Old but open?")).toBeTruthy();
+  });
+
+  it("inbox: says when older cards did not load, and loads them on a second try", async () => {
+    for (let i = 0; i < 60; i++) mock.add({ text: `card ${i}` }, i);
+    open();
+    await screen.findByText("card 0");
+    mock.failNext = { match: "/v1/cards", status: 500 };
+    await press("Load older cards");
+    expect(await alert()).toBe("Made to fail.");
+    await press("Load older cards");
+    expect(await screen.findByText("card 59")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("header: shows the glasses' state, a lost server, and a refused token", async () => {
+    mock.device = { battery: 15, last_seen_at: new Date(Date.now() - 180_000).toISOString() };
+    open();
+    const strip = await screen.findByRole("list", { name: "Status" });
+    expect(strip.textContent).toContain("Glasses 15%, low");
+    expect(strip.textContent).toContain("Seen 3 min ago");
+
+    const lost = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    vi.stubGlobal("fetch", lost);
+    setHidden(false); // coming back refreshes
+    expect(await screen.findByText(/The server did not answer\. Showing what was here at/)).toBeTruthy();
+    expect(await screen.findByText("The power switch did not answer.")).toBeTruthy(); // in our words, not the browser's
+    vi.stubGlobal("fetch", mock.fetch);
+    await press("Try again");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    mock.failNext = { match: "/v1/status", status: 401 };
+    setHidden(false);
+    expect(await alert()).toContain("The server refused the token. Disconnect below");
+  });
+
+  it("studio: edits options, previews each screen, and names the source", async () => {
+    mock.gate.rules = [{ source: "deploys", action: "hold" }];
+    open("studio");
+    const shows = () => screen.getByRole("img").getAttribute("aria-label");
+    expect(shows()).toBe("Glasses are dark");
+    await user.click(screen.getByRole("radio", { name: "Question" }));
+    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
+    await press("Add a third option");
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true); // it is still empty
+    await press("Remove");
+    await press("Add a third option");
+    await user.type(screen.getByLabelText("Option 3"), "Later");
+    expect(shows()).toBe("Glasses show: Ship it? / > Later");
+    await user.click(screen.getByLabelText("Option 1"));
+    expect(shows()).toBe("Glasses show: Ship it? / > Yes");
+    await user.click(within(screen.getByRole("group", { name: "Screen to preview" })).getByRole("button", { name: "No" }));
+    expect(shows()).toBe("Glasses show: Ship it? / > No");
+    await user.click(screen.getByRole("checkbox", { name: "Needs a second long press to confirm" }));
+    await press("Confirm");
+    expect(shows()).toContain("Yes");
+    expect(shows()).not.toContain("Ship it?");
+    await user.click(screen.getByRole("radio", { name: "Low" }));
+    await type("Source", "deploys");
+    await press("Send");
+    expect(await screen.findByText("Held until you next press the button on the glasses.")).toBeTruthy();
+    expect(mock.cards[0]).toMatchObject({ options: ["Yes", "No", "Later"], confirm: true, urgency: "low", source: "deploys" });
+  });
+
+  it("studio: says when a card is dropped or has characters the glasses lack", async () => {
+    mock.gate.rules = [{ action: "drop" }];
+    open("studio");
+    await user.type(screen.getByLabelText("Text"), "Done 漢字");
+    expect(screen.getByText(/^2 characters are not in the glasses' font/)).toBeTruthy();
+    await press("Send");
+    expect(await screen.findByText("Dropped. It will not reach the glasses.")).toBeTruthy();
+  });
+
+  it("studio: paints the preview in green on black", async () => {
+    const image = { data: new Uint8ClampedArray(256 * 256 * 4) };
+    const putImageData = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ createImageData: () => image, putImageData } as never);
+    open("studio");
+    await user.type(screen.getByLabelText("Text"), "Hi");
+    expect(putImageData).toHaveBeenLastCalledWith(image, 0, 0);
+    const channel = (n: number) => image.data.filter((_, i) => i % 4 === n);
+    expect(new Set(channel(1))).toEqual(new Set([0, 255]));
+    expect(new Set([...channel(0), ...channel(2)])).toEqual(new Set([0]));
+    expect(new Set(channel(3))).toEqual(new Set([255]));
+    vi.restoreAllMocks();
+  });
+
+  it("gate: edits every field, moves and removes rules, and undoes", async () => {
+    mock.gate = { rules: [{ action: "hold" }, { source: "ci", action: "now" }], quiet: { start: "22:00", end: "07:00", timezone: "Mars/Base" }, max_now_per_hour: 12 };
+    open("gate");
+    expect(await screen.findByText("Matches everything, so the rules below it never run.")).toBeTruthy();
+    await press("Move rule 1 down");
+    await press("Undo changes");
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+    await press("Remove rule 1");
+    await type("Source", " github ");
+    await type("Contains", "failed");
+    await user.selectOptions(screen.getByLabelText("Urgency"), "high");
+    await user.selectOptions(screen.getByLabelText("Then"), "drop");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "23:30" } });
+    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "06:15" } });
+    expect(screen.getByLabelText("Timezone")).toHaveProperty("value", "Mars/Base"); // kept, though we do not know it
+    await user.selectOptions(screen.getByLabelText("Timezone"), "UTC");
+    await type("Most cards shown per hour", "5");
+    await press("Save");
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(mock.gate).toEqual({
+      rules: [{ source: "github", contains: "failed", urgency: "high", action: "drop" }],
+      quiet: { start: "23:30", end: "06:15", timezone: "UTC" }, max_now_per_hour: 5,
+    });
+  });
+
+  it("gate: refuses settings that make no sense, and keeps edits when saving fails", async () => {
+    mock.failNext = { match: "/v1/gate", status: 500 };
+    open("gate");
+    expect(await alert()).toContain("The rules could not be loaded. Made to fail.");
+    await press("Try again");
+    await user.click(await screen.findByRole("checkbox", { name: "Quiet hours" }));
+    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "22:00" } });
+    await press("Save");
+    expect(await alert()).toBe("Quiet hours start and end at the same time.");
+    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "" } });
+    await press("Save");
+    expect(await alert()).toBe("Give quiet hours a start and an end.");
+    await user.click(screen.getByRole("checkbox", { name: "Quiet hours" }));
+    await user.clear(screen.getByLabelText("Most cards shown per hour"));
+    await press("Save");
+    expect(await alert()).toBe("The hourly limit must be a whole number, 0 or more.");
+    expect(count("PUT /v1/gate")).toBe(0);
+    await type("Most cards shown per hour", "3");
+    mock.failNext = { match: "PUT /v1/gate", status: 500 };
+    await press("Save");
+    expect(await alert()).toBe("Not saved. Made to fail.");
+    await press("Save");
+    await screen.findByText("Saved");
+    expect(mock.gate.max_now_per_hour).toBe(3);
+  });
+
+  it("webhooks: sends the template, and recovers from every failure", async () => {
+    mock.failNext = { match: "/v1/hooks", status: 500 };
+    open("webhooks");
+    expect(await alert()).toContain("The webhooks could not be loaded. Made to fail.");
+    await press("Try again");
+    await screen.findByText("No webhooks yet.");
+    await type("Name", "ci");
+    fireEvent.change(screen.getByLabelText("Card text (optional)"), { target: { value: " {{action}} " } });
+    mock.failNext = { match: "POST /v1/hooks", status: 500 };
+    await press("Create");
+    expect(await alert()).toBe("Not created. Made to fail.");
+    await press("Create");
+    const address = await screen.findByLabelText("Webhook URL");
+    expect(mock.hooks[0]).toMatchObject({ name: "ci", template: "{{action}}" });
+    fireEvent.focus(address);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("not allowed"));
+    await press("Copy");
+    expect(await screen.findByText("Could not copy. Select the URL and copy it yourself.")).toBeTruthy();
+
+    await press("Delete ci");
+    await press("Cancel");
+    await press("Delete ci");
+    mock.failNext = { match: "DELETE /v1/hooks", status: 500 };
+    await press("Yes, delete");
+    expect(await alert()).toBe("Not deleted. Made to fail.");
+    expect(mock.hooks).toHaveLength(1);
+  });
+
+  it("billing: says what is wrong, and asks again", async () => {
+    let answer = () => Promise.reject<Response>(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) =>
+      new URL(String(input)).pathname === "/api/billing" ? answer() : mock.fetch(input, init));
+    open("billing");
+    expect(await alert()).toContain("The billing function did not answer.");
+    answer = async () => Response.json({ error: "No." }, { status: 401 });
+    await press("Ask again");
+    await waitFor(async () => expect(await alert()).toContain("refused the token"));
+    const empty = { problem: null, plan: null, period: null, project_cents: null, account_due_cents: null, credit: null, usage: [], link: null };
+    answer = async () => Response.json({ checked_at: "2026-12-23T12:00:00Z", bills: [
+      { ...empty, name: "Vercel", status: "not set up" },
+      { ...empty, name: "Fly.io", status: "ok", plan: "Launch", project_cents: null, period: { start: "2026-12-01T00:00:00Z", end: "2027-01-01T00:00:00Z" }, link: "https://fly.io/dashboard",
+        usage: [{ name: "Traffic", amount: 0.004, unit: "GB", limit: null, cents: null }, { name: "Extra", amount: null, unit: null, limit: null, cents: 250 }] },
+    ] });
+    await press("Ask again");
+    const fly = await screen.findByRole("region", { name: "Fly.io" });
+    for (const text of ["No amount given", "Launch", "Dec 1 to Jan 1", "under 0.01 GB", "$2.50"]) expect(fly.textContent).toContain(text);
+    expect(within(fly).getByRole("link").getAttribute("href")).toBe("https://fly.io/dashboard");
+    expect(screen.getByRole("region", { name: "Vercel" }).textContent).toContain("Not connected.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("power switch trouble", () => {
+  let answer: (method: string) => Response;
+  beforeEach(() => {
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (new URL(String(input)).pathname === "/api/power") return answer(init?.method ?? "GET");
+      throw new TypeError("Failed to fetch");
+    });
+  });
+  const state = (value: string) => Response.json({ state: value, server: URL_ });
+
+  it("goes back to off when the server could not be started", async () => {
+    answer = (method) => (method === "GET" ? state("off") : Response.json({ error: "Fly.io answered with an error (500).", server: URL_ }, { status: 502 }));
+    open();
+    await user.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Fly.io answered with an error (500).");
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("says where to look when starting takes over a minute", async () => {
+    vi.useFakeTimers();
+    answer = () => state("starting");
+    open();
+    await act(() => vi.advanceTimersByTimeAsync(90_000));
+    expect(screen.getByRole("alert").textContent).toContain("Still starting after a minute.");
+  });
+});

@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { createHelmClient } from "../src/client.ts";
 import { TOKEN, startFakeApi, type FakeApi } from "./fake-api.ts";
@@ -94,6 +96,15 @@ test("an unreachable or wrong server is explained", async () => {
   await assert.rejects(createHelmClient({ baseUrl: gone.url, token: TOKEN }).getStatus(), /Could not reach the Helm server/);
   await assert.rejects(createHelmClient({ baseUrl: `${api.url}/v1/cards/x`, token: TOKEN }).getStatus(), /No such card/);
   assert.throws(() => createHelmClient({ baseUrl: api.url, token: "bad\ntoken" }), (error: Error) => !error.message.includes("bad"));
+  for (const baseUrl of ["helm.example", "ftp://helm.example", "https://"]) {
+    assert.throws(() => createHelmClient({ baseUrl, token: TOKEN }), /must start with http/);
+  }
+  const page = createServer((_, res) => res.end("<html>Welcome</html>")).listen(0, "127.0.0.1");
+  await once(page, "listening");
+  const baseUrl = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
+  await assert.rejects(createHelmClient({ baseUrl, token: TOKEN }).getStatus(), /unexpected reply \(HTTP 200\)/);
+  page.closeAllConnections();
+  page.close();
 });
 
 async function runStdio(env: Record<string, string>) {

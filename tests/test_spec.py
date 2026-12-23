@@ -1,4 +1,4 @@
-"""Fails when docs/spec.md or docs/contract.md no longer matches the code.
+"""Fails when README.md, docs/spec.md or docs/contract.md no longer matches the code.
 The fix is usually to update the document."""
 import re
 
@@ -24,6 +24,16 @@ def test_parts():
     ignored = {"docs", "node_modules", "__pycache__"}
     folders = {f"{p.name}/" for p in ROOT.iterdir() if p.is_dir() and p.name[0] != "." and p.name not in ignored}
     assert first_column("Parts") == folders
+
+
+def test_readme():
+    readme = read("README.md")
+    for folder in first_column("Parts"):
+        assert f"`{folder}`" in readme, f"{folder} is missing from the README"
+    for path in (ROOT / "docs").glob("*.md"):
+        assert f"(docs/{path.name})" in readme, f"{path.name} is missing from the README"
+    for link in re.findall(r"\]\(([^)#]+)", readme):
+        assert (ROOT / link).exists(), f"the README links to {link}, which does not exist"
 
 
 def test_routes():

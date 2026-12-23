@@ -14,6 +14,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres: # the server's tests use it, because production does
+        image: postgres:18-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # empty, and gone after the run
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,6 +39,8 @@ jobs:
           pip install -r requirements.txt
           for part in server mcp web agents; do npm ci --no-audit --no-fund --prefix $part; done
       - run: python check.py
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
 
   deploy:
     needs: check

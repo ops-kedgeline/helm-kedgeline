@@ -33,6 +33,8 @@ This also suits the battery rules and lets the server sleep, because nothing hol
 
 [Noa](https://github.com/brilliantlabsAR/noa-app) uses the Bluetooth, audio and push background modes. During a voice session it plays near-silent audio so iOS keeps it running, and it holds a WebSocket open. We only need that for live voice. It costs phone battery, and Apple's rule 2.5.4 limits background audio to its intended purpose, so it is a risk if we ever publish in the App Store.
 
+The whole app is open source, so its Bluetooth code can be reused. More: [noa.md](noa.md).
+
 ## Gaps to design around
 
 - **Notifications don't wake the glasses.** They have to check on a timer (`CHECK_S`, off for now). At 15 seconds, a card can be that late. A Bluetooth message from the app wakes them at once. A small firmware change could fix this, and the firmware is open source.

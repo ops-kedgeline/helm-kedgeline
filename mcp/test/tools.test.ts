@@ -196,6 +196,34 @@ for (const kind of ["stdio", "http"] as const) {
       assert.match((await call("check_answer", { id: card.data.id })).text, /not a question/);
     });
 
+    test("says where an open question or a merged card is now", async () => {
+      const { data } = await ask({ wait_s: 0 });
+      for (const [change, expected] of [
+        [{ status: "queued" }, /on its way to the glasses/],
+        [{ status: "held", gate_reason: "held: quiet hours" }, /held until the wearer next looks \(quiet hours\)/],
+        [{ status: "delivered" }, /was shown on the glasses/],
+      ] as const) {
+        api.close(data.id, change);
+        const now = await call("check_answer", { id: data.id });
+        assert.match(now.text, expected);
+        assert.match(now.text, /Do not assume an answer/);
+        assert.equal(now.isError, false);
+      }
+      const card = { text: "Build 42 passed", dedupe_key: `build-42-${kind}` };
+      const first = await call("show_card", card);
+      api.close(first.data.id, { status: "delivered" });
+      assert.match((await call("show_card", card)).text, /already shown, so the glasses do not light up again/);
+      api.close(first.data.id, { status: "dismissed" });
+      assert.match((await call("show_card", card)).text, /The card is dismissed/);
+    });
+
+    test("check_answer passes on trouble other than an unknown id", async () => {
+      api.failures.push({ match: "GET /v1/cards/", status: 500 });
+      const result = await call("check_answer", { id: "card-1" });
+      assert.equal(result.isError, true);
+      assert.match(result.text, /The database is away/);
+    });
+
     test("glasses_status", async () => {
       const result = await call("glasses_status");
       assert.match(result.text, /last seen 5 minutes ago.*81%.*Open questions: 1/);

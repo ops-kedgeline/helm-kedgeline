@@ -96,3 +96,25 @@ it("says so when Fly.io fails or nothing is deployed", async () => {
   flyStatus = 401;
   expect(await ask()).toMatchObject({ status: 502, error: "Fly.io answered with an error (401)." });
 });
+
+it("tells every in-between state apart, and answers only GET and POST", async () => {
+  for (const [states, expected] of [
+    [["stopping"], "stopping"], [["suspending"], "stopping"], [["starting"], "starting"], [["replacing"], "starting"],
+    [["suspended"], "off"], [["created", "destroyed"], "off"],
+  ] as const) {
+    machines = states.map((state, i) => ({ id: `m${i}`, state }));
+    expect((await ask()).state, states.join()).toBe(expected);
+  }
+  const answer = await power.fetch(new Request("https://helm.example/api/power", { method: "DELETE", headers: { Authorization: "Bearer api-secret" } }));
+  expect(answer.status).toBe(405);
+});
+
+it("is still starting when the server refuses the connection, and copes with a slow machine", async () => {
+  const real = fetch;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (input.endsWith("/healthz")) throw new TypeError("connection refused");
+    if (input.includes("/wait?")) return new Response(null, { status: 408 });
+    return real(input, init);
+  });
+  expect(await ask(true)).toMatchObject({ status: 200, state: "starting" });
+});

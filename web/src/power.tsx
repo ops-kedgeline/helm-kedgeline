@@ -16,7 +16,8 @@ export async function askPower(connection: Connection, on?: boolean): Promise<Po
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(60_000),
-  });
+  }).catch(() => null);
+  if (!response) throw new Error("The power switch did not answer.");
   // Without the function, such as on this computer, there is an error or a page here.
   const data = (await response.json().catch(() => null)) as (Partial<Power> & { error?: string }) | null;
   if (data?.server !== connection.url) return null;

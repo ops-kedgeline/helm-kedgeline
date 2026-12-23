@@ -31,7 +31,7 @@ class FakeServer:
         self.applied = set()  # event_ids
         self.glances = {}  # event_id -> reply
         self.glance_ids = []
-        self.problems = []  # one per coming POST: "503", "drop" or "applied, then drop"
+        self.problems = []  # one per coming POST: "503", "409", "drop" or "applied, then drop"
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -48,8 +48,8 @@ class FakeServer:
                     result = fake.post(self, body)
                 else:
                     fake.note(self.path, body)
-                if problem == "503":
-                    self.reply(503, {"error": "Starting"})
+                if problem in ("503", "409"):
+                    self.reply(int(problem), {"error": "Starting" if problem == "503" else "This card is closed."})
                 elif problem:
                     self.connection.shutdown(socket.SHUT_RDWR)
                     self.close_connection = True
@@ -287,6 +287,14 @@ def test_retries_an_event_with_the_same_id(server, run, problem):
     ids = [e["event_id"] for e in server.events]
     assert len(set(ids[:3])) == 1
     assert ids[3] != ids[0]
+
+
+def test_a_refused_event_is_not_sent_again_and_blocks_nothing(server, run):
+    server.problems = ["409"]
+    card = server.add("Ship it?", ["yes", "no"])
+    run(ScriptedLink(lambda p, seq: [f"got {seq} 85", f"answer {seq} 1"]))
+    assert wait_for(lambda: card["status"] == "answered")
+    assert server.types() == ["delivered", "answer"]
 
 
 def test_a_glance_whose_reply_got_lost_is_not_lost(server, run):

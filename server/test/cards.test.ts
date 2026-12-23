@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { wrap } from "../../shared/contract.ts";
+import { createApp } from "../src/app.ts";
+import type { Db } from "../src/db.ts";
 import { API, DEVICE, MINUTE, SECOND, setup, WEB } from "./helper.ts";
 
 test("card text is made to fit, and the full text is kept", async () => {
@@ -192,4 +194,27 @@ test("webhooks: secrets, templates and fallbacks", async () => {
   assert.equal((await t.api("DELETE", `/v1/hooks/${plain.id}`)).status, 204);
   assert.equal((await t.api("DELETE", `/v1/hooks/${plain.id}`)).status, 404);
   assert.equal((await send(plain.path, "{}")).status, 404);
+});
+
+test("work that fails halfway leaves nothing behind", async () => {
+  const { db } = await setup();
+  const add = "insert into hooks (id, name, secret_hash, created_at) values ($1, 'x', 'y', now())";
+  await assert.rejects(db.transaction(async (sql) => {
+    await sql.query(add, ["half"]);
+    await sql.query("select nothing from nowhere");
+  }));
+  assert.equal(await db.transaction(async (sql) => (await sql.query("select 1 from hooks")).rows.length), 0);
+});
+
+test("trouble in the database gives a plain error, and the log keeps no secret", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const broken = async () => { throw new Error("the database is away"); };
+  const app = createApp({ db: { query: broken, transaction: broken, close: broken } as unknown as Db, config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB] }, clock: () => new Date() });
+  const response = await app.request(`/hooks/${crypto.randomUUID()}/a-very-secret-part`, { method: "POST", body: "{}" });
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: "Something went wrong on the server." });
+  const logged = log.mock.calls.flatMap((call) => call.arguments).join(" ");
+  assert.match(logged, /the database is away/);
+  assert.doesNotMatch(logged, /secret/);
+  assert.equal((await app.request("/nowhere")).status, 404);
 });

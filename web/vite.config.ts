@@ -39,5 +39,11 @@ export default defineConfig({
   plugins: [react(), functions],
   server: { fs: { allow: [".", "../shared"] } },
   preview: { headers: Object.fromEntries(everywhere.map((h) => [h.key, h.value])) },
-  test: { env: { VITE_API_URL: "" }, environment: "happy-dom", include: ["test/**/*.test.{ts,tsx}"] },
+  test: {
+    env: { VITE_API_URL: "" },
+    environment: "happy-dom",
+    include: ["test/**/*.test.{ts,tsx}"],
+    // A new function without a test fails the run.
+    coverage: { include: ["src/**", "api/**", "lib/**"], exclude: ["src/main.tsx", "**/*.d.ts"], reporter: ["text"], thresholds: { functions: 95 } },
+  },
 });
