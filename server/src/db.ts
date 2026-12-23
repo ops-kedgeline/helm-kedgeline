@@ -85,7 +85,7 @@ const on = (target: pg.Pool | pg.PoolClient): Sql => ({
 });
 
 function openPostgres(url: string): Db {
-  // An open connection keeps both Neon and Railway awake, so let go of idle ones quickly.
+  // An open connection keeps Neon awake, so let go of idle ones quickly.
   const pool = new pg.Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
   pool.on("error", (error) => console.error("An idle database connection failed:", error.message));
   return {

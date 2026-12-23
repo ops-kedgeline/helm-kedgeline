@@ -10,7 +10,7 @@ Using the least charge is the first design rule for this project. Halo has a 300
 4. **A light budget.** A card may use at most 2% of the light of an all-white screen. The tests check this with realistic and very full text. Extreme text, such as four lines of `@`, can reach about 2.5%, and the card studio warns about it.
 5. **Sleep, don't poll.** The script rests in `frame.standby()`, not in a loop of short sleeps.
 6. **Not sending is cheapest.** The server's gate decides what deserves a card, merges duplicates and drops the rest. The glasses never filter.
-7. **Think elsewhere.** The glasses draw text and report button presses. Everything else runs on Railway.
+7. **Think elsewhere.** The glasses draw text and report button presses. Everything else runs on the server.
 8. **Sensors only on request.** The camera and mic are on for one photo or one question, then off.
 
 ## Why green

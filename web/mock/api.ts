@@ -28,6 +28,7 @@ export class MockServer {
   hooks: StoredHook[] = [];
   gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
+  offInS: number | null = null;
   requests: string[] = []; // "GET /v1/status", for tests
   /** Set to make the next matching request fail: a status, or 0 for no answer. */
   failNext: { match: string; status: number } | null = null;
@@ -91,6 +92,7 @@ export class MockServer {
     }
     if (route === "GET /healthz") return json({ ok: true });
     if (request.headers.get("Authorization") !== `Bearer ${this.#token}`) return fail(401, "Wrong or missing token.");
+    if (route === "POST /v1/active") return json({ off_in_s: this.offInS });
     const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : {};
     return this.#route(route, url, body);
   };
@@ -105,7 +107,7 @@ export class MockServer {
       const id = route.split("/").pop();
       if (!this.hooks.some((h) => h.id === id)) return fail(404, "No such webhook.");
       this.hooks = this.hooks.filter((h) => h.id !== id);
-      return new Response(null, { status: 204 });
+      return json({ off_in_s: this.offInS });
     }
     switch (route) {
       case "GET /v1/status":
@@ -117,6 +119,7 @@ export class MockServer {
             open_asks: this.cards.filter((c) => c.kind === "ask" && isOpen(c)).length,
           },
           now_last_hour: this.#nowLastHour(),
+          off_in_s: this.offInS,
         });
       case "GET /v1/cards": {
         const q = url.searchParams;

@@ -1,4 +1,4 @@
-# iPhone as the relay to Railway
+# iPhone as the relay to the server
 
 Researched 2026-12-23. The design below has not been run on an iPhone or on real glasses.
 
@@ -6,19 +6,19 @@ Researched 2026-12-23. The design below has not been run on an iPhone or on real
 
 Yes, the iPhone can be a thin relay, but it needs a small native app. Safari has no Web Bluetooth, and a web page can't stay connected in the background.
 
-An iPhone app can't hold a connection to Railway open all day either: iOS suspends it. So the relay reacts to events:
+An iPhone app can't hold a connection to the server open all day either: iOS suspends it. So the relay reacts to events:
 
 ```
-Glasses to Railway
-  button press -> Bluetooth -> iOS wakes the app for about 10 s -> HTTPS POST -> Railway
+Glasses to server
+  button press -> Bluetooth -> iOS wakes the app for about 10 s -> HTTPS POST -> server
 
-Railway to glasses
+Server to glasses
   push notification -> iPhone -> glasses read it from the phone directly -> card
 ```
 
 The second path uses a Halo feature: once paired, the glasses can read the iPhone's notifications themselves, so our app doesn't have to be running.
 
-This also suits the battery rules and Railway sleep, because nothing holds a connection open.
+This also suits the battery rules and lets the server sleep, because nothing holds a connection open.
 
 ## What iOS allows
 
@@ -37,7 +37,7 @@ This also suits the battery rules and Railway sleep, because nothing holds a con
 
 - **Notifications don't wake the glasses.** They have to check on a timer (`CHECK_S`, off for now). At 15 seconds, a card can be that late. A Bluetooth message from the app wakes them at once. A small firmware change could fix this, and the firmware is open source.
 - **Notifications are one-way and short.** The answer to a card goes back through our app.
-- **Slow first request.** A sleeping Railway service may take a while or return a 502, which can use up the 10 seconds. The app should save the event, hand it to an iOS background upload, and retry. Each event needs an ID so a retry can't act twice.
+- **Slow first request.** A sleeping server takes a moment to wake, which can use up the 10 seconds. The app should save the event, hand it to an iOS background upload, and retry. Each event needs an ID so a retry can't act twice.
 - **The packet that wakes the glasses may be lost.** Brilliant's own script mentions dropped packets after waking. Ours answers `got` or `awake`, and the bridge sends again on `awake`. The iPhone app must do the same.
 - **Privacy.** Card text appears in the iPhone's notifications, including on the lock screen unless previews are off.
 
@@ -55,7 +55,7 @@ This also suits the battery rules and Railway sleep, because nothing holds a con
 
 1. **Done:** the server, with a Python bridge standing in for the phone and talking to the emulator.
 2. **When the glasses arrive:** use this PC as the relay with the same Python SDK. Test notification cards using an existing push app such as [Pushover](https://pushover.net/api), with harmless text because it passes through their servers.
-3. **Then:** build the iPhone app. First test: phone locked for an hour, press the button, and see whether it reaches Railway.
+3. **Then:** build the iPhone app. First test: phone locked for an hour, press the button, and see whether it reaches the server.
 
 ## Unknown until tested
 

@@ -23,14 +23,13 @@ For real tokens, copy `.env.example` to `.env`, fill it in, and run `node --env-
 
 Tests use PGlite in memory. To run them on a real Postgres, set `TEST_DATABASE_URL`; each test file makes its own schema and removes it afterwards.
 
-## Deploy to Railway
+## Deploy to Fly.io
 
-1. Keep the service's root directory at the repo root, and set `RAILWAY_DOCKERFILE_PATH=server/Dockerfile`.
-2. Set `API_TOKEN`, `DEVICE_TOKEN`, `DATABASE_URL` (Neon) and `WEB_ORIGINS` (`https://helm.kedgeline.com`). Railway sets `PORT`.
-3. Set the health check path to `/healthz`.
-4. Run **one instance only**. Long polls are woken from memory, so a second instance would miss changes.
+Steps: [docs/deploy.md](../docs/deploy.md). [fly.toml](../fly.toml) holds the build, health check, and machine settings.
 
-An idle `next` poll does not touch the database, so Neon can sleep. The poll itself does keep Railway awake.
+Run **one machine only**, so deploy with `fly deploy --ha=false`. Long polls are woken from memory, so a second one would miss changes.
+
+An idle `next` poll does not touch the database, so Neon can sleep. The machine itself runs until the web app's button turns it off, or for `HELM_IDLE_OFF_MIN` minutes after someone last did something in the web app.
 
 ## Code
 
@@ -39,5 +38,6 @@ An idle `next` poll does not touch the database, so Neon can sleep. The poll its
 | `src/index.ts` | Starts the server and mounts the agent tools from `../mcp` at `/mcp` |
 | `src/app.ts` | Routes |
 | `src/store.ts` | Everything that reads or changes cards, one at a time under one lock |
+| `src/idle.ts` | Turns the server off when the web app is not used |
 | `src/gate.ts` | The decision: now, hold or drop |
 | `src/input.ts` | Checks on what comes in |

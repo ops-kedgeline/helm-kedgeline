@@ -34,7 +34,7 @@ Researched 2026-12-23. Run everything we have with `.venv\Scripts\python check.p
 | # | Kind | The question it answers | How |
 |---|---|---|---|
 | 21 | Deployment smoke test | Does the live system answer? | One card and one question after each deploy |
-| 22 | Cold start | What happens when Railway or Neon was asleep? | Wait 15 minutes, then send. Nothing may be lost or doubled |
+| 22 | Cold start | What happens when Fly.io or Neon was asleep? | Wait 15 minutes, then send. Nothing may be lost or doubled |
 | 23 | Database upgrade | Does old data survive a new version? | Run each schema change on a copy of the data first |
 | 24 | Restore | Can we get the data back? | Restore a Neon backup and compare |
 

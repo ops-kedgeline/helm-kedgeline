@@ -21,7 +21,7 @@ export function useNow(): number {
 /** Runs once now and again each time the tab is shown. With `every`, repeats
  *  while the tab is visible. Hidden tabs ask for nothing: each request keeps
  *  the server and database awake. `run` returns false to stop repeating. */
-function useRefresh(run: () => Promise<boolean>, every: number | null) {
+export function useRefresh(run: () => Promise<boolean>, every: number | null) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let busy = false;

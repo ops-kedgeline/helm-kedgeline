@@ -123,6 +123,7 @@ test("status: battery, last seen and counts", async () => {
     device: { last_seen_at: null, battery: null },
     counts: { queued: 0, held: 0, open_asks: 0 },
     now_last_hour: 0,
+    off_in_s: null,
   });
   const ask = await t.ask();
   await t.ask();
@@ -133,6 +134,7 @@ test("status: battery, last seen and counts", async () => {
     device: { last_seen_at: "2026-01-15T12:00:00.000Z", battery: 64 },
     counts: { queued: 1, held: 1, open_asks: 2 },
     now_last_hour: 2,
+    off_in_s: null,
   });
 });
 

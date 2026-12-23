@@ -1,14 +1,17 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
+import { Billing } from "./billing.tsx";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl } from "./connection.ts";
 import { ago, fullTime } from "./format.ts";
 import { Gate, type GateDraft } from "./gate.tsx";
 import { Hooks, type NewHookUrl } from "./hooks.tsx";
 import { Inbox } from "./inbox.tsx";
+import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
 import { type Draft, EMPTY_DRAFT, Studio } from "./studio.tsx";
 
-const SCREENS = { inbox: "Inbox", studio: "Card studio", gate: "Gate", webhooks: "Webhooks" } as const;
+const SCREENS = { inbox: "Inbox", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
 
 function currentScreen(): Screen {
@@ -49,12 +52,18 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
     event.preventDefault();
     setProblem("");
     setBusy(true);
+    let connection: Connection | undefined;
     try {
-      const connection = { url: serverUrl(url), token: token.trim() };
+      connection = { url: serverUrl(url), token: token.trim() };
       if (!connection.token) throw new Error("Enter the API token.");
       await new Api(connection).status();
       onConnect(connection);
     } catch (caught) {
+      if (connection && caught instanceof ApiError && caught.status === 0) {
+        // Switched off is no reason to stay out: the switch is inside, and it has checked the token.
+        const power = await askPower(connection).catch(() => null);
+        if (power && power !== "on") return onConnect(connection);
+      }
       setProblem(
         caught instanceof ApiError && caught.status === 0
           ? `No usable answer from the server. Check the address, and that the server's WEB_ORIGINS includes ${location.origin}.`
@@ -71,7 +80,7 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
       <form onSubmit={submit} noValidate>
         <label className="field">
           Server address
-          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-app.up.railway.app" autoComplete="off" spellCheck={false} />
+          <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-app.fly.dev" autoComplete="off" spellCheck={false} />
         </label>
         <label className="field">
           API token
@@ -90,7 +99,9 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
 function Shell({ connection, onDisconnect }: { connection: Connection; onDisconnect: () => void }) {
   const api = useMemo(() => new Api(connection), [connection]);
   const [screen, setScreen] = useState(currentScreen);
-  const server = useServerState(api, screen === "inbox");
+  const power = usePower(connection);
+  const off = power.state !== null && power.state !== "on";
+  const server = useServerState(api, screen === "inbox" && !off);
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -110,6 +121,18 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   useEffect(() => {
     document.title = `${SCREENS[screen]} - Helm`;
   }, [screen]);
+  const { refresh } = server;
+  const wasOff = useRef(false);
+  useEffect(() => {
+    if (wasOff.current && !off) void refresh();
+    wasOff.current = off;
+  }, [off, refresh]);
+  // No answer may mean that it turned itself off.
+  const { recheck } = power;
+  useEffect(() => {
+    if (server.error?.status === 0) recheck();
+  }, [server.error, recheck]);
+  const left = useActivity(api, server, off, recheck);
 
   return (
     <>
@@ -121,15 +144,20 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
             </a>
           ))}
         </nav>
-        <StatusStrip server={server} now={now} />
+        <div className="status">
+          {!off && <StatusStrip server={server} now={now} />}
+          <PowerButton power={power}>{!off && <Countdown left={left} onEnd={refresh} />}</PowerButton>
+        </div>
       </header>
       <main>
         <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
-        {server.error && <ConnectionProblem server={server} />}
-        {screen === "inbox" && <Inbox server={server} now={now} />}
+        {screen === "billing" && <Billing connection={connection} />}
+        {off && screen !== "billing" && <p className="empty">The server is {power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.</p>}
+        {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
+        {!off && screen === "inbox" && <Inbox server={server} now={now} />}
         {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
-        {screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
-        {screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
+        {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
+        {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
       </main>
       <footer>
         <span>Connected to {new URL(connection.url).host}</span>

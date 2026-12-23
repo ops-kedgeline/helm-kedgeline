@@ -4,7 +4,7 @@ Types and text rules live in [shared/contract.ts](../shared/contract.ts). This p
 
 ```
 agents ---- mcp/ ----+
-services - webhooks -+-> server/ (Railway, Neon) <-> bridge/ (stands in for the phone) <-> device/ (glasses)
+services - webhooks -+-> server/ (Fly.io, Neon) <-> bridge/ (stands in for the phone) <-> device/ (glasses)
 you ------- web/ ----+
 ```
 
@@ -42,7 +42,8 @@ JSON everywhere. Errors are `{"error": "plain sentence"}` with 400, 401, 404, 40
 | `POST /v1/hooks` | API | `{name, template?}` returns 201 with `path` (`/hooks/<id>/<secret>`), shown once. Only a hash of the secret is stored |
 | `DELETE /v1/hooks/:id` | API | 204 |
 | `POST /hooks/:id/:secret` | the secret | Any JSON. Returns 202 `{"id", "status"}`; 404 for a wrong id or secret |
-| `GET /v1/status` | API | `{device: {last_seen_at, battery}, counts: {queued, held, open_asks}, now_last_hour}` |
+| `GET /v1/status` | API | `{device: {last_seen_at, battery}, counts: {queued, held, open_asks}, now_last_hour, off_in_s}`. `off_in_s` is the seconds until the server turns itself off, or null if it doesn't |
+| `POST /v1/active` | API | `{off_in_s}`. Someone is using the web app, so stay on. See "Power switch" |
 | `POST /mcp` | API | The agent tools in `mcp/`, over Streamable HTTP |
 | `GET /v1/device/next?wait=0..25` | device | `{"card": Card}` for the next queued card, or 204. Does not change it |
 | `POST /v1/device/events` | device | DeviceEvent returns `{"applied": true}`, or `false` for a repeated `event_id` or a card that is already closed |
@@ -51,6 +52,28 @@ JSON everywhere. Errors are `{"error": "plain sentence"}` with 400, 401, 404, 40
 **Webhook text:** `template` such as `{{repository.name}}: {{action}}` reads dotted paths, and missing ones become empty. Without a template, use the first string found among `text`, `message`, `title`, `subject`, `summary`, else `"<name>: new event"`. `source` is the hook's name. Bodies over 256 KB are refused with 413.
 
 **CORS:** allow the origins listed in `WEB_ORIGINS` (comma-separated).
+
+## Power switch
+
+The web app's host also runs one small function, `/api/power` ([web/api/power.ts](../web/api/power.ts)). It isn't part of the server, because a server that is off can't turn itself on. It takes the API token, and only pages on its own address can use it.
+
+- `GET` returns `{"state": "on" | "off" | "starting" | "stopping", "server": "<origin>"}`. `on` means the machine runs and `/healthz` answers.
+- `POST` with `{"on": true}` or `{"on": false}` starts or stops the machine, then returns the same. It never starts a second machine.
+- Errors: 400, 401, 404 when it isn't set up, 405, 409 when nothing is deployed, 502 when Fly.io fails.
+- The web app shows the switch only when `server` is the server it is connected to.
+
+The server also turns itself off `HELM_IDLE_OFF_MIN` minutes after the last `POST /v1/active`, or after it started. The web app sends that when it is opened or shown again, and on a press, key or scroll, at most once per 5 seconds, and shows the time left. Its own refreshing, the bridge, agents and webhooks don't count.
+
+While the server is off, webhooks and agent calls fail, and nothing keeps them for later.
+
+## Billing
+
+`GET /api/billing` ([web/api/billing.ts](../web/api/billing.ts)) is a second function on the web app's host, so it works while the server is off. It takes the API token and returns `Billing` from `shared/contract.ts`: one bill each for Fly.io, Neon and Vercel, asked live from the provider.
+
+- **Nothing is estimated.** No prices, limits or forecasts of our own. What a provider doesn't say is `null`.
+- Fly.io gives money for this app and for the whole account. Neon gives usage but no money. Vercel gives money per project.
+- A provider without a token is `not set up`. One that fails is `failed`, and the others still show.
+- The page asks when it is opened and when you press the button, never by itself.
 
 ## Gate
 

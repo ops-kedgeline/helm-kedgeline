@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { requireToken } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
+import type { Idle } from "./idle.ts";
 import { Answer, Event, Gate, GlanceRequest, ListQuery, NewAsk, NewCard, NewHook, WaitQuery } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { createStore } from "./store.ts";
@@ -15,10 +16,12 @@ export interface AppOptions {
   db: Db;
   config: Config;
   clock: () => Date;
+  /** Set when the server turns itself off while nobody uses the web app. */
+  idle?: Idle;
 }
 
 /** The whole HTTP API, without opening a port. Routes in words: docs/contract.md. */
-export function createApp({ db, config, clock }: AppOptions): Hono {
+export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   const store = createStore(db, clock);
 
   const device = new Hono();
@@ -60,7 +63,12 @@ export function createApp({ db, config, clock }: AppOptions): Hono {
     await store.deleteHook(id(c.req.param("id")));
     return c.body(null, 204);
   });
-  api.get("/status", async (c) => c.json(await store.status()));
+  const offIn = () => ({ off_in_s: idle ? idle.secondsLeft() : null });
+  api.get("/status", async (c) => c.json({ ...(await store.status()), ...offIn() }));
+  api.post("/active", (c) => {
+    idle?.used();
+    return c.json(offIn());
+  });
 
   const app = new Hono();
   app.use(

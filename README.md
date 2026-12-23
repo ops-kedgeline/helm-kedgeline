@@ -29,9 +29,15 @@ The second opens the glasses in a window: **Space** = press, **D** = double pres
 
 To connect an agent, see [mcp/README.md](mcp/README.md).
 
+## Put it online
+
+The web app goes on Vercel, and the server on Fly.io with a Neon database. Follow [docs/deploy.md](docs/deploy.md).
+
 ## Check everything
 
     .venv\Scripts\python check.py
+
+GitHub runs the same checks on every push and pull request. A push to `main` that passes is deployed.
 
 ## Documents
 
@@ -39,6 +45,7 @@ To connect an agent, see [mcp/README.md](mcp/README.md).
 |---|---|
 | [spec.md](docs/spec.md) | The current state of the system |
 | [contract.md](docs/contract.md) | How the parts talk to each other |
+| [deploy.md](docs/deploy.md) | How to put it online |
 | [testing.md](docs/testing.md) | Every kind of test: what we have and what is next |
 | [agents.md](docs/agents.md) | Cheap models and small agents, and how to test them |
 | [battery-rules.md](docs/battery-rules.md) | How we keep battery use low |

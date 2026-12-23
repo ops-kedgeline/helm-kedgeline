@@ -13,6 +13,7 @@ export interface ServerStatus {
   device: { last_seen_at: string | null; battery: number | null };
   counts: { queued: number; held: number; open_asks: number };
   now_last_hour: number;
+  off_in_s: number | null; // null = it does not turn itself off
 }
 
 export interface NewCard {
@@ -75,6 +76,11 @@ export class Api {
     if (response.status === 401) throw new ApiError(401, "The server refused the token.");
     const reason = typeof data?.error === "string" ? data.error : `The server answered with an error (${response.status}).`;
     throw new ApiError(response.ok ? 0 : response.status, reason);
+  }
+
+  /** Someone is using the web app, so the server should stay on. */
+  active() {
+    return this.#call<Pick<ServerStatus, "off_in_s">>("POST", "/v1/active");
   }
 
   status() {

@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "mock", "test", "vite.config.ts", "../shared/contract.ts"]
+  "include": ["src", "api", "lib", "mock", "test", "vite.config.ts", "../shared/contract.ts"]
 }

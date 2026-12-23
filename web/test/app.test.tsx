@@ -1,7 +1,8 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
+import { REPORT_MS } from "../src/activity.tsx";
 import { App } from "../src/app.tsx";
 import { serverUrl } from "../src/connection.ts";
 import { mergeRecent } from "../src/inbox-state.ts";
@@ -69,6 +70,158 @@ describe("connection", () => {
     expect(() => serverUrl("http://localhost.evil.example")).toThrow("https");
     expect(() => serverUrl("javascript:alert(1)")).toThrow();
     expect(() => serverUrl("")).toThrow("Enter the server address.");
+  });
+});
+
+describe("power switch", () => {
+  let state: string;
+  let sent: unknown[];
+
+  /** Vercel's function in front of the mock server, which only answers while it is on. */
+  function withSwitch(start: string, server = URL_) {
+    state = start;
+    sent = [];
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (new URL(String(input)).pathname !== "/api/power") {
+        if (state !== "on" && server === URL_) throw new TypeError("Failed to fetch");
+        return mock.fetch(input, init);
+      }
+      if (new Headers(init?.headers).get("Authorization") !== "Bearer secret-token") return Response.json({ error: "No." }, { status: 401 });
+      if (init?.method === "POST") {
+        const { on } = JSON.parse(String(init.body));
+        sent.push(on);
+        state = on ? "starting" : "off";
+      }
+      return Response.json({ state, server });
+    });
+  }
+
+  it("turns the server on, waits for it, and turns it off", async () => {
+    mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    withSwitch("off");
+    open();
+    await user.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText("Server starting")).toBeTruthy();
+    expect(screen.queryByRole("article")).toBeNull();
+    state = "on";
+    expect(await screen.findByText("Server on", {}, { timeout: 4_000 })).toBeTruthy();
+    expect(await question("Ship it?")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("Server off")).toBeTruthy();
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(sent).toEqual([true, false]);
+  });
+
+  it("lets you in while the server is off, but not with a wrong token", async () => {
+    withSwitch("off");
+    render(<App />);
+    await user.type(screen.getByLabelText("Server address"), "helm.example");
+    await user.type(screen.getByLabelText("API token"), "wrong");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No usable answer");
+    await user.clear(screen.getByLabelText("API token"));
+    await user.type(screen.getByLabelText("API token"), "secret-token");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("notices when the server turned itself off", async () => {
+    withSwitch("on");
+    open();
+    expect(await screen.findByText("Server on")).toBeTruthy();
+    expect(await screen.findByText("No open questions.")).toBeTruthy();
+    state = "off";
+    setHidden(true);
+    setHidden(false);
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reports what you do, on every screen, but not a page that is only open", async () => {
+    vi.useFakeTimers();
+    const reports = () => count("POST /v1/active");
+    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    open();
+    await later(120_000);
+    expect(count("GET /v1/status")).toBeGreaterThan(5); // it does refresh
+    expect(reports()).toBe(1); // opening it
+
+    fireEvent.keyDown(document.body);
+    fireEvent.pointerDown(document.body);
+    fireEvent.wheel(document.body);
+    expect(reports()).toBe(2);
+    await later(120_000);
+    expect(reports()).toBe(3); // the last of them, once
+
+    location.hash = "#/gate";
+    await later(REPORT_MS);
+    fireEvent.pointerDown(document.body);
+    expect(reports()).toBe(4);
+    await later(120_000);
+    act(() => setHidden(true));
+    await later(REPORT_MS);
+    expect(reports()).toBe(4);
+    act(() => setHidden(false));
+    expect(reports()).toBe(5);
+  });
+
+  it("counts down to the turn-off, starts again when you do something, and shows when it is off", async () => {
+    vi.useFakeTimers();
+    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const timer = () => screen.getByRole("timer").textContent;
+    withSwitch("on");
+    mock.offInS = 300;
+    open("studio"); // nothing refreshes here, so the page counts by itself
+    await later(1_000);
+    expect(timer()).toBe("Turns off in 4:59 if unused");
+    await later(100_000);
+    expect(timer()).toBe("Turns off in 3:19 if unused");
+    fireEvent.pointerDown(document.body);
+    await later(1_000);
+    expect(timer()).toMatch(/4:59|5:00/);
+
+    // Used on another device: the page asks at the end, and goes on with what the server says.
+    mock.offInS = 200;
+    await later(304_000);
+    await later(1_000); // React applies the reply between the two
+    expect(timer()).toMatch(/Turns off in 3:/);
+
+    state = "off";
+    await later(215_000);
+    expect(screen.queryByRole("timer")).toBeNull();
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("shows no countdown when the server stays on", async () => {
+    withSwitch("on");
+    open();
+    expect(await screen.findByText("No open questions.")).toBeTruthy();
+    expect(await screen.findByText("Server on")).toBeTruthy();
+    expect(screen.queryByRole("timer")).toBeNull();
+  });
+
+  it("finds out that the server is off when you do something", async () => {
+    vi.useFakeTimers();
+    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    withSwitch("on");
+    open("studio");
+    await later(REPORT_MS);
+    expect(screen.getByText("Server on")).toBeTruthy();
+    state = "off";
+    await later(REPORT_MS);
+    expect(screen.getByText("Server on")).toBeTruthy(); // nothing asked yet
+    fireEvent.pointerDown(document.body);
+    await later(100);
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("hides the switch when it belongs to another server", async () => {
+    withSwitch("off", "https://other.example");
+    open();
+    expect(await screen.findByText("No open questions.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 });
 
@@ -243,6 +396,32 @@ describe("gate", () => {
     expect(mock.gate.rules).toEqual([{ urgency: "high", action: "now" }, { source: "github", action: "drop" }, { action: "hold" }]);
     expect(mock.gate.quiet).toMatchObject({ start: "22:00", end: "07:00" });
   });
+});
+
+it("shows each provider's bill, also while the server is off", async () => {
+  const nothing = { problem: null, plan: null, period: null, project_cents: null, account_due_cents: null, credit: null, usage: [], link: null };
+  vi.stubGlobal("fetch", async (input: string | URL) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/api/power") return Response.json({ state: "off", server: URL_ });
+    if (path !== "/api/billing") throw new TypeError("Failed to fetch");
+    return Response.json({ checked_at: "2026-12-23T12:00:00Z", bills: [
+      { ...nothing, name: "Fly.io", status: "ok", plan: "Free Plan", project_cents: 0.4, account_due_cents: 0, credit: { left_cents: 450, of_cents: 500 },
+        usage: [{ name: "Machine", amount: 2.5, unit: "hours", limit: null, cents: 120 }] },
+      { ...nothing, name: "Neon", status: "ok", plan: "free_v3", usage: [{ name: "Storage", amount: 32, unit: "MB", limit: 1000, cents: null }] },
+      { ...nothing, name: "Vercel", status: "failed", problem: "It refused the token, which may have expired." },
+    ] });
+  });
+  open("billing");
+  const fly = await screen.findByRole("region", { name: "Fly.io" });
+  expect(fly.textContent).toContain("under $0.01");
+  expect(fly.textContent).toContain("$4.50 of $5.00 credit left");
+  expect(fly.textContent).toContain("2.5 hours, $1.20");
+  const neon = screen.getByRole("region", { name: "Neon" });
+  expect(neon.textContent).toContain("Free plan");
+  expect(neon.textContent).toContain("32 of 1,000 MB");
+  expect(neon.textContent).not.toContain("$");
+  expect(screen.getByRole("alert").textContent).toContain("Vercel could not be read. It refused the token");
+  expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
 });
 
 describe("webhooks", () => {

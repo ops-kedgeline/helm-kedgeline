@@ -1,0 +1,9 @@
+# Send only what server/Dockerfile copies. Keeps secrets and local data out of the upload.
+*
+!server/package.json
+!server/package-lock.json
+!server/src
+!mcp/package.json
+!mcp/package-lock.json
+!mcp/src
+!shared

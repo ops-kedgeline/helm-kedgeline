@@ -4,7 +4,7 @@
 
 Brainstorm, 2026-12-23. Nothing here is decided.
 
-**Stack:** web front end on Vercel, Neon Postgres, Railway container backend that runs during active hours. Local first, GitHub later. Own agents plug in.
+**Stack:** web front end on Vercel, Neon Postgres, Fly.io container backend that runs during active hours. Local first, GitHub later. Own agents plug in.
 
 ## What people are building
 
@@ -105,19 +105,19 @@ Identifying strangers by face, and covert help in exams or card games. Any alway
 
 ## Architecture constraints
 
-**The browser holds the glasses connection.** Railway can't reach the glasses directly.
+**The browser holds the glasses connection.** The server can't reach the glasses directly.
 
-- The path is agent → Railway → web page → Bluetooth → glasses. If the page is closed, nothing arrives.
+- The path is agent → server → web page → Bluetooth → glasses. If the page is closed, nothing arrives.
 - Web Bluetooth works in Chrome and Edge on desktop and Android. Safari doesn't support it. On an iPhone it needs a third-party browser such as Bluefy, which we haven't tested with Halo.
 - We found no reliable source on whether the link survives a locked phone. Test this early.
 - Halo accepts one connection at a time, so Noa has to be disconnected first.
 - All-day wear probably needs a small phone app later. Keep the message format between the backend and the client independent of the browser, so that app can replace the page.
 
-**Active hours on Railway.**
+**Active hours on Fly.io.**
 
-- [Serverless mode](https://docs.railway.com/deployments/serverless) sleeps a service 5–10 minutes after its last outbound traffic and wakes it on the next request. That first request can be slow or return a 502, so callers must retry.
-- Open database pools and live sockets with traffic keep it awake.
-- [Cron jobs](https://docs.railway.com/cron-jobs) run in UTC, at least 5 minutes apart, and must exit when done. Use a separate cron service for scheduled work.
+- [Autostop](https://fly.io/docs/launch/autostop-autostart/) suspends the machine a few minutes after its last traffic and wakes it on the next request. That first request is slower, so callers must retry.
+- Open requests and live sockets keep it awake.
+- Nothing runs while it sleeps, so scheduled work needs something outside to wake it.
 - [Neon](https://neon.com/docs/introduction/scale-to-zero) also suspends after 5 idle minutes. Avoid polling the database.
 - Outside active hours, store incoming events and deliver them later rather than dropping them.
 

@@ -59,6 +59,38 @@ export type DeviceEvent = { event_id: string } & (
   | { type: "status"; battery: number }
 );
 
+/** What /api/power on the web app's own address answers. "on" means the server answers too. */
+export type PowerState = "on" | "off" | "starting" | "stopping";
+export interface Power {
+  state: PowerState;
+  server: string; // origin of the server it switches
+}
+
+/** What /api/billing on the web app's own address answers. null = the provider doesn't say. */
+export interface Billing {
+  checked_at: string;
+  bills: Bill[];
+}
+export interface Bill {
+  name: string;
+  status: "ok" | "not set up" | "failed";
+  problem: string | null;
+  plan: string | null;
+  period: { start: string; end: string } | null;
+  project_cents: number | null; // this project, before credits
+  account_due_cents: number | null; // the whole account, after credits
+  credit: { left_cents: number; of_cents: number } | null; // the whole account
+  usage: Usage[]; // this project
+  link: string | null;
+}
+export interface Usage {
+  name: string;
+  amount: number | null;
+  unit: string | null;
+  limit: number | null;
+  cents: number | null;
+}
+
 export type Glance =
   | { kind: "card"; card: Card } // an open ask comes first
   | { kind: "digest"; text: string; card_ids: string[] }

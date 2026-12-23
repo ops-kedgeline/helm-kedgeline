@@ -1,0 +1,36 @@
+# The server and the agent tools. Deploy from this folder with: fly deploy --ha=false
+app = "helm-kedgeline-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "server/Dockerfile"
+
+[env]
+  PORT = "8080"
+  HELM_IDLE_OFF_MIN = "5" # minutes after someone last did something in the web app, then the server ends itself
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # The button in the web app turns the server on. The button or 5 unused minutes turn it off.
+  # Fly must do neither by itself:
+  # with autostart, any webhook would turn it back on.
+  # Never run two machines: waiting requests are woken from memory.
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz" # does not touch the database, so Neon can sleep
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+# A clean end stays off. Only a crash starts it again.
+[[restart]]
+  policy = "on-failure"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb" # the smallest. The server uses about 120 MB
