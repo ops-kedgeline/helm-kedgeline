@@ -53,6 +53,11 @@ class BadNetwork:
                             client.sendall(data)
             except OSError:
                 pass  # one side is gone, which is what this class is for
+            try:
+                # On Linux, close() alone does not hang up while _pump still reads from it
+                client.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     @staticmethod
     def _pump(client, server):
