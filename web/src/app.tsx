@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
 import { Billing } from "./billing.tsx";
-import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl } from "./connection.ts";
+import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
 import { ago, fullTime } from "./format.ts";
 import { Gate, type GateDraft } from "./gate.tsx";
 import { Hooks, type NewHookUrl } from "./hooks.tsx";
@@ -21,14 +21,22 @@ function currentScreen(): Screen {
 
 export function App() {
   const [connection, setConnection] = useState(loadConnection);
+  const [byToken, setByToken] = useState(!import.meta.env.VITE_API_URL); // without a server of its own, the page asks for one
   if (!connection) {
+    const Form = byToken ? Connect : SignIn;
     return (
-      <Connect
-        onConnect={(made) => {
-          saveConnection(made);
-          setConnection(made);
-        }}
-      />
+      <main className="connect">
+        <p className="wordmark">Helm</p>
+        <Form
+          onConnect={(made) => {
+            saveConnection(made);
+            setConnection(made);
+          }}
+        />
+        {import.meta.env.VITE_API_URL && (
+          <button className="quiet" onClick={() => setByToken(!byToken)}>{byToken ? "Use email and password" : "Use a token instead"}</button>
+        )}
+      </main>
     );
   }
   return (
@@ -39,6 +47,43 @@ export function App() {
         setConnection(null);
       }}
     />
+  );
+}
+
+function SignIn({ onConnect }: { onConnect: (connection: Connection) => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setProblem("");
+    setBusy(true);
+    try {
+      onConnect(await signIn(email, password));
+    } catch (caught) {
+      setProblem((caught as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h1>Sign in</h1>
+      <form onSubmit={submit} noValidate>
+        <label className="field">
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" spellCheck={false} />
+        </label>
+        <label className="field">
+          Password
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        </label>
+        {problem && <p role="alert" className="problem">{problem}</p>}
+        <button className="primary" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
+      </form>
+    </>
   );
 }
 
@@ -74,8 +119,7 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
   }
 
   return (
-    <main className="connect">
-      <p className="wordmark">Helm</p>
+    <>
       <h1>Connect to your server</h1>
       <form onSubmit={submit} noValidate>
         <label className="field">
@@ -87,12 +131,12 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
           <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" aria-describedby="token-hint" />
         </label>
         <p id="token-hint" className="hint">
-          The server's API_TOKEN. It is kept in this browser until you disconnect.
+          The server's API_TOKEN. It is kept in this browser until you sign out.
         </p>
         {problem && <p role="alert" className="problem">{problem}</p>}
         <button className="primary" disabled={busy}>{busy ? "Connecting" : "Connect"}</button>
       </form>
-    </main>
+    </>
   );
 }
 
@@ -164,7 +208,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
       </main>
       <footer>
         <span>Connected to {new URL(connection.url).host}</span>
-        <button className="quiet" onClick={onDisconnect}>Disconnect</button>
+        <button className="quiet" onClick={onDisconnect}>Sign out</button>
       </footer>
     </>
   );
@@ -172,7 +216,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
 
 function ConnectionProblem({ server }: { server: ServerState }) {
   if (server.error?.status === 401) {
-    return <p role="alert" className="problem banner">The server refused the token. Disconnect below, then connect with the current one.</p>;
+    return <p role="alert" className="problem banner">The server refused the token. Sign out below, then sign in again.</p>;
   }
   return (
     <p role="alert" className="problem banner">

@@ -37,6 +37,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   setHidden(false);
 });
 
@@ -58,9 +59,61 @@ describe("connection", () => {
     expect(localStorage.getItem("helm.connection")).toContain("secret-token");
     for (const [url] of fetch.mock.calls) expect(String(url)).not.toContain("secret-token");
 
-    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByRole("heading", { name: "Connect to your server" })).toBeTruthy();
     expect(localStorage.length).toBe(0);
+  });
+
+  it("signs in with an email and password on its own site, also while the server is off", async () => {
+    vi.stubEnv("VITE_API_URL", URL_);
+    const sent: string[] = [];
+    let answer: () => Response | Promise<Response> = () => Promise.reject(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const { pathname, origin, href } = new URL(String(input));
+      expect(href).not.toContain("sesame");
+      if (pathname === "/api/power") return Response.json({ state: "off", server: URL_ });
+      if (pathname !== "/api/login") throw new TypeError("Failed to fetch");
+      expect(origin).toBe(location.origin);
+      sent.push(String(init?.body));
+      return answer();
+    });
+    render(<App />);
+    const submit = () => user.click(screen.getByRole("button", { name: "Sign in" }));
+    const says = (text: string) => waitFor(() => expect(screen.getByRole("alert").textContent).toBe(text));
+    await submit();
+    await says("Enter your email and password.");
+    expect(sent).toEqual([]);
+
+    await user.type(screen.getByLabelText("Email"), "me@helm.example");
+    await user.type(screen.getByLabelText("Password"), "sesame");
+    await submit();
+    await says("Signing in did not work. Try again.");
+    answer = () => Response.json({ error: "Wrong email or password." }, { status: 401 });
+    await submit();
+    await says("Wrong email or password.");
+    answer = () => new Response("blocked", { status: 429 });
+    await submit();
+    await says("Too many tries. Wait a minute, then try again.");
+    expect(localStorage.length).toBe(0);
+
+    answer = () => Response.json({ token: "secret-token", server: URL_ });
+    await submit();
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+    expect(JSON.parse(sent.at(-1)!)).toEqual({ email: "me@helm.example", password: "sesame" });
+    expect(localStorage.getItem("helm.connection")).not.toContain("sesame");
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("still takes a token instead", async () => {
+    vi.stubEnv("VITE_API_URL", URL_);
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Use a token instead" }));
+    expect((screen.getByLabelText("Server address") as HTMLInputElement).value).toBe(URL_);
+    await user.type(screen.getByLabelText("API token"), "secret-token");
+    await user.click(screen.getByRole("button", { name: "Use email and password" }));
+    expect(screen.getByLabelText("Password")).toBeTruthy();
   });
 
   it("only sends the token over https, or to this computer", () => {
@@ -526,7 +579,7 @@ describe("every other control", () => {
 
     mock.failNext = { match: "/v1/status", status: 401 };
     setHidden(false);
-    expect(await alert()).toContain("The server refused the token. Disconnect below");
+    expect(await alert()).toContain("The server refused the token. Sign out below");
   });
 
   it("studio: edits options, previews each screen, and names the source", async () => {

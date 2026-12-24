@@ -78,7 +78,7 @@ def test_settings():
     used |= set(re.findall(r'environ\.get\("(\w+)"', read("bridge/__main__.py")))
     used |= set(re.findall(r"\b(HELM_[A-Z_]+)\b", read("mcp/src/stdio.ts")))
     used |= set(re.findall(r'(?:\benv\.|need\(")([A-Z_]+)', read("agents/src/model.ts")))
-    used |= set(re.findall(r"\benv\.([A-Z_]+)", "".join(read(f"web/{name}.ts") for name in ("api/power", "api/billing", "lib/access"))))
+    used |= set(re.findall(r"\benv\.([A-Z_]+)", "".join(read(f"web/{name}.ts") for name in ("api/login", "api/power", "api/billing", "lib/access"))))
     assert first_column("Settings") == used
 
 

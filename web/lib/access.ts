@@ -5,10 +5,13 @@ export const reply = (status: number, body: unknown) =>
 
 const hash = (text: string) => createHash("sha256").update(text).digest();
 
+/** Compares secrets without the time it takes giving anything away. */
+export const same = (given: string, expected: string) => timingSafeEqual(hash(given), hash(expected));
+
 /** Lets a request through only with the server's API token. Otherwise returns the refusal. */
 export function refusal(request: Request): Response | null {
   const expected = process.env.API_TOKEN;
   if (!expected) return reply(404, { error: "This is not set up." });
   const given = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
-  return timingSafeEqual(hash(given), hash(expected)) ? null : reply(401, { error: "Missing or wrong token." });
+  return same(given, expected) ? null : reply(401, { error: "Missing or wrong token." });
 }

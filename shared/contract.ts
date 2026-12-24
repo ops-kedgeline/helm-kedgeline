@@ -66,6 +66,12 @@ export interface Power {
   server: string; // origin of the server it switches
 }
 
+/** What /api/login on the web app's own address answers to the right email and password. */
+export interface Login {
+  token: string; // the server's API token
+  server: string; // its origin
+}
+
 /** What /api/billing on the web app's own address answers. null = the provider doesn't say. */
 export interface Billing {
   checked_at: string;

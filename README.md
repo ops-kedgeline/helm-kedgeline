@@ -81,8 +81,8 @@ Then ask Claude to check something with you on your glasses. Other MCP clients c
 The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Postgres.
 
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
-- **Web app:** import the repo in Vercel with `web` as the root directory, and set `VITE_API_URL` to the server's address.
-- **On/off button:** the web app can switch the server on and off, and the server turns itself off when you stop using it. Set `FLY_APP`, `FLY_API_TOKEN` and `API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
+- **Web app:** import the repo in Vercel with `web` as the root directory. Set `VITE_API_URL` to the server's address, `API_TOKEN` to the server's token, and `LOGIN_EMAIL` and `LOGIN_PASSWORD` to what you want to sign in with.
+- **On/off button:** the web app can switch the server on and off, and the server turns itself off when you stop using it. Set `FLY_APP` and `FLY_API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
 
 ## Inside the repo
 
