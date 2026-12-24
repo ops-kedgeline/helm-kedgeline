@@ -30,10 +30,15 @@ export function usePower(connection: Connection) {
   const [problem, setProblem] = useState("");
   const [round, setRound] = useState(0); // a new round starts checking again
   const since = useRef(0);
+  const presses = useRef(0); // odd while the button's request is on its way
 
   const check = useCallback(async () => {
+    // A check that the button overtook has old news, and must not hide what the button did
+    const before = presses.current;
+    const overtaken = () => before % 2 === 1 || before !== presses.current;
     try {
       const fresh = await askPower(connection);
+      if (overtaken()) return false;
       setState(fresh);
       setProblem("");
       if (fresh !== "starting" && fresh !== "stopping") {
@@ -44,7 +49,7 @@ export function usePower(connection: Connection) {
       if (Date.now() - since.current < GIVE_UP_MS) return true;
       setProblem(`Still ${fresh} after a minute. Look at the server's log with: fly logs`);
     } catch (caught) {
-      setProblem(reason(caught));
+      if (!overtaken()) setProblem(reason(caught));
     }
     return false;
   }, [connection, round]);
@@ -55,6 +60,7 @@ export function usePower(connection: Connection) {
     setProblem("");
     setState(on ? "starting" : "stopping");
     since.current = 0;
+    presses.current++;
     try {
       const fresh = await askPower(connection, on);
       setState(fresh);
@@ -62,6 +68,8 @@ export function usePower(connection: Connection) {
     } catch (caught) {
       setState(before);
       setProblem(reason(caught));
+    } finally {
+      presses.current++;
     }
   }
 

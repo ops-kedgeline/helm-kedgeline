@@ -1,12 +1,15 @@
 """Runs every check in the project at the same time: python check.py"""
+import os
+import signal
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.stdout.reconfigure(errors="replace")  # a Windows console can't print every character of a report
 ROOT = Path(__file__).parent
+LIMIT_S = 300  # the slowest check takes about a minute on GitHub
 PYTEST = [sys.executable, "-m", "pytest", "-q"]
 CHECKS = {
     # These mostly wait, so many can run at once without much load
@@ -23,17 +26,47 @@ CHECKS = {
 }
 
 
-def run(item):
-    name, (folder, command) = item
+def stop(process):
+    """End a check and everything it started."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGABRT)  # pytest then prints what every thread was doing
+        time.sleep(2)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass  # all gone already
+    process.wait()
+
+
+def run(name, folder, command, limit=LIMIT_S):
+    """Returns whether the check passed, and what it printed."""
     start = time.monotonic()
-    done = subprocess.run(command, cwd=ROOT / folder, shell=isinstance(command, str), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
-    print(f"{'ok  ' if done.returncode == 0 else 'FAIL'} {name} ({time.monotonic() - start:.0f} s)", flush=True)
-    return name, done
+    # A file, because a pipe stays open for as long as anything the check started is alive
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen(command, cwd=ROOT / folder, shell=isinstance(command, str), stdin=subprocess.DEVNULL,
+                                   stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            passed, note = process.wait(limit) == 0, ""
+        except subprocess.TimeoutExpired:
+            stop(process)
+            passed, note = False, f"\nStopped: not done after {limit} s."
+        output.seek(0)
+        text = output.read().decode("utf-8", "replace") + note
+    print(f"{'ok  ' if passed else 'FAIL'} {name} ({time.monotonic() - start:.0f} s)", flush=True)
+    return passed, text
 
 
-with ThreadPoolExecutor() as pool:
-    failed = [(name, done) for name, done in pool.map(run, CHECKS.items()) if done.returncode]
-for name, done in failed:
-    print(f"\n--- {name} ---\n{(done.stdout + done.stderr)[-4000:]}")
-sys.exit(bool(failed))
+def main():
+    sys.stdout.reconfigure(errors="replace")  # a Windows console can't print every character of a report
+    with ThreadPoolExecutor() as pool:
+        results = list(pool.map(lambda name: (name, *run(name, *CHECKS[name])), CHECKS))
+    failed = [(name, text) for name, passed, text in results if not passed]
+    for name, text in failed:
+        print(f"\n--- {name} ---\n{text[-12000:]}")
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()

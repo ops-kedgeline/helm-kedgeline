@@ -186,6 +186,8 @@ def run(server, monkeypatch):
         thread = threading.Thread(target=relay.run, daemon=True)
         thread.start()
         running.append((relay, thread, link))
+        if isinstance(link, ScriptedLink):
+            assert wait_for(lambda: hasattr(link, "say")), "the relay did not start the link"
         return link
 
     yield start
@@ -221,7 +223,8 @@ def test_packets_match_the_contract():
 
 def test_sends_again_at_once_on_awake(server, run):
     card = server.add("Hi")
-    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 1 else ["awake"]))
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 1 else ["awake"])
+    run(link)
     assert wait_for(lambda: card["status"] == "delivered")
     assert len(link.sent) == 2
     assert link.sent[0][1] == link.sent[1][1], "same seq"
@@ -231,7 +234,8 @@ def test_sends_again_at_once_on_awake(server, run):
 
 def test_three_tries_then_a_pause_and_the_card_is_not_lost(server, run):
     card = server.add("Hi")
-    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else []))
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else [])
+    run(link)
     assert wait_for(lambda: len(link.sent) == 3)
     assert card["status"] == "queued" and server.events == []
     assert wait_for(lambda: card["status"] == "delivered")
@@ -243,7 +247,8 @@ def test_three_tries_then_a_pause_and_the_card_is_not_lost(server, run):
 
 def test_a_question_is_not_shown_again_when_only_the_receipts_got_lost(server, run):
     card = server.add("Ship it?", ["yes", "no"])
-    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else []))
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else [])
+    run(link)
     assert wait_for(lambda: len(link.sent) == 4)
     assert len({packet for _, packet in link.sent}) == 1, "the same seq, so the glasses know it"
     link.say(f"answer {link.sent[0][1][3]} 1")
@@ -267,7 +272,8 @@ def test_an_answer_counts_even_if_the_receipts_got_lost(server, run, sent_before
 
 def test_a_question_the_wearer_asks_to_see_is_shown_again(server, run):
     card = server.add("Ship it?", ["yes", "no"])
-    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else []))
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else [])
+    run(link)
     assert wait_for(lambda: len(link.sent) == 3)
     card["status"] = "held"
     time.sleep(0.4)
@@ -301,7 +307,8 @@ def test_a_glance_whose_reply_got_lost_is_not_lost(server, run):
     """The server marks held cards as delivered when it answers a glance."""
     card = server.add("deploy ok", status="held")
     server.problems = ["applied, then drop"]
-    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else []))
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else [])
+    run(link)
     link.say("glance")
     assert wait_for(lambda: len(link.sent) == 3)  # the glasses don't hear it either
     assert card["status"] == "delivered"

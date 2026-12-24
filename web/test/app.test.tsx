@@ -684,7 +684,7 @@ describe("every other control", () => {
 });
 
 describe("power switch trouble", () => {
-  let answer: (method: string) => Response;
+  let answer: (method: string) => Response | Promise<Response>;
   beforeEach(() => {
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       if (new URL(String(input)).pathname === "/api/power") return answer(init?.method ?? "GET");
@@ -699,6 +699,23 @@ describe("power switch trouble", () => {
     await user.click(await screen.findByRole("button", { name: "Turn on" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Fly.io answered with an error (500).");
     expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("keeps what the button did when an older check answers late", async () => {
+    const late: (() => void)[] = [];
+    const reply = () => (count("GET") === 1 ? state("off") : new Promise<Response>((done) => late.push(() => done(state("off")))));
+    const asked: string[] = [];
+    const count = (method: string) => asked.filter((m) => m === method).length;
+    answer = (method) => {
+      asked.push(method);
+      return method === "GET" ? reply() : Response.json({ error: "Fly.io answered with an error (500).", server: URL_ }, { status: 502 });
+    };
+    open();
+    await waitFor(() => expect(late.length).toBeGreaterThan(0)); // the server is lost, so the switch is checked again
+    await user.click(await screen.findByRole("button", { name: "Turn on" }));
+    await screen.findByRole("alert");
+    await act(async () => late.forEach((answerNow) => answerNow()));
+    expect(screen.getByRole("alert").textContent).toContain("Fly.io answered with an error (500).");
   });
 
   it("says where to look when starting takes over a minute", async () => {
