@@ -1,4 +1,4 @@
-import type { Card } from "../../shared/contract.ts";
+import type { Card, LogEntry } from "../../shared/contract.ts";
 
 /** "just now", "4 min", "3 h", "2 days" */
 export function span(ms: number): string {
@@ -60,3 +60,63 @@ export function outcome(card: Card): string {
   if (card.status === "dismissed") return "Dismissed without an answer";
   return statusLabel(card);
 }
+
+export function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+export function day(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+/** A line of the log: words, then what was said, then a remark in the margin. */
+export interface Line {
+  words: string;
+  said: string | null;
+  remark: string | null;
+}
+
+export function logLine({ what, card, note }: LogEntry): Line {
+  const said = card?.text ?? null;
+  const from = card?.source ?? "Someone";
+  const line = (words: string, remark: string | null = null): Line => ({ words, said, remark });
+  switch (what) {
+    case "arrived":
+      return line(`${from} ${card?.kind === "ask" ? "asked" : "sent"}`, arrival(note));
+    case "repeated":
+      return line(`${from} sent again`);
+    case "shown":
+      return line("Shown on the glasses");
+    case "looked":
+      if (card) return line("You looked, and saw the question");
+      return { words: note ? "You looked, and saw" : "You looked. Nothing was waiting.", said: note && note.replaceAll("\n", " / "), remark: null };
+    case "answered":
+      return line(`You answered “${note}” to`, card && (card.answered_via === "glasses" ? "On the glasses" : "In the web app"));
+    case "later":
+      return line("You put off");
+    case "timeout":
+      return line("No answer on the glasses to", "It waits until you look again");
+    case "dismissed":
+      return line("You dismissed");
+    case "expired":
+      return line(card?.kind === "ask" ? "Expired without an answer" : "Expired");
+    case "photo":
+      return { words: note ? "You sent a photo and wrote" : "You sent a photo.", said: note, remark: null };
+    case "gate":
+      return { words: "You changed the gate.", said: null, remark: null };
+    case "on":
+      return { words: "The server came on.", said: null, remark: null };
+    case "off":
+      return { words: "The server went off.", said: null, remark: note && capital(note) };
+  }
+}
+
+/** What the gate did with a card, from a reason such as "held: quiet hours". */
+function arrival(note: string | null): string | null {
+  const [, word, why] = /^(now|held|dropped): (.*)$/s.exec(note ?? "") ?? [];
+  if (!word) return note;
+  if (word === "now") return why === "a question" ? "Sent to the glasses" : `Sent to the glasses: ${why}`;
+  return `${capital(word)}: ${why}`;
+}
+
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);

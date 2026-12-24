@@ -89,7 +89,7 @@ export function Studio({ api, draft, setDraft, onSent }: Props) {
           <textarea rows={4} value={draft.text} onChange={(e) => change({ text: e.target.value })} aria-describedby="text-advice" />
         </label>
         <div id="text-advice" aria-live="polite" className="advice">
-          {!refused && <p>{needed > room ? `Cut: this needs ${lineCount(needed)} and ${room} fit. The full text stays in the inbox.` : `${lineCount(needed)} of ${room}`}</p>}
+          {!refused && <p>{needed > room ? `Cut: this needs ${lineCount(needed)} and ${room} fit. The full text stays in the log.` : `${lineCount(needed)} of ${room}`}</p>}
           {refused && needed > 0 && <p className="problem">{refused}</p>}
           {replaced > 0 && <p>{replaced === 1 ? "1 character is" : `${replaced} characters are`} not in the glasses' font and will show as “?”.</p>}
         </div>
@@ -163,7 +163,7 @@ function Choice({ name, checked, onSelect, children }: { name: string; checked: 
   );
 }
 
-function GateResult({ card }: { card: Card }) {
+export function GateResult({ card }: { card: Card }) {
   const what =
     card.status === "queued" ? "On its way to the glasses."
     : card.status === "held" ? "Held until you next press the button on the glasses."

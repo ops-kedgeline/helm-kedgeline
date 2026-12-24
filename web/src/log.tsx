@@ -1,22 +1,22 @@
 import { useRef, useState } from "react";
-import type { Card } from "../../shared/contract.ts";
-import { reason } from "./api.ts";
-import { ago, expiry, fullTime, gateReason, isOpen, outcome, statusLabel } from "./format.ts";
+import type { Card, LogEntry } from "../../shared/contract.ts";
+import { type Api, reason } from "./api.ts";
+import { ago, clockTime, day, expiry, fullTime, gateReason, isOpen, logLine, outcome, statusLabel } from "./format.ts";
+import { PhotoView } from "./photo-view.tsx";
 import type { Filter, Note, ServerState } from "./server-state.ts";
 
-const FILTERS: [Filter, string][] = [["all", "All"], ["held", "Held"], ["dropped", "Dropped"]];
+const FILTERS: [Filter, string][] = [["all", "Everything"], ["held", "Held"], ["dropped", "Dropped"]];
 const EMPTY: Record<Filter, string> = {
-  all: "No cards yet. Agents and webhooks add them, or you can send one from the studio.",
+  all: "Nothing is written yet. To see how it works, set something off under Drills.",
   held: "Nothing is held.",
   dropped: "Nothing has been dropped.",
 };
 
-export function Inbox({ server, now }: { server: ServerState; now: number }) {
-  const { questions, recent, filter, notes } = server;
+export function Log({ api, server, now }: { api: Api; server: ServerState; now: number }) {
+  const { questions, recent, log, filter, notes } = server;
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreProblem, setMoreProblem] = useState("");
-  const above = new Set(questions.map((card) => card.id));
-  const rows = recent?.filter((card) => filter !== "all" || !above.has(card.id));
+  const loading = <p className="empty">{server.error ? "Not loaded." : "Loading the log."}</p>;
 
   async function more() {
     setLoadingMore(true);
@@ -33,7 +33,7 @@ export function Inbox({ server, now }: { server: ServerState; now: number }) {
     <>
       <section aria-labelledby="questions">
         <div className="section-head">
-          <h2 id="questions">Questions</h2>
+          <h2 id="questions">Waiting for your answer</h2>
           {questions.some((card) => !isOpen(card)) && (
             <button className="quiet" onClick={server.clearClosed}>Clear closed</button>
           )}
@@ -51,34 +51,93 @@ export function Inbox({ server, now }: { server: ServerState; now: number }) {
         )}
       </section>
 
-      <section aria-labelledby="recent">
+      <section aria-labelledby="entries">
         <div className="section-head">
-          <h2 id="recent">Recent</h2>
-          <div className="segments" role="group" aria-label="Filter recent cards">
+          <h2 id="entries">Entries</h2>
+          <div className="segments" role="group" aria-label="Filter the log">
             {FILTERS.map(([value, label]) => (
               <button key={value} aria-pressed={filter === value} onClick={() => server.setFilter(value)}>{label}</button>
             ))}
           </div>
         </div>
-        {rows === undefined ? (
-          <p className="empty">{server.error ? "Not loaded." : "Loading cards."}</p>
-        ) : rows.length === 0 ? (
-          <p className="empty">{EMPTY[filter]}</p>
+        {filter === "all" ? (
+          log === null ? loading
+          : log.length === 0 ? <p className="empty">{EMPTY.all}</p>
+          : <Entries entries={log} api={api} server={server} />
         ) : (
-          <ul className="list">
-            {rows.map((card) => (
-              <li key={card.id}>
-                <Row card={card} note={notes[card.id]} now={now} onDismiss={() => void server.dismiss(card)} />
-              </li>
-            ))}
-          </ul>
+          recent === null ? loading
+          : recent.length === 0 ? <p className="empty">{EMPTY[filter]}</p>
+          : <ul className="list">
+              {recent.map((card) => (
+                <li key={card.id}>
+                  <Row card={card} note={notes[card.id]} now={now} onDismiss={() => void server.dismiss(card)} />
+                </li>
+              ))}
+            </ul>
         )}
         {server.hasMore && (
-          <button onClick={() => void more()} disabled={loadingMore}>{loadingMore ? "Loading" : "Load older cards"}</button>
+          <button className="more" onClick={() => void more()} disabled={loadingMore}>{loadingMore ? "Loading" : "Load older entries"}</button>
         )}
         {moreProblem && <p role="alert" className="problem">{moreProblem}</p>}
       </section>
     </>
+  );
+}
+
+/** The log itself, newest first, with a heading for each day. */
+export function Entries({ entries, api, server }: { entries: LogEntry[]; api: Api; server: ServerState }) {
+  const days: { name: string; entries: LogEntry[] }[] = [];
+  for (const entry of entries) {
+    const name = day(entry.at);
+    if (days.at(-1)?.name !== name) days.push({ name, entries: [] });
+    days.at(-1)!.entries.push(entry);
+  }
+  return days.map(({ name, entries }) => (
+    <div key={name} className="day">
+      <h3>{name}</h3>
+      <ol>
+        {entries.map((entry) => <li key={entry.id}><Entry entry={entry} api={api} server={server} /></li>)}
+      </ol>
+    </div>
+  ));
+}
+
+function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: ServerState }) {
+  const [open, setOpen] = useState(false);
+  const { card, photo_id } = entry;
+  const { words, said, remark } = logLine(entry);
+  const problem = card && entry.what === "arrived" && card.kind === "info" ? server.notes[card.id]?.problem : undefined;
+  return (
+    <div className={`entry ${entry.what}`}>
+      <time dateTime={entry.at} title={fullTime(entry.at)}>{clockTime(entry.at)}</time>
+      <div>
+        <p>
+          {words}{said && <> <span className="said" dir="auto">{said}</span></>}
+          {entry.drill && <> <span className="drill">drill</span></>}
+        </p>
+        {remark && <p className="remark">{remark}</p>}
+        {card && entry.what === "arrived" && card.kind === "info" && isOpen(card) && (
+          <button className="quiet" onClick={() => void server.dismiss(card)} aria-label={`Dismiss ${card.text}`}>Dismiss</button>
+        )}
+        {card?.body && <FullText body={card.body} />}
+        {photo_id && (
+          <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+            <summary>See the photo</summary>
+            {open && <PhotoView api={api} id={photo_id} onDeleted={() => void server.refresh()} />}
+          </details>
+        )}
+        {problem && <p role="alert" className="problem">{problem}</p>}
+      </div>
+    </div>
+  );
+}
+
+function FullText({ body }: { body: string }) {
+  return (
+    <details>
+      <summary>Full text</summary>
+      <div className="body" dir="auto">{body}</div>
+    </details>
   );
 }
 
@@ -153,12 +212,7 @@ function Row({ card, note, now, onDismiss }: { card: Card; note?: Note; now: num
         )}
       </p>
       <Facts card={card} now={now}><span>{gateReason(card)}</span></Facts>
-      {card.body && (
-        <details>
-          <summary>Full text</summary>
-          <div className="body" dir="auto">{card.body}</div>
-        </details>
-      )}
+      {card.body && <FullText body={card.body} />}
       {note?.problem && <p role="alert" className="problem">{note.problem}</p>}
     </div>
   );

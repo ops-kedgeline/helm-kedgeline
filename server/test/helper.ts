@@ -33,6 +33,8 @@ after(() => db.close());
 export async function setup(start = "2026-01-15T12:00:00Z") {
   await db.query("delete from cards");
   await db.query("delete from hooks");
+  await db.query("delete from log");
+  await db.query("delete from photos");
   await db.query("delete from device_events");
   await db.query(
     `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', last_seen_at = null, battery = null`,

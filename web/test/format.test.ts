@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
-import type { Card } from "../../shared/contract.ts";
-import { ago, expiry, gateReason, isOpen, outcome, span, statusLabel } from "../src/format.ts";
+import type { Card, LogEntry } from "../../shared/contract.ts";
+import { mergeLog, updateLog } from "../src/log-state.ts";
+import { ago, clockTime, day, expiry, gateReason, isOpen, logLine, outcome, span, statusLabel } from "../src/format.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -50,4 +51,57 @@ it("says how each question ended", () => {
   expect(ended({ status: "expired" })).toBe("Expired without an answer");
   expect(ended({ status: "dismissed" })).toBe("Dismissed without an answer");
   expect(ended({ status: "dropped" })).toBe(statusLabel(card({ status: "dropped" })));
+});
+
+const entry = (what: LogEntry["what"], fields: Partial<LogEntry> = {}): LogEntry => ({ id: "1", at: at(0), what, note: null, drill: false, card: null, photo_id: null, ...fields });
+
+it("writes every kind of log line in plain words", () => {
+  const info = card({ source: "ci" });
+  const ask = card({ source: "bot", kind: "ask", text: "Ship it?" });
+  const line = (what: LogEntry["what"], fields: Partial<LogEntry> = {}) => {
+    const { words, said, remark } = logLine(entry(what, fields));
+    return [words, said && `“${said}”`, remark && `(${remark})`].filter(Boolean).join(" ");
+  };
+  expect(line("arrived", { card: info, note: "held: quiet hours" })).toBe("ci sent “Hi” (Held: quiet hours)");
+  expect(line("arrived", { card: info, note: "dropped: rule 1" })).toBe("ci sent “Hi” (Dropped: rule 1)");
+  expect(line("arrived", { card: info, note: "now: rule 2" })).toBe("ci sent “Hi” (Sent to the glasses: rule 2)");
+  expect(line("arrived", { card: ask, note: "now: a question" })).toBe("bot asked “Ship it?” (Sent to the glasses)");
+  expect(line("arrived", { note: "odd" })).toBe("Someone sent (odd)");
+  expect(line("repeated", { card: info })).toBe("ci sent again “Hi”");
+  expect(line("shown", { card: ask })).toBe("Shown on the glasses “Ship it?”");
+  expect(line("looked", { card: ask })).toBe("You looked, and saw the question “Ship it?”");
+  expect(line("looked", { note: "2 new\nHi\nHo" })).toBe("You looked, and saw “2 new / Hi / Ho”");
+  expect(line("looked")).toBe("You looked. Nothing was waiting.");
+  expect(line("answered", { card: { ...ask, answered_via: "web" }, note: "Yes" })).toBe("You answered “Yes” to “Ship it?” (In the web app)");
+  expect(line("answered", { card: { ...ask, answered_via: "glasses" }, note: "Yes" })).toBe("You answered “Yes” to “Ship it?” (On the glasses)");
+  expect(line("later", { card: ask })).toBe("You put off “Ship it?”");
+  expect(line("timeout", { card: ask })).toBe("No answer on the glasses to “Ship it?” (It waits until you look again)");
+  expect(line("dismissed", { card: info })).toBe("You dismissed “Hi”");
+  expect(line("expired", { card: ask })).toBe("Expired without an answer “Ship it?”");
+  expect(line("expired", { card: info })).toBe("Expired “Hi”");
+  expect(line("photo", { note: "What is this?" })).toBe("You sent a photo and wrote “What is this?”");
+  expect(line("photo")).toBe("You sent a photo.");
+  expect(line("gate")).toBe("You changed the gate.");
+  expect(line("on")).toBe("The server came on.");
+  expect(line("off", { note: "not used for 5 minutes" })).toBe("The server went off. (Not used for 5 minutes)");
+  expect(line("off")).toBe("The server went off.");
+});
+
+it("gives the hour and the day where you are", () => {
+  const noon = new Date(2026, 0, 5, 9, 4).toISOString();
+  expect(clockTime(noon)).toBe("09:04");
+  expect(day(noon).replace(",", "")).toBe("Monday 5 January 2026");
+});
+
+it("adds new log lines, keeps older pages, and puts a late expiry in its place", () => {
+  const line = (id: number, minutes: number) => entry("gate", { id: String(id), at: at(minutes * MIN) });
+  const ids = (log: LogEntry[]) => log.map((one) => one.id);
+  const old = [line(9, 9), line(8, 8), line(7, 7), line(6, 6)];
+  expect(ids(mergeLog(old, [line(10, 10), line(9, 9)], 2))).toEqual(["10", "9", "8", "7", "6"]);
+  expect(ids(mergeLog(old, [line(9, 9), line(11, 8.5)], 2))).toEqual(["9", "11", "8", "7", "6"]);
+  expect(ids(mergeLog(old, [line(20, 20), line(19, 19)], 2))).toEqual(["20", "19"]); // a gap between them
+  expect(ids(mergeLog(old, [line(1, 1)], 2))).toEqual(["1"]);
+  const [closed] = updateLog([entry("arrived", { card: card({ body: "All of it" }) })], card({ status: "dismissed" }));
+  expect(closed.card).toMatchObject({ status: "dismissed", body: "All of it" });
+  expect(mergeLog([closed], [entry("arrived", { card: card({}) })], 50)[0].card!.status).toBe("dismissed"); // an older reply
 });

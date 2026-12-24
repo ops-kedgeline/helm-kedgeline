@@ -74,6 +74,9 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
         now_last_hour: 1,
       };
     },
+    async getPhoto() {
+      throw new Error("The wearer has not sent a photo.");
+    },
   };
 
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -92,7 +95,7 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
         // The pretend wearer needs no waiting time, so a long wait returns at once
         const quick = tool.name === "ask_user" ? { ...input, wait_s: 0 } : input;
         const reply = await client.callTool({ name: tool.name, arguments: quick });
-        const text = (reply.content as { type: string; text: string }[]).map((part) => part.text).join("\n");
+        const text = (reply.content as { type: string; text?: string }[]).map((part) => part.text ?? `[${part.type}]`).join("\n");
         if (reply.isError) throw new Error(text);
         // Both forms, as most MCP clients pass them on
         return `${text}\n${JSON.stringify(reply.structuredContent)}`;

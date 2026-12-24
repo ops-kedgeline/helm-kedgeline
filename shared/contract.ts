@@ -59,6 +59,42 @@ export type DeviceEvent = { event_id: string } & (
   | { type: "status"; battery: number }
 );
 
+/** One line in the captain's log. The server writes it and never changes it. */
+export interface LogEntry {
+  id: string;
+  at: string; // ISO 8601, UTC
+  what:
+    | "arrived" // a card or question came in; note = the gate's reason at that moment
+    | "repeated" // the same card came again
+    | "shown" // it lit up the glasses
+    | "looked" // button pressed while dark; card = the question it brought up, or note = the digest
+    | "answered" // note = the choice
+    | "later" // put off on the glasses
+    | "timeout" // went dark unanswered on the glasses
+    | "dismissed"
+    | "expired"
+    | "photo" // note = what the wearer wrote with it
+    | "gate" // the gate's settings were changed
+    | "on" // the server started
+    | "off"; // the server stopped; note = why, if it did so by itself
+  note: string | null;
+  drill: boolean; // simulated from the web app
+  card: Card | null; // as it is now; its body only when it arrived
+  photo_id: string | null; // null once the photo is gone
+}
+
+/** A photo for the agents: a JPEG no larger than the ones the glasses' camera takes. */
+export interface Photo {
+  id: string;
+  note: string | null;
+  created_at: string;
+  image: string; // base64
+}
+export const PHOTO_WIDTH = 640;
+export const PHOTO_HEIGHT = 480;
+export const PHOTO_MAX_BYTES = 150_000;
+export const PHOTOS_KEPT = 20; // older ones are deleted
+
 /** What /api/power on the web app's own address answers. "on" means the server answers too. */
 export type PowerState = "on" | "off" | "starting" | "stopping";
 export interface Power {

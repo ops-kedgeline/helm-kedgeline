@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, OPTION_MAX, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -82,6 +82,15 @@ export const Event = z.discriminatedUnion("type", [
 
 export const GlanceRequest = z.object({ event_id: key });
 
+export const NewPhoto = z.object({
+  image: z
+    .base64()
+    .transform((text) => Buffer.from(text, "base64"))
+    .refine((bytes) => bytes.length <= PHOTO_MAX_BYTES, `must be at most ${PHOTO_MAX_BYTES / 1000} KB`)
+    .refine((bytes) => bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), "must be a JPEG"),
+  note: z.string().trim().max(500).nullish(),
+});
+
 const wait = z.coerce.number().int().min(0).max(25).default(0);
 export const WaitQuery = z.object({ wait });
 export const ListQuery = z.object({
@@ -89,6 +98,11 @@ export const ListQuery = z.object({
   kind: z.enum(["info", "ask"]).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.uuid().optional(),
+});
+
+export const LogQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  before: z.string().regex(/^\d{1,18}$/, "must be the id of a log entry").optional(),
 });
 
 /** 400 when the body is not JSON. */

@@ -6,7 +6,7 @@ import { requireToken } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import type { Idle } from "./idle.ts";
-import { Answer, Event, Gate, GlanceRequest, ListQuery, NewAsk, NewCard, NewHook, WaitQuery } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, WaitQuery } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { createStore } from "./store.ts";
 
@@ -63,6 +63,29 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     await store.deleteHook(id(c.req.param("id")));
     return c.body(null, 204);
   });
+  api.get("/log", async (c) => c.json({ entries: await store.log(readQuery(c, LogQuery)) }));
+
+  api.post("/photos", async (c) => c.json(await store.addPhoto(await readBody(c, NewPhoto)), 201));
+  api.get("/photos/latest", async (c) => c.json(await store.photo(null)));
+  api.get("/photos/:id", async (c) => c.json(await store.photo(id(c.req.param("id")))));
+  api.delete("/photos/:id", async (c) => {
+    await store.deletePhoto(id(c.req.param("id")));
+    return c.body(null, 204);
+  });
+
+  // Drills: the web app plays the glasses, or a service that calls a webhook. The log marks these.
+  api.get("/drill/next", async (c) => {
+    const { wait } = readQuery(c, WaitQuery);
+    const card = await store.next(wait * 1000, c.req.raw.signal);
+    return card ? c.json({ card }) : c.body(null, 204);
+  });
+  api.post("/drill/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event), true) }));
+  api.post("/drill/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id, true)));
+  api.post("/drill/hooks/:id", async (c) => {
+    const hook = await store.findHook(id(c.req.param("id")), null);
+    return c.json(await store.hookCard(hook, await readJson(c), true), 202);
+  });
+
   const offIn = () => ({ off_in_s: idle ? idle.secondsLeft() : null });
   api.get("/status", async (c) => c.json({ ...(await store.status()), ...offIn() }));
   api.post("/active", (c) => {

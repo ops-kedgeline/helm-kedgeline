@@ -1,5 +1,5 @@
 // A thin client of the Helm HTTP API.
-import type { Card, Urgency } from "../../shared/contract.ts";
+import type { Card, Photo, Urgency } from "../../shared/contract.ts";
 
 export interface NewCard {
   text: string;
@@ -33,6 +33,8 @@ export interface HelmClient {
   /** `wait` (0 to 25 seconds) holds the request until an ask is closed. */
   getCard(id: string, wait?: number, signal?: AbortSignal): Promise<Card>;
   getStatus(signal?: AbortSignal): Promise<HelmStatus>;
+  /** The newest photo. 404 when there is none. */
+  getPhoto(signal?: AbortSignal): Promise<Photo>;
 }
 
 /** `status` is the HTTP status, or 0 when no usable reply came back. Messages never hold the token. */
@@ -102,5 +104,6 @@ export function createHelmClient(config: { baseUrl: string; token: string }): He
       return call("GET", `/v1/cards/${id}${wait > 0 ? `?wait=${wait}` : ""}`, { wait, signal });
     },
     getStatus: (signal) => call("GET", "/v1/status", { signal }),
+    getPhoto: (signal) => call("GET", "/v1/photos/latest", { signal }),
   };
 }

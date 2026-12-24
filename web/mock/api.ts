@@ -2,7 +2,7 @@
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
   ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap,
-  type Card, type GateSettings, type Urgency,
+  type Card, type DeviceEvent, type GateSettings, type LogEntry, type Photo, type Urgency,
 } from "../../shared/contract.ts";
 
 interface StoredHook {
@@ -26,6 +26,8 @@ const isOpen = (c: Card) => ["queued", "held"].includes(c.status) || (c.kind ===
 export class MockServer {
   cards: Card[] = []; // newest first
   hooks: StoredHook[] = [];
+  log: LogEntry[] = []; // in the order it was written
+  photos: Photo[] = [];
   gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
   offInS: number | null = null;
@@ -49,7 +51,12 @@ export class MockServer {
     };
     this.cards.push(full);
     this.cards.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    this.write("arrived", { card: full, note: full.gate_reason, at: created });
     return full;
+  }
+
+  write(what: LogEntry["what"], entry: Partial<LogEntry> = {}) {
+    this.log.push({ id: String(this.log.length + 1), at: new Date().toISOString(), what, note: null, drill: false, card: null, photo_id: null, ...entry });
   }
 
   seed() {
@@ -67,15 +74,25 @@ export class MockServer {
       { id: "h1", name: "github", template: "{{repository.name}}: {{action}}", created_at: new Date(Date.now() - 9e8).toISOString(), last_used_at: new Date(Date.now() - 6e5).toISOString() },
       { id: "h2", name: "uptime", template: null, created_at: new Date(Date.now() - 2e8).toISOString(), last_used_at: null },
     ];
-    this.add({ kind: "ask", text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
+    const ago = (n: number) => inMinutes(-n);
+    this.write("on", { at: ago(425) });
+    this.write("photo", { at: ago(40), note: "What is this?", photo_id: null });
+    this.write("gate", { at: ago(30) });
+    const shipIt = this.add({ kind: "ask", text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
     this.add({ kind: "ask", text: "Delete the\nold backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
     this.add({ text: "helm: PR 12\nmerged", source: "github", gate_reason: "held: no rule matched", repeats: 3 }, 6);
-    this.add({ text: "Card declined\nfor hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
+    const declined = this.add({ text: "Card declined\nfor hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
     this.add({ text: "The nightly\nreport is\nready with 4\nwarnings to..", body: "The nightly report is ready with 4 warnings to look at before Monday's review.", source: "report-agent", urgency: "low", gate_reason: "held: quiet hours" }, 70);
     this.add({ text: "dependabot:\nbump vite", source: "github", status: "dropped", gate_reason: "dropped: rule 1" }, 95);
-    this.add({ kind: "ask", text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
+    const train = this.add({ kind: "ask", text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
     this.add({ kind: "ask", text: "Reply to\nSam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
     this.add({ text: "<b>hi</b><img\nsrc=x onerror", source: "uptime", gate_reason: "held: no rule matched" }, 420);
+    this.write("shown", { card: train, at: ago(209) });
+    this.write("answered", { card: train, note: "Book", at: ago(200) });
+    this.write("shown", { card: declined, at: ago(25) });
+    this.write("shown", { card: shipIt, at: ago(11), drill: true });
+    this.write("looked", { note: "2 new\nhelm: PR 12\nThe nightly", at: ago(5) });
+    this.write("repeated", { card: this.cards.find((c) => c.repeats > 0)!, at: ago(4) });
   }
 
   /** Same shape as fetch, so tests can use it in place of the network. */
@@ -97,9 +114,20 @@ export class MockServer {
     return this.#route(route, url, body);
   };
 
-  #route(route: string, url: URL, body: Record<string, any>): Response {
+  #route(route: string, url: URL, body: Record<string, any>): Response | Promise<Response> {
     for (const c of this.cards) {
-      if (isOpen(c) && c.expires_at && Date.parse(c.expires_at) <= Date.now()) c.status = "expired";
+      if (isOpen(c) && c.expires_at && Date.parse(c.expires_at) <= Date.now()) {
+        c.status = "expired";
+        this.write("expired", { card: c, at: c.expires_at });
+      }
+    }
+    if (route.startsWith("GET /v1/drill/next")) return this.#next(Number(url.searchParams.get("wait") ?? 0));
+    const photo = route.match(/^(GET|DELETE) \/v1\/photos\/([^/]+)$/);
+    if (photo) return this.#onePhoto(photo[1], photo[2]);
+    if (route.startsWith("POST /v1/drill/hooks/")) {
+      const hook = this.hooks.find((h) => h.id === route.split("/").pop());
+      if (!hook) return fail(404, "No such webhook.");
+      return this.#create({ text: fit(toAscii(text(body.title) || `${hook.name}: new event`), CARD_LINES).join("\n"), source: hook.name }, undefined, true);
     }
     const one = route.match(/^(GET|POST) \/v1\/cards\/([^/]+)(?:\/(answer|dismiss))?$/);
     if (one) return this.#oneCard(one[1], one[2], one[3], body);
@@ -150,10 +178,30 @@ export class MockServer {
           expires_at: new Date(Date.now() + (body.ttl_s ?? 3600) * 1000).toISOString(),
         }, body.idempotency_key);
       }
+      case "GET /v1/log": {
+        const sorted = [...this.log].sort((a, b) => b.at.localeCompare(a.at) || Number(b.id) - Number(a.id));
+        const from = url.searchParams.get("before") ? sorted.findIndex((entry) => entry.id === url.searchParams.get("before")) + 1 : 0;
+        return json({
+          entries: sorted.slice(from, from + Number(url.searchParams.get("limit") ?? 50)).map((entry) =>
+            entry.card && entry.what !== "arrived" ? { ...entry, card: { ...entry.card, body: null } } : entry),
+        });
+      }
+      case "POST /v1/photos": {
+        const { image, note } = body as Photo;
+        const made = { id: crypto.randomUUID(), note, created_at: new Date().toISOString() };
+        this.photos.push({ ...made, image });
+        this.write("photo", { note, photo_id: made.id });
+        return json(made, 201);
+      }
+      case "POST /v1/drill/events":
+        return json({ applied: this.#event(body as DeviceEvent) });
+      case "POST /v1/drill/glance":
+        return this.#glance();
       case "GET /v1/gate":
         return json(this.gate);
       case "PUT /v1/gate":
         this.gate = body as GateSettings;
+        this.write("gate");
         return json(this.gate);
       case "GET /v1/hooks":
         return json({ hooks: this.hooks });
@@ -175,11 +223,58 @@ export class MockServer {
     if (!isOpen(card)) return fail(409, "This card is already closed.");
     if (action === "dismiss") {
       card.status = "dismissed";
+      this.write("dismissed", { card });
       return json(card);
     }
     if (!card.options[body.option]) return fail(422, "No such option.");
     Object.assign(card, { status: "answered", answer: body.option, answered_via: "web", answered_at: new Date().toISOString() });
+    this.write("answered", { card, note: card.options[body.option] });
     return json(card);
+  }
+
+  async #next(wait: number): Promise<Response> {
+    const end = Date.now() + wait * 1000;
+    while (true) {
+      const queued = this.cards.filter((c) => c.status === "queued");
+      const card = queued.findLast((c) => c.kind === "ask") ?? queued.at(-1);
+      if (card) return json({ card });
+      if (Date.now() >= end) return new Response(null, { status: 204 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  #event(event: DeviceEvent): boolean {
+    this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
+    if (event.type === "status") return true;
+    const card = this.cards.find((c) => c.id === event.card_id);
+    if (!card || !isOpen(card)) return false;
+    const note = event.type === "answer" ? card.options[event.option] : null;
+    if (event.type === "answer") Object.assign(card, { status: "answered", answer: event.option, answered_via: "glasses", answered_at: new Date().toISOString() });
+    else card.status = event.type === "delivered" ? "delivered" : "held";
+    this.write(({ answer: "answered", delivered: "shown", later: "later", timeout: "timeout" } as const)[event.type], { card, note, drill: true });
+    return true;
+  }
+
+  #glance(): Response {
+    const card = this.cards.findLast((c) => c.kind === "ask" && ["held", "delivered"].includes(c.status));
+    if (card) {
+      this.write("looked", { card, drill: true });
+      return json({ kind: "card", card });
+    }
+    const held = this.cards.filter((c) => c.status === "held");
+    for (const c of held) c.status = "delivered";
+    const digest = held.length ? [`${held.length} new`, ...held.slice(0, 3).map((c) => c.text.replaceAll("\n", " ").slice(0, 13))].join("\n") : null;
+    this.write("looked", { note: digest, drill: true });
+    return json(digest ? { kind: "digest", text: digest, card_ids: held.map((c) => c.id) } : { kind: "empty" });
+  }
+
+  #onePhoto(method: string, id: string): Response {
+    const photo = this.photos.find((p) => p.id === id);
+    if (!photo) return fail(404, "There is no such photo.");
+    if (method === "GET") return json(photo);
+    this.photos = this.photos.filter((p) => p !== photo);
+    for (const entry of this.log) if (entry.photo_id === id) entry.photo_id = null;
+    return new Response(null, { status: 204 });
   }
 
   #nowLastHour() {
@@ -187,12 +282,13 @@ export class MockServer {
     return this.cards.filter((c) => ["queued", "delivered"].includes(c.status) && Date.parse(c.created_at) > since).length;
   }
 
-  #create(card: Partial<Card> & { text: string }, key?: string): Response {
+  #create(card: Partial<Card> & { text: string }, key?: string, drill = false): Response {
     const known = key && this.cards.find((c) => c.id === this.#keys.get(key));
     if (known) return json(known);
     const [action, why] = this.#decide(card);
     const status = ({ now: "queued", hold: "held", drop: "dropped" } as const)[action];
     const made = this.add({ ...card, urgency: card.urgency ?? "normal", status, gate_reason: why });
+    this.log.at(-1)!.drill = drill;
     if (key) this.#keys.set(key, made.id);
     return json(made, 201);
   }

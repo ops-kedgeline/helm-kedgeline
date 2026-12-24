@@ -1,4 +1,4 @@
-import type { Card } from "../../shared/contract.ts";
+import type { Card, LogEntry } from "../../shared/contract.ts";
 import { isOpen } from "./format.ts";
 
 /** A card closed here stays closed: a reply that was already on its way when
@@ -16,6 +16,20 @@ export function mergeRecent(previous: Card[], page: Card[], pageSize: number): C
   const inPage = new Set(page.map((card) => card.id));
   const oldest = page[page.length - 1].created_at;
   return [...fresh, ...previous.filter((card) => !inPage.has(card.id) && card.created_at <= oldest)];
+}
+
+/** Puts a card into the lines about it. Only the line about its arrival has the full text. */
+export function updateLog(log: LogEntry[], card: Card): LogEntry[] {
+  return log.map((entry) => (entry.card?.id === card.id ? { ...entry, card: { ...card, body: entry.card.body } } : entry));
+}
+
+/** Newest first, like mergeRecent. A line about an expiry may turn up late, between older ones. */
+export function mergeLog(previous: LogEntry[], page: LogEntry[], pageSize: number): LogEntry[] {
+  const local = new Map(previous.map((entry) => [entry.id, entry]));
+  const fresh = page.map((entry) => (entry.card ? { ...entry, card: latest(local.get(entry.id)?.card ?? undefined, entry.card) } : entry));
+  if (page.length < pageSize || !page.some((entry) => local.has(entry.id))) return fresh;
+  const all = new Map([...previous, ...fresh].map((entry) => [entry.id, entry]));
+  return [...all.values()].sort((a, b) => b.at.localeCompare(a.at) || Number(b.id) - Number(a.id));
 }
 
 /** Oldest first, as the glasses order them. A question stays in place after it

@@ -5,14 +5,14 @@ import { MockServer } from "../mock/api.ts";
 import { REPORT_MS } from "../src/activity.tsx";
 import { App } from "../src/app.tsx";
 import { serverUrl } from "../src/connection.ts";
-import { mergeRecent } from "../src/inbox-state.ts";
+import { mergeRecent } from "../src/log-state.ts";
 import { POLL_MS } from "../src/server-state.ts";
 
 const URL_ = "https://helm.example";
 let mock: MockServer;
 let user: ReturnType<typeof userEvent.setup>;
 
-function open(screenName = "inbox") {
+function open(screenName = "log") {
   location.hash = `#/${screenName}`;
   localStorage.setItem("helm.connection", JSON.stringify({ url: URL_, token: "secret-token" }));
   return render(<App />);
@@ -55,7 +55,7 @@ describe("connection", () => {
     await user.clear(screen.getByLabelText("API token"));
     await user.type(screen.getByLabelText("API token"), "secret-token");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Captain's log" })).toBeTruthy();
     expect(localStorage.getItem("helm.connection")).toContain("secret-token");
     for (const [url] of fetch.mock.calls) expect(String(url)).not.toContain("secret-token");
 
@@ -278,7 +278,7 @@ describe("power switch", () => {
   });
 });
 
-describe("inbox", () => {
+describe("log", () => {
   it("answers a question at once and keeps it in place", async () => {
     const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
@@ -290,7 +290,7 @@ describe("inbox", () => {
     expect(within(ask).queryByRole("button")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear closed" }));
     expect(screen.getByText("No open questions.")).toBeTruthy();
-    expect(screen.getByText("You answered: Wait")).toBeTruthy(); // now under Recent
+    expect(await screen.findByText("You answered “Wait” to")).toBeTruthy(); // its new line in the log
   });
 
   it("asks for a second click when the question wants one", async () => {
@@ -332,7 +332,7 @@ describe("inbox", () => {
     mock.add({ text: "Thrown away", status: "dropped", gate_reason: "dropped: rule 1" });
     open();
     await screen.findByText("Kept");
-    expect(screen.getByText("quiet hours")).toBeTruthy();
+    expect(screen.getByText("Held: quiet hours")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Dropped" }));
     expect(await screen.findByText("rule 1")).toBeTruthy();
     expect(screen.queryByText("Kept")).toBeNull();
@@ -377,9 +377,34 @@ it("loads older cards on request", async () => {
   open();
   await screen.findByText("card 0");
   expect(screen.queryByText("card 59")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Load older cards" }));
+  await user.click(screen.getByRole("button", { name: "Load older entries" }));
   expect(await screen.findByText("card 59")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Load older cards" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Load older entries" })).toBeNull();
+});
+
+it("loads older held cards on request", async () => {
+  for (let i = 0; i < 60; i++) mock.add({ text: `card ${i}` }, i);
+  open();
+  await user.click(await screen.findByRole("button", { name: "Held" }));
+  await screen.findByText("card 0");
+  await user.click(await screen.findByRole("button", { name: "Load older entries" }));
+  expect(await screen.findByText("card 59")).toBeTruthy();
+});
+
+it("writes the log by day, with what was said, remarks and drills", async () => {
+  mock.add({ text: "Build done", source: "ci", body: "All 318 checks", status: "held", gate_reason: "held: quiet hours" }, 2 * 24 * 60);
+  mock.write("shown", { card: mock.cards[0], drill: true });
+  open();
+  await screen.findByText("Shown on the glasses");
+  const [today, before] = [...document.querySelectorAll<HTMLElement>(".day")];
+  expect(today.textContent).toContain("drill");
+  expect(before.textContent).not.toContain("drill");
+  expect(before.textContent).toContain("Held: quiet hours");
+  expect(within(before).getByText("All 318 checks")).toBeTruthy();
+  expect(within(today).queryByText("All 318 checks")).toBeNull();
+  mock.failNext = { match: "/dismiss", status: 500 };
+  await user.click(screen.getByRole("button", { name: "Dismiss Build done" }));
+  expect((await within(before).findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
 });
 
 describe("card studio", () => {
@@ -398,7 +423,7 @@ describe("card studio", () => {
   it("says when text is cut", async () => {
     open("studio");
     await user.type(screen.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve");
-    expect(screen.getByText("Cut: this needs 5 lines and 4 fit. The full text stays in the inbox.")).toBeTruthy();
+    expect(screen.getByText("Cut: this needs 5 lines and 4 fit. The full text stays in the log.")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/\.\.$/);
   });
 
@@ -506,21 +531,23 @@ describe("every other control", () => {
     await user.type(screen.getByLabelText(label), text);
   };
 
-  it("inbox: dismisses a question and a card, and shows questions oldest first", async () => {
+  it("log: dismisses a question and a card, and shows questions oldest first", async () => {
     const newer = mock.add({ kind: "ask", text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
     mock.add({ kind: "ask", text: "First?", options: ["Yes", "No"], status: "queued" }, 9);
     const card = mock.add({ text: "Build done", status: "held", repeats: 2, urgency: "low", body: "All 318 checks" }, 2);
     open();
     await question("Second?");
     expect(screen.getAllByRole("article").map((ask) => within(ask).getByRole("heading").textContent)).toEqual(["First?", "Second?"]);
-    expect(screen.getByText("repeated 2 times")).toBeTruthy();
+    await press("Held");
+    expect(await screen.findByText("repeated 2 times")).toBeTruthy();
+    await press("Everything");
     await user.click(within(await question("Second?")).getByRole("button", { name: "Dismiss" }));
     await press("Dismiss Build done");
     await waitFor(() => expect([newer.status, card.status]).toEqual(["dismissed", "dismissed"]));
     expect((await question("Second?")).textContent).toContain("Dismissed without an answer");
   });
 
-  it("inbox: can take back a choice before it is sent", async () => {
+  it("log: can take back a choice before it is sent", async () => {
     const card = mock.add({ kind: "ask", text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
     open();
     await question("Delete it?");
@@ -530,7 +557,7 @@ describe("every other control", () => {
     expect(card.status).toBe("queued");
   });
 
-  it("inbox: explains a choice that came too late or was refused", async () => {
+  it("log: explains a choice that came too late or was refused", async () => {
     const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
     await question("Ship it?");
@@ -542,21 +569,21 @@ describe("every other control", () => {
     await waitFor(async () => expect(await alert()).toBe("This expired before your choice arrived."));
   });
 
-  it("inbox: finds an open question older than the newest 50", async () => {
+  it("log: finds an open question older than the newest 50", async () => {
     mock.add({ kind: "ask", text: "Old but open?", options: ["Yes", "No"], status: "delivered" }, 100);
     for (let i = 0; i < 50; i++) mock.add({ kind: "ask", text: `closed ${i}`, options: ["Yes", "No"], status: "expired" }, i);
     open();
     expect(await question("Old but open?")).toBeTruthy();
   });
 
-  it("inbox: says when older cards did not load, and loads them on a second try", async () => {
+  it("log: says when older cards did not load, and loads them on a second try", async () => {
     for (let i = 0; i < 60; i++) mock.add({ text: `card ${i}` }, i);
     open();
     await screen.findByText("card 0");
-    mock.failNext = { match: "/v1/cards", status: 500 };
-    await press("Load older cards");
+    mock.failNext = { match: "/v1/log", status: 500 };
+    await press("Load older entries");
     expect(await alert()).toBe("Made to fail.");
-    await press("Load older cards");
+    await press("Load older entries");
     expect(await screen.findByText("card 59")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -579,7 +606,7 @@ describe("every other control", () => {
 
     mock.failNext = { match: "/v1/status", status: 401 };
     setHidden(false);
-    expect(await alert()).toContain("The server refused the token. Sign out below");
+    expect(await alert()).toContain("The server refused the token. Sign out, then");
   });
 
   it("studio: edits options, previews each screen, and names the source", async () => {

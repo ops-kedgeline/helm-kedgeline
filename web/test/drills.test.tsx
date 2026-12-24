@@ -1,0 +1,220 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MockServer } from "../mock/api.ts";
+import { App } from "../src/app.tsx";
+import * as pictures from "../src/photo.ts";
+
+let mock: MockServer;
+let user: ReturnType<typeof userEvent.setup>;
+const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const lens = () => within(screen.getByRole("region", { name: "Practice glasses" }));
+const shows = () => lens().getByRole("img").getAttribute("aria-label");
+const tap = async (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await later(100);
+};
+const written = () => mock.log.map((entry) => entry.what + (entry.drill ? " (drill)" : ""));
+
+function open() {
+  location.hash = "#/drills";
+  localStorage.setItem("helm.connection", JSON.stringify({ url: "https://helm.example", token: "secret-token" }));
+  return render(<App />);
+}
+/** Opens the screen with timers that the test moves on. */
+async function wear() {
+  vi.useFakeTimers();
+  open();
+  await later(100);
+  await tap("Put on");
+}
+
+beforeEach(() => {
+  mock = new MockServer({ token: "secret-token", empty: true });
+  vi.stubGlobal("fetch", mock.fetch);
+  user = userEvent.setup();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  location.hash = "";
+});
+
+it("receives a question on the practice glasses and answers it with the button", async () => {
+  await wear();
+  await tap("Question");
+  await later(500);
+  expect(shows()).toBe("Glasses show: Build 42 / passed. Ship / it? / > Ship it");
+  await tap("Press");
+  expect(shows()).toContain("> Wait");
+  await tap("Hold");
+  expect(shows()).toBe("Glasses are dark");
+  expect(mock.cards[0]).toMatchObject({ source: "drill", status: "answered", answer: 1, answered_via: "glasses" });
+  expect(written()).toEqual(["arrived", "shown (drill)", "answered (drill)"]);
+  expect(screen.getByText("You answered “Wait” to")).toBeTruthy(); // in the log on the same screen
+});
+
+it("asks to hold again when the question wants it", async () => {
+  await wear();
+  await tap("Question to confirm");
+  await later(500);
+  await tap("Hold");
+  expect(shows()).toBe("Glasses show: Send? / Delete / hold = yes");
+  expect(mock.cards[0].status).toBe("delivered");
+  await tap("Hold");
+  expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
+});
+
+it("goes dark by itself, and brings the question back on a press", async () => {
+  await wear();
+  await tap("Question");
+  await later(8_500);
+  expect(shows()).toBe("Glasses are dark");
+  expect(mock.cards[0].status).toBe("held");
+  await tap("Press");
+  expect(shows()).toContain("> Ship it");
+  await tap("Press twice");
+  expect(mock.cards[0].status).toBe("held");
+  expect(written()).toEqual(["arrived", "shown (drill)", "timeout (drill)", "looked (drill)", "shown (drill)", "later (drill)"]);
+});
+
+it("shows what is held, then the last card again, and says when there is nothing", async () => {
+  await wear();
+  await tap("Press");
+  expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
+  await tap("Card");
+  expect(screen.getByText("Held until you next press the button on the glasses.")).toBeTruthy();
+  await later(500);
+  expect(shows()).toBe("Glasses are dark");
+  await tap("Press");
+  expect(shows()).toContain("1 new / Build 42 pass");
+  await later(4_100);
+  expect(shows()).toBe("Glasses are dark");
+  await tap("Press");
+  expect(shows()).toContain("1 new");
+  expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
+  await tap("Urgent card"); // waits until the glasses are dark again
+  await later(4_500);
+  expect(shows()).toContain("Site is down");
+});
+
+it("receives nothing while off or on a hidden page", async () => {
+  await wear();
+  await tap("Take off");
+  await tap("Question");
+  await later(20_000);
+  expect(mock.cards[0].status).toBe("queued");
+  Object.defineProperty(document, "hidden", { configurable: true, value: true });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await tap("Put on");
+  await later(20_000);
+  expect(mock.cards[0].status).toBe("queued");
+  Object.defineProperty(document, "hidden", { configurable: true, value: false });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await later(500);
+  expect(mock.cards[0].status).toBe("delivered");
+});
+
+it("says when the server cannot be reached, and goes on by itself", async () => {
+  await wear();
+  mock.failNext = { match: "/drill/next", status: 0 };
+  await later(11_000);
+  expect(lens().getByRole("alert").textContent).toBe("The server did not answer. Trying again.");
+  await later(6_000);
+  await tap("Question");
+  await later(500);
+  expect(lens().queryByRole("alert")).toBeNull();
+  mock.failNext = { match: "/drill/events", status: 500 };
+  await tap("Hold");
+  expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
+});
+
+it("reports a battery level, and says what failed", async () => {
+  open();
+  await user.click(await screen.findByRole("button", { name: "Battery at 15%" }));
+  expect(await screen.findByText("Sent.")).toBeTruthy();
+  expect(await screen.findByText("Glasses 15%, low")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Battery at 90%" }));
+  expect(await screen.findByText("Glasses 90%")).toBeTruthy();
+  mock.failNext = { match: "/v1/asks", status: 500 };
+  await user.click(screen.getByRole("button", { name: "Question" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
+});
+
+it("sends a request to a webhook, but not when it isn't JSON", async () => {
+  mock.hooks = ["github", "uptime"].map((name) => ({ id: name, name, template: null, created_at: new Date().toISOString(), last_used_at: null }));
+  open();
+  await user.selectOptions(await screen.findByLabelText("Webhook"), "uptime");
+  const body = screen.getByLabelText("Request (JSON)");
+  fireEvent.change(body, { target: { value: "{oops" } });
+  await user.click(screen.getByRole("button", { name: "Send request" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not sent. The request is not valid JSON.");
+  fireEvent.change(body, { target: { value: '{"title": "Site is up"}' } });
+  await user.click(screen.getByRole("button", { name: "Send request" }));
+  expect(await screen.findByText(/^Held until/)).toBeTruthy();
+  expect(mock.cards[0]).toMatchObject({ source: "uptime", text: "Site is up" });
+  expect(written()).toEqual(["arrived (drill)"]);
+});
+
+it("says when there are no webhooks, or when they did not load", async () => {
+  open();
+  expect(await screen.findByText(/You have no webhooks yet/)).toBeTruthy();
+  cleanup();
+  mock.failNext = { match: "/v1/hooks", status: 500 };
+  open();
+  expect((await screen.findByRole("alert")).textContent).toBe("The webhooks could not be loaded. Made to fail.");
+});
+
+it("sends a photo with a note, shows it here and in the log, and deletes it", async () => {
+  const shrink = vi.spyOn(pictures, "shrink").mockRejectedValueOnce(new Error("This browser cannot read that file as a picture.")).mockResolvedValue("/9j/AA==");
+  const paint = vi.spyOn(pictures, "paint").mockResolvedValue();
+  open();
+  const send = await screen.findByRole("button", { name: "Send photo" });
+  expect(send).toHaveProperty("disabled", true);
+  const file = new File(["x"], "plant.png", { type: "image/png" });
+  await user.upload(screen.getByLabelText("Picture"), file);
+  await user.type(screen.getByLabelText("Note (optional)"), "What is this?");
+  await user.click(send);
+  expect((await screen.findByRole("alert")).textContent).toContain("cannot read that file");
+  await user.click(send);
+  expect(await screen.findByRole("img", { name: "Photo: What is this?" })).toBeTruthy();
+  expect(shrink).toHaveBeenLastCalledWith(file);
+  expect(paint.mock.lastCall![1]).toBe("/9j/AA==");
+  expect(mock.photos[0]).toMatchObject({ image: "/9j/AA==", note: "What is this?" });
+  expect((screen.getByLabelText("Note (optional)") as HTMLInputElement).value).toBe("");
+
+  location.hash = "#/log";
+  await screen.findByRole("heading", { name: "Captain's log" });
+  const details = (await screen.findByText("See the photo")).closest("details")!;
+  expect(screen.queryByRole("img")).toBeNull(); // not fetched before you look
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  await screen.findByRole("img", { name: "Photo: What is this?" });
+  mock.failNext = { match: "DELETE", status: 500 };
+  await user.click(screen.getByRole("button", { name: "Delete photo" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not deleted. Made to fail.");
+  await user.click(screen.getByRole("button", { name: "Delete photo" }));
+  await waitFor(() => expect(screen.queryByText("See the photo")).toBeNull());
+  expect(mock.photos).toEqual([]);
+  expect(screen.getByText("What is this?")).toBeTruthy(); // the line stays
+});
+
+it("says when a photo cannot be loaded or drawn, and forgets a deleted one", async () => {
+  vi.spyOn(pictures, "shrink").mockResolvedValue("/9j/AA==");
+  vi.spyOn(pictures, "paint").mockRejectedValueOnce(new Error("broken")).mockResolvedValue();
+  open();
+  const send = async () => {
+    await user.upload(await screen.findByLabelText("Picture"), new File(["x"], "a.png", { type: "image/png" }));
+    await user.click(screen.getByRole("button", { name: "Send photo" }));
+  };
+  await send();
+  expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be drawn.");
+  await user.click(screen.getByRole("button", { name: "Delete photo" }));
+  await waitFor(() => expect(screen.queryByRole("img", { name: "Photo without a note" })).toBeNull());
+  mock.failNext = { match: "GET /v1/photos", status: 500 };
+  await send();
+  expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be loaded. Made to fail.");
+});

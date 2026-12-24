@@ -40,7 +40,26 @@ for (const kind of ["stdio", "http"] as const) {
 
     test("offers exactly the four tools", async () => {
       const { tools } = await client.listTools();
-      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "show_card"]);
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "show_card"]);
+    });
+
+    test("latest_photo gives the picture, its age and the note, and says when there is none", async () => {
+      const none = await call("latest_photo");
+      assert.deepEqual([none.isError, none.text], [true, "The wearer has not sent a photo."]);
+
+      const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
+      api.photo = { id: "p1", note: "What is this?", created_at, image: "/9j/AA==" };
+      const { text, data } = await call("latest_photo");
+      assert.match(text, /^Sent 5 minutes ago, with the note "What is this\?"\./);
+      assert.deepEqual(data, { id: "p1", note: "What is this?", taken_at: created_at });
+      const { content } = (await client.callTool({ name: "latest_photo", arguments: {} })) as CallToolResult;
+      assert.deepEqual(content[1], { type: "image", data: "/9j/AA==", mimeType: "image/jpeg" });
+
+      api.photo = { ...api.photo, note: null };
+      assert.match((await call("latest_photo")).text, /without a note/);
+      api.failures.push({ match: "GET /v1/photos", status: 500 });
+      assert.match((await call("latest_photo")).text, /The database is away/);
+      api.photo = null;
     });
 
     test("show_card reports queued, held, dropped, cut and merged", async () => {

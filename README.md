@@ -15,7 +15,8 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
 - **Anything can send a card.** Point a webhook from GitHub, n8n or your own script at Helm, and choose what the card says.
 - **It knows when to stay quiet.** Quiet hours, an hourly limit and your own rules decide what may light up the glasses. The rest waits until you press the button.
-- **There's a web app too.** Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
+- **There's a web app too.** It keeps a captain's log of everything that happens. Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
+- **You can rehearse everything.** The web app has practice glasses, events to set off, and forms to send a webhook request or a photo your agent can look at. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
 ## How it works
@@ -47,8 +48,11 @@ npm run dev --prefix web
 ```
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
-2. In the studio, choose **Question**, write one and send it.
+2. Under **Drills**, press **Question**.
 3. Answer it in the glasses window. **Space** moves to the next option, **L** answers, and **D** saves it for later.
+4. Read what happened in the **Log**.
+
+You can skip the bridge: put on the practice glasses under **Drills** and answer right in the browser.
 
 <details>
 <summary>On Windows (PowerShell)</summary>
@@ -74,7 +78,7 @@ With the server running, add it to Claude Code:
 claude mcp add --transport http helm http://localhost:8787/mcp --header "Authorization: Bearer dev-api"
 ```
 
-Then ask Claude to check something with you on your glasses. Other MCP clients can use the same address and header.
+Then ask Claude to check something with you on your glasses, or to look at your latest photo. Other MCP clients can use the same address and header.
 
 ## Host it
 

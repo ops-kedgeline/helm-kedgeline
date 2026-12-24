@@ -55,6 +55,24 @@ const SCHEMA = [
     created_at timestamptz not null,
     primary key (type, event_id)
   )`,
+  // The captain's log. Its order is the time, not `seq`: an expiry is noticed late.
+  `create table if not exists log (
+    seq bigint generated always as identity primary key,
+    at timestamptz not null,
+    what text not null,
+    card_id text,
+    photo_id text,
+    note text,
+    drill boolean not null
+  )`,
+  "create index if not exists log_at on log (at desc, seq desc)",
+  `create table if not exists photos (
+    seq bigint generated always as identity primary key,
+    id text not null unique,
+    image bytea not null,
+    note text,
+    created_at timestamptz not null
+  )`,
   // One row. Locking it is what makes changes to cards take turns (see store.ts).
   `create table if not exists state (
     id int primary key check (id = 1),

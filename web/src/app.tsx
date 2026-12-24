@@ -3,18 +3,20 @@ import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
 import { Billing } from "./billing.tsx";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
+import { Drills } from "./drills.tsx";
 import { ago, fullTime } from "./format.ts";
 import { Gate, type GateDraft } from "./gate.tsx";
 import { Hooks, type NewHookUrl } from "./hooks.tsx";
-import { Inbox } from "./inbox.tsx";
+import { Log } from "./log.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
 import { type Draft, EMPTY_DRAFT, Studio } from "./studio.tsx";
 
-const SCREENS = { inbox: "Inbox", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
+const SCREENS = { log: "Captain's log", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
 const MOTTOS: Record<Screen, string> = {
-  inbox: "What the crew asks, and what they had to say.",
+  log: "What happened aboard, and when.",
+  drills: "Rehearse in harbour what may happen at sea.",
   studio: "Write a signal, and see it as the wearer will.",
   gate: "Who may hail the captain, and when.",
   webhooks: "Harbours that may send word.",
@@ -23,7 +25,7 @@ const MOTTOS: Record<Screen, string> = {
 
 function currentScreen(): Screen {
   const name = location.hash.replace(/^#\/?/, "");
-  return name in SCREENS ? (name as Screen) : "inbox";
+  return name in SCREENS ? (name as Screen) : "log";
 }
 
 export function App() {
@@ -58,12 +60,12 @@ export function App() {
   );
 }
 
-/** The name, lettered like the title of the Kedge Line chart. */
+/** The label on the cover, lettered like the title of the Kedge Line chart. */
 function Title() {
   return (
     <div className="title">
       <p className="name">Helm</p>
-      <p className="under">The Ship's Log</p>
+      <p className="under">The Captain's Log</p>
     </div>
   );
 }
@@ -163,11 +165,12 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const [screen, setScreen] = useState(currentScreen);
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, screen === "inbox" && !off);
+  const server = useServerState(api, (screen === "log" || screen === "drills") && !off);
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [gateDraft, setGateDraft] = useState<GateDraft | null>(null);
+  const [worn, setWorn] = useState(false);
   const [newHook, setNewHook] = useState<NewHookUrl | null>(null);
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -200,16 +203,16 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const left = useActivity(api, server, off, recheck);
 
   return (
-    <div className="sheet">
-      <header>
-        <a className="masthead" href="#/inbox" aria-label="Helm, inbox">
+    <div className="book">
+      <header className="cover">
+        <a className="masthead" href="#/log" aria-label="Helm, captain's log">
           <span className="wheel" aria-hidden="true" />
           <Title />
         </a>
         <nav aria-label="Screens">
           {(Object.keys(SCREENS) as Screen[]).map((name) => (
             <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
-              {name === "studio" ? "Studio" : SCREENS[name]}
+              {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
             </a>
           ))}
         </nav>
@@ -217,30 +220,31 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           {!off && <StatusStrip server={server} now={now} />}
           <PowerButton power={power}>{!off && <Countdown left={left} onEnd={refresh} />}</PowerButton>
         </div>
+        <footer>
+          <span>Connected to {new URL(connection.url).host}</span>
+          <button className="quiet" onClick={onDisconnect}>Sign out</button>
+        </footer>
       </header>
-      <main>
+      <main className="page">
         <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
         <p className="motto">{MOTTOS[screen]}</p>
         {screen === "billing" && <Billing connection={connection} />}
         {off && screen !== "billing" && <div className="rowing-boat" aria-hidden="true" />}
         {off && screen !== "billing" && <p className="empty">The server is {power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.</p>}
         {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
-        {!off && screen === "inbox" && <Inbox server={server} now={now} />}
+        {!off && screen === "log" && <Log api={api} server={server} now={now} />}
+        {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
         {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
         {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
         {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
       </main>
-      <footer>
-        <span>Connected to {new URL(connection.url).host}</span>
-        <button className="quiet" onClick={onDisconnect}>Sign out</button>
-      </footer>
     </div>
   );
 }
 
 function ConnectionProblem({ server }: { server: ServerState }) {
   if (server.error?.status === 401) {
-    return <p role="alert" className="problem banner">The server refused the token. Sign out below, then sign in again.</p>;
+    return <p role="alert" className="problem banner">The server refused the token. Sign out, then sign in again.</p>;
   }
   return (
     <p role="alert" className="problem banner">

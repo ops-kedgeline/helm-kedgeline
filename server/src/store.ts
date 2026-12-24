@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import type { Card, DeviceEvent, GateSettings, Glance, Kind, Status } from "../../shared/contract.ts";
+import { PHOTOS_KEPT } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
 import { decide } from "./gate.ts";
-import type { ListQuery, NewAsk, NewCard, NewHook } from "./input.ts";
+import type { ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto } from "./input.ts";
+import { readLog, writeLog } from "./log.ts";
 import { cardText, digestText, hookText } from "./text.ts";
 
 const MINUTE = 60_000;
@@ -60,8 +62,11 @@ export function createStore(db: Db, clock: () => Date) {
       const { rows } = await sql.query<State>("select gate, last_seen_at, battery from state where id = 1 for update");
       const now = clock();
       await sql.query(
-        `update cards set status = 'expired' where expires_at <= $1
-          and (status in ('queued', 'held') or (kind = 'ask' and status = 'delivered'))`,
+        `with gone as (
+          update cards set status = 'expired' where expires_at <= $1
+            and (status in ('queued', 'held') or (kind = 'ask' and status = 'delivered'))
+          returning id, expires_at)
+         insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from gone`,
         [now.toISOString()],
       );
       return work(sql, now, rows[0]);
@@ -77,7 +82,7 @@ export function createStore(db: Db, clock: () => Date) {
     }
   }
 
-  async function insert(sql: Sql, now: Date, gate: GateSettings, draft: Draft): Promise<Card> {
+  async function insert(sql: Sql, now: Date, gate: GateSettings, draft: Draft, drill = false): Promise<Card> {
     const lastHour = await countLit(sql, now);
     const searchable = [draft.original, draft.text, draft.body ?? ""].join("\n");
     const { status, gate_reason } = decide({ ...draft, searchable }, gate, now, lastHour);
@@ -92,6 +97,7 @@ export function createStore(db: Db, clock: () => Date) {
         draft.dedupe_key, draft.idempotency_key,
       ],
     );
+    await writeLog(sql, now, { what: "arrived", card: rows[0], note: gate_reason, drill });
     return toCard(rows[0]);
   }
 
@@ -145,7 +151,10 @@ export function createStore(db: Db, clock: () => Date) {
              returning *`,
             [draft.text, draft.body, draft.source, draft.dedupe_key, new Date(now.getTime() - DEDUPE_MS).toISOString()],
           );
-          if (rows[0]) return { card: toCard(rows[0]), created: false };
+          if (rows[0]) {
+            await writeLog(sql, now, { what: "repeated", card: rows[0] });
+            return { card: toCard(rows[0]), created: false };
+          }
         }
         return { card: await insert(sql, now, gate, draft), created: true };
       }),
@@ -190,15 +199,18 @@ export function createStore(db: Db, clock: () => Date) {
       }),
 
     dismiss: (id: string) =>
-      changing(async (sql) => {
+      changing(async (sql, now) => {
         const card = await find(sql, id);
         if (card.status === "answered" || card.status === "expired")
           throw new HTTPException(409, { message: `This card is already ${card.status}.` });
+        if (card.status === "dismissed") return card;
         await sql.query("update cards set status = 'dismissed' where id = $1", [id]);
+        await writeLog(sql, now, { what: "dismissed", card });
         return find(sql, id);
       }),
 
-    event: (event: DeviceEvent) =>
+    /** `drill`: the web app plays the glasses. */
+    event: (event: DeviceEvent, drill = false) =>
       changing(async (sql, now) => {
         if (!(await isNewEvent(sql, now, "event", event.event_id))) return false;
         const battery = "battery" in event ? (event.battery ?? null) : null;
@@ -215,7 +227,8 @@ export function createStore(db: Db, clock: () => Date) {
         if (!isOpen(card)) return false;
 
         if (event.type === "answer") {
-          await setAnswer(sql, now, card.id, event.option, "glasses");
+          await setAnswer(sql, now, card.id, event.option, "glasses", drill);
+          return true;
         } else if (event.type === "delivered") {
           await sql.query(
             "update cards set status = 'delivered', delivered_at = coalesce(delivered_at, $2) where id = $1",
@@ -225,10 +238,11 @@ export function createStore(db: Db, clock: () => Date) {
           const why = event.type === "later" ? "put off on the glasses" : "not answered in time on the glasses";
           await sql.query("update cards set status = 'held', gate_reason = $2 where id = $1", [card.id, `held: ${why}`]);
         }
+        await writeLog(sql, now, { what: event.type === "delivered" ? "shown" : event.type, card, drill });
         return true;
       }),
 
-    glance: (eventId: string) =>
+    glance: (eventId: string, drill = false) =>
       changing(async (sql, now): Promise<Glance> => {
         if (!(await isNewEvent(sql, now, "glance", eventId))) {
           const { rows } = await sql.query<{ result: Glance }>(
@@ -243,6 +257,12 @@ export function createStore(db: Db, clock: () => Date) {
           eventId,
           JSON.stringify(glance),
         ]);
+        await writeLog(sql, now, {
+          what: "looked",
+          card: glance.kind === "card" ? glance.card : undefined,
+          note: glance.kind === "digest" ? glance.text : null,
+          drill,
+        });
         return glance;
       }),
 
@@ -263,9 +283,51 @@ export function createStore(db: Db, clock: () => Date) {
 
     gate: async () => (await db.query<State>("select gate from state where id = 1")).rows[0].gate,
 
-    async setGate(gate: GateSettings) {
-      await db.query("update state set gate = $1 where id = 1", [JSON.stringify(gate)]);
-      return gate;
+    setGate: (gate: GateSettings) =>
+      locked(async (sql, now) => {
+        await sql.query("update state set gate = $1 where id = 1", [JSON.stringify(gate)]);
+        await writeLog(sql, now, { what: "gate" });
+        return gate;
+      }),
+
+    log: ({ limit, before }: z.output<typeof LogQuery>) =>
+      locked(async (sql): Promise<LogEntry[]> => {
+        const entries = await readLog(sql, limit, before ?? null);
+        const ids = [...new Set(entries.map((entry) => entry.card_id))];
+        const { rows } = await sql.query<Row>("select * from cards where id = any($1::text[])", [ids]);
+        const cards = new Map(rows.map((row) => [row.id, toCard(row)]));
+        return entries.map(({ card_id, at, ...entry }) => {
+          const card = cards.get(card_id ?? "");
+          const body = entry.what === "arrived" && card ? card.body : null;
+          return { ...entry, at: at.toISOString(), card: card ? { ...card, body } : null };
+        });
+      }),
+
+    addPhoto: ({ image, note }: z.output<typeof NewPhoto>) =>
+      locked(async (sql, now): Promise<Omit<Photo, "image">> => {
+        const id = randomUUID();
+        await sql.query("insert into photos (id, image, note, created_at) values ($1, $2, $3, $4)", [
+          id, image, note || null, now.toISOString(),
+        ]);
+        await sql.query("delete from photos where seq not in (select seq from photos order by seq desc limit $1)", [PHOTOS_KEPT]);
+        await writeLog(sql, now, { what: "photo", photo: id, note: note || null });
+        return { id, note: note || null, created_at: now.toISOString() };
+      }),
+
+    /** `null` = the newest one. */
+    async photo(id: string | null): Promise<Photo> {
+      const { rows } = await db.query<{ id: string; note: string | null; created_at: Date; image: Uint8Array }>(
+        "select id, note, created_at, image from photos where $1::text is null or id = $1 order by seq desc limit 1",
+        [id],
+      );
+      if (!rows[0]) throw new HTTPException(404, { message: id ? "There is no such photo." : "There are no photos." });
+      const { created_at, image, ...rest } = rows[0];
+      return { ...rest, created_at: created_at.toISOString(), image: Buffer.from(image).toString("base64") };
+    },
+
+    async deletePhoto(id: string) {
+      const { rows } = await db.query("delete from photos where id = $1 returning id", [id]);
+      if (!rows[0]) throw new HTTPException(404, { message: "There is no such photo." });
     },
 
     async hooks() {
@@ -291,17 +353,18 @@ export function createStore(db: Db, clock: () => Date) {
       if (!rows[0]) throw new HTTPException(404, { message: "There is no such webhook." });
     },
 
-    async findHook(id: string, secret: string): Promise<Hook> {
+    /** `secret` is null only for a drill, which the API token allows. */
+    async findHook(id: string, secret: string | null): Promise<Hook> {
       const { rows } = await db.query<Hook>("select * from hooks where id = $1", [id]);
-      if (!rows[0] || !sameHash(sha256(secret), rows[0].secret_hash))
+      if (!rows[0] || (secret !== null && !sameHash(sha256(secret), rows[0].secret_hash)))
         throw new HTTPException(404, { message: "There is no such webhook." });
       return rows[0];
     },
 
-    hookCard: (hook: Hook, payload: unknown) =>
+    hookCard: (hook: Hook, payload: unknown, drill = false) =>
       changing(async (sql, now, { gate }) => {
         await sql.query("update hooks set last_used_at = $2 where id = $1", [hook.id, now.toISOString()]);
-        return insert(sql, now, gate, infoDraft({ text: hookText(hook, payload), source: hook.name, urgency: "normal" }));
+        return insert(sql, now, gate, infoDraft({ text: hookText(hook, payload), source: hook.name, urgency: "normal" }), drill);
       }),
   };
 }
@@ -348,12 +411,14 @@ async function find(sql: Sql, id: string): Promise<Card> {
   return toCard(rows[0]);
 }
 
-async function setAnswer(sql: Sql, now: Date, id: string, option: number, via: "glasses" | "web"): Promise<Card> {
+async function setAnswer(sql: Sql, now: Date, id: string, option: number, via: "glasses" | "web", drill = false): Promise<Card> {
   const { rows } = await sql.query<Row>(
     "update cards set status = 'answered', answer = $2, answered_via = $3, answered_at = $4 where id = $1 returning *",
     [id, option, via, now.toISOString()],
   );
-  return toCard(rows[0]);
+  const card = toCard(rows[0]);
+  await writeLog(sql, now, { what: "answered", card, note: card.options[option], drill });
+  return card;
 }
 
 function checkOption(card: Card, option: number): void {

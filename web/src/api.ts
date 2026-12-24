@@ -1,4 +1,4 @@
-import type { Card, GateSettings, Kind, Status, Urgency } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface Hook {
@@ -113,6 +113,40 @@ export class Api {
 
   dismiss(id: string) {
     return this.#call<Card>("POST", `/v1/cards/${encodeURIComponent(id)}/dismiss`);
+  }
+
+  async log(query: { limit: number; before?: string }) {
+    const before = query.before ? `&before=${encodeURIComponent(query.before)}` : "";
+    return (await this.#call<{ entries: LogEntry[] }>("GET", `/v1/log?limit=${query.limit}${before}`)).entries;
+  }
+
+  sendPhoto(photo: Pick<Photo, "image" | "note">) {
+    return this.#call<Omit<Photo, "image">>("POST", "/v1/photos", photo);
+  }
+
+  photo(id: string) {
+    return this.#call<Photo>("GET", `/v1/photos/${encodeURIComponent(id)}`);
+  }
+
+  deletePhoto(id: string) {
+    return this.#call<void>("DELETE", `/v1/photos/${encodeURIComponent(id)}`);
+  }
+
+  /** The next card for the glasses, or undefined after `wait` seconds without one. */
+  async drillNext(wait: number) {
+    return (await this.#call<{ card: Card } | undefined>("GET", `/v1/drill/next?wait=${wait}`))?.card;
+  }
+
+  drillEvent(event: DeviceEvent) {
+    return this.#call<{ applied: boolean }>("POST", "/v1/drill/events", event);
+  }
+
+  drillGlance(event_id: string) {
+    return this.#call<Glance>("POST", "/v1/drill/glance", { event_id });
+  }
+
+  drillHook(id: string, payload: unknown) {
+    return this.#call<Card>("POST", `/v1/drill/hooks/${encodeURIComponent(id)}`, payload);
   }
 
   gate() {
