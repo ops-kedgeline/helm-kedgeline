@@ -13,6 +13,13 @@ import { type Draft, EMPTY_DRAFT, Studio } from "./studio.tsx";
 
 const SCREENS = { inbox: "Inbox", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
+const MOTTOS: Record<Screen, string> = {
+  inbox: "What the crew asks, and what they had to say.",
+  studio: "Write a signal, and see it as the wearer will.",
+  gate: "Who may hail the captain, and when.",
+  webhooks: "Harbours that may send word.",
+  billing: "What the voyage costs.",
+};
 
 function currentScreen(): Screen {
   const name = location.hash.replace(/^#\/?/, "");
@@ -25,8 +32,9 @@ export function App() {
   if (!connection) {
     const Form = byToken ? Connect : SignIn;
     return (
-      <main className="connect">
-        <p className="wordmark">Helm</p>
+      <main className="sheet connect">
+        <div className="packet-ship" aria-hidden="true" />
+        <Title />
         <Form
           onConnect={(made) => {
             saveConnection(made);
@@ -47,6 +55,16 @@ export function App() {
         setConnection(null);
       }}
     />
+  );
+}
+
+/** The name, lettered like the title of the Kedge Line chart. */
+function Title() {
+  return (
+    <div className="title">
+      <p className="name">Helm</p>
+      <p className="under">The Ship's Log</p>
+    </div>
   );
 }
 
@@ -182,8 +200,12 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const left = useActivity(api, server, off, recheck);
 
   return (
-    <>
+    <div className="sheet">
       <header>
+        <a className="masthead" href="#/inbox" aria-label="Helm, inbox">
+          <span className="wheel" aria-hidden="true" />
+          <Title />
+        </a>
         <nav aria-label="Screens">
           {(Object.keys(SCREENS) as Screen[]).map((name) => (
             <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
@@ -198,7 +220,9 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
       </header>
       <main>
         <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
+        <p className="motto">{MOTTOS[screen]}</p>
         {screen === "billing" && <Billing connection={connection} />}
+        {off && screen !== "billing" && <div className="rowing-boat" aria-hidden="true" />}
         {off && screen !== "billing" && <p className="empty">The server is {power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.</p>}
         {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
         {!off && screen === "inbox" && <Inbox server={server} now={now} />}
@@ -210,7 +234,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
         <span>Connected to {new URL(connection.url).host}</span>
         <button className="quiet" onClick={onDisconnect}>Sign out</button>
       </footer>
-    </>
+    </div>
   );
 }
 

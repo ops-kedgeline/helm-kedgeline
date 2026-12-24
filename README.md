@@ -98,3 +98,7 @@ The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Pos
 | `tests/` | Tests for the glasses, the bridge and everything together |
 
 Run every test with `.venv/bin/python check.py`. GitHub runs them on every push, and deploys the server when they pass.
+
+## Credits
+
+The type is Old Standard and Source Serif 4, and dogica on the glasses, all under the SIL Open Font License. The ships are from an engraving in *Gleason's Pictorial*, 1851, in the public domain.
