@@ -1,4 +1,4 @@
-"""The three server routes a phone needs. See "HTTP API" in docs/contract.md."""
+"""The three server routes a phone needs."""
 import http.client
 import json
 import urllib.error

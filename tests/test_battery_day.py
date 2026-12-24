@@ -18,7 +18,7 @@ READ_S = 2.0  # from the screen lighting up to the first press
 NEXT_S = 1.5  # between presses
 
 # A little above today's totals. Lower a limit when a change saves something.
-# Raise one only on purpose, with a line under "Decisions" in docs/spec.md.
+# Raise one only on purpose.
 LIMITS = {
     "screen on, seconds": 162,
     "light, seconds of an all-white screen": 1.3,

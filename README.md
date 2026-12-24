@@ -1,93 +1,100 @@
 # Helm
 
-Helm puts your agents on your smart glasses. Agents and other services send short cards and questions to Brilliant Labs Halo glasses, and you answer with one button. The web app shows the same cards and can answer them too.
+**Your agents, on your glasses.** An AI agent has a question. It lights up on your smart glasses, you hold one button to answer, and the agent carries on.
 
-You don't need glasses yet: they run in Brilliant's emulator, in a window on your computer.
+<p>
+  <img src="web/test/reference/ask-3-lines.png" width="240" alt="On the glasses: Build 42 passed. Ship it? Ship it is selected">
+  <img src="web/test/reference/ask-second-option.png" width="240" alt="On the glasses: Delete the old backups? Keep is selected">
+  <img src="web/test/reference/card-3-lines.png" width="240" alt="On the glasses: Meeting moved to 3pm, room 4">
+</p>
 
-## What works today
+Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? It also runs in an emulator, in a window on your computer.
 
-| | State |
-|---|---|
-| Questions from agents, answered on the glasses or on the web | Works, with emulated glasses |
-| Cards from webhooks (GitHub, n8n and others) | Works |
-| Rules for what may light up the glasses: quiet hours, an hourly limit, duplicates | Works |
-| Web app: inbox, card studio, rules, webhooks, billing, server on/off | Works on your computer. Not on Vercel yet |
-| Server and database | Online, on Fly.io and Neon. Off until you turn it on, and off again 5 minutes after you last used the web app |
-| Real glasses | Not tried yet |
-| Voice, photos, iPhone app | Not started |
+## What it does
 
-What comes next is in the [feature ideas](docs/feature-ideas.md). The full state, with every setting and decision, is in the [spec sheet](docs/spec.md).
+- **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
+- **Anything can send a card.** Point a webhook from GitHub, n8n or your own script at Helm, and choose what the card says.
+- **It knows when to stay quiet.** Quiet hours, an hourly limit and your own rules decide what may light up the glasses. The rest waits until you press the button.
+- **There's a web app too.** Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
+- **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
-## Set up
+## How it works
 
-You need Python 3.13 and Node 24. In this folder:
+```
+agents, webhooks  →  server  →  bridge  →  glasses
+                       ↕
+                    web app
+```
 
-**Mac or Linux**
-
-    python3.13 -m venv .venv
-    .venv/bin/pip install -r requirements.txt
-    for part in server mcp web agents; do npm install --prefix $part; done
-
-**Windows (PowerShell)**
-
-    python -m venv .venv
-    .venv\Scripts\pip install -r requirements.txt
-    foreach ($part in 'server','mcp','web','agents') { npm install --prefix $part }
+The server collects cards and decides which ones may light up. The bridge carries them to the glasses, and your answer back. For now the bridge runs on your computer, with the emulated glasses. Real glasses and an iPhone app come next.
 
 ## Try it
 
-Use three terminals, each in this folder.
+You need Python 3.13 and Node 24.
 
-| | Mac or Linux | Windows (PowerShell) |
-|---|---|---|
-| 1. Server | `npm run dev --prefix server` | the same |
-| 2. Glasses | `HELM_DEVICE_TOKEN=dev-device .venv/bin/python -m bridge` | `$env:HELM_DEVICE_TOKEN='dev-device'; .venv\Scripts\python -m bridge` |
-| 3. Web app | `npm run dev --prefix web` | the same |
+```sh
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+for part in server mcp web agents; do npm install --prefix $part; done
+```
 
-1. Open the address that the third terminal prints. Connect to `http://localhost:8787` with the token `dev-api`.
-2. In the card studio, choose **Question**, write one and send it. It lights up in the glasses window.
-3. Click that window and use the keyboard as the button: **Space** is a press (next option), **L** a long press (answer), and **D** a double press (later).
+Then start each of these in its own terminal:
 
-To connect an agent such as Claude, see [mcp/README.md](mcp/README.md).
+```sh
+npm run dev --prefix server
+HELM_DEVICE_TOKEN=dev-device .venv/bin/python -m bridge
+npm run dev --prefix web
+```
 
-## Check everything
+1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
+2. In the studio, choose **Question**, write one and send it.
+3. Answer it in the glasses window. **Space** moves to the next option, **L** answers, and **D** saves it for later.
 
-    .venv/bin/python check.py          Mac or Linux
-    .venv\Scripts\python check.py      Windows
+<details>
+<summary>On Windows (PowerShell)</summary>
 
-This runs every test at the same time, in about a minute. They cover each part alone, the whole loop from agent to glasses and back, lost connections, random button presses, and a simulated day of battery use. The server, agent tools, agents and web app also fail when fewer than 95% of their functions are tested. More in [testing.md](docs/testing.md).
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+foreach ($part in 'server','mcp','web','agents') { npm install --prefix $part }
 
-GitHub runs the same checks on every push and pull request, with a real Postgres database. A push to `main` that passes is deployed to Fly.io.
+# One terminal each
+npm run dev --prefix server
+$env:HELM_DEVICE_TOKEN='dev-device'; .venv\Scripts\python -m bridge
+npm run dev --prefix web
+```
 
-## Put it online
+</details>
 
-The web app goes on Vercel, the server on Fly.io, and the data in Neon. Follow [deploy.md](docs/deploy.md).
+## Connect an agent
 
-## Folders
+With the server running, add it to Claude Code:
 
-| Folder | What it holds |
+```sh
+claude mcp add --transport http helm http://localhost:8787/mcp --header "Authorization: Bearer dev-api"
+```
+
+Then ask Claude to check something with you on your glasses. Other MCP clients can use the same address and header.
+
+## Host it
+
+The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Postgres.
+
+- **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
+- **Web app:** import the repo in Vercel with `web` as the root directory, and set `VITE_API_URL` to the server's address.
+- **On/off button:** the web app can switch the server on and off, and the server turns itself off when you stop using it. Set `FLY_APP`, `FLY_API_TOKEN` and `API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
+
+## Inside the repo
+
+| Folder | What's in it |
 |---|---|
-| [`server/`](server/README.md) | The API, the rules, webhooks and storage |
-| [`mcp/`](mcp/README.md) | The tools that agents use |
-| [`web/`](web/README.md) | The web app, and its on/off and billing functions |
-| `bridge/` | Connects the glasses to the server |
-| `device/` | The script on the glasses |
-| `agents/` | A small agent, and a test of how well models use the glasses |
-| `shared/` | Types, text wrapping and the font |
-| `tests/` | Tests of the glasses, the bridge and everything together |
+| `server/` | The API, the rules and the webhooks (TypeScript, Hono, Postgres) |
+| `web/` | The web app (React, Vite) |
+| `mcp/` | The tools agents use |
+| `bridge/` | The link between the server and the glasses (Python) |
+| `device/` | The script that runs on the glasses (Lua) |
+| `agents/` | A small example agent |
+| `shared/` | Types, text layout and the font |
+| `tests/` | Tests for the glasses, the bridge and everything together |
 
-## Documents
-
-| File | What it holds |
-|---|---|
-| [spec.md](docs/spec.md) | The current state of the system |
-| [contract.md](docs/contract.md) | How the parts talk to each other |
-| [deploy.md](docs/deploy.md) | How to put it online |
-| [testing.md](docs/testing.md) | Every kind of test: what we have and what is next |
-| [agents.md](docs/agents.md) | Cheap models and small agents, and how to test them |
-| [battery-rules.md](docs/battery-rules.md) | How we keep battery use low |
-| [feature-ideas.md](docs/feature-ideas.md) | All 25 feature ideas |
-| [noa.md](docs/noa.md) | How Brilliant's own app and agent work, and what we can learn |
-| [limits.md](docs/limits.md) | Known limits |
-| [iphone-relay.md](docs/iphone-relay.md) | The iPhone plan |
-| [halo-reference/](docs/halo-reference/README.md) | Brilliant's official documentation, under its own [licences](docs/halo-reference/licenses/) |
+Run every test with `.venv/bin/python check.py`. GitHub runs them on every push, and deploys the server when they pass.

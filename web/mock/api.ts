@@ -1,4 +1,4 @@
-// A small stand-in for the server, written from docs/contract.md. It keeps
+// A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
   ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap,

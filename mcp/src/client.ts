@@ -1,4 +1,4 @@
-// A thin client of the Helm HTTP API. See docs/contract.md.
+// A thin client of the Helm HTTP API.
 import type { Card, Urgency } from "../../shared/contract.ts";
 
 export interface NewCard {

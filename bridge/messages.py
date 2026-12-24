@@ -1,5 +1,4 @@
-"""The bytes exchanged with the glasses. See "Messages between bridge and glasses"
-in docs/contract.md."""
+"""The bytes exchanged with the glasses."""
 
 CARD, ASK, EVENT = 0x0A, 0x0B, 0x20
 SEPARATOR = b"\x1f"

@@ -7,7 +7,7 @@ export interface GateInput {
   searchable: string; // everything a rule's `contains` may match
 }
 
-/** Decides what happens to a new card. Rules in words: docs/contract.md, "Gate". */
+/** Decides what happens to a new card. */
 export function decide(
   card: GateInput,
   gate: GateSettings,

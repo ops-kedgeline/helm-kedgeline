@@ -1,4 +1,4 @@
-// Vercel Function: what the project costs, asked live from each provider. See "Billing" in docs/contract.md.
+// Vercel Function: what the project costs, asked live from each provider.
 // Nothing here is estimated: no prices, limits or forecasts of our own. What a provider doesn't say is null.
 import type { Bill, Billing, Usage } from "../../shared/contract.ts";
 import { refusal, reply } from "../lib/access.ts";

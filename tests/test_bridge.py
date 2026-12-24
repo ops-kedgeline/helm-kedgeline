@@ -1,4 +1,4 @@
-"""The bridge against a small server written from docs/contract.md: first with
+"""The bridge against a small stand-in for the server: first with
 scripted glasses, then with the emulator."""
 import json
 import os

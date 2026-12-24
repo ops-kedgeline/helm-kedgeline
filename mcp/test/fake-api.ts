@@ -1,4 +1,4 @@
-// A small stand-in for the Helm server, written from docs/contract.md.
+// A small stand-in for the Helm server.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";

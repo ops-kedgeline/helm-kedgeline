@@ -1,6 +1,5 @@
 -- Glasses side of the relay, built to use as little charge as possible.
 -- Needs no SDK libraries, so it can live on Halo as main.lua and run at power-on.
--- Messages and behaviour: docs/contract.md. Why it is built this way: docs/battery-rules.md
 --
 -- Rest state: display off, script parked in frame.standby(), Bluetooth still up.
 -- A card or an ask lights a few green pixels for some seconds, then it is dark again.

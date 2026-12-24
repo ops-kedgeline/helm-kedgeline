@@ -20,7 +20,7 @@ export interface AppOptions {
   idle?: Idle;
 }
 
-/** The whole HTTP API, without opening a port. Routes in words: docs/contract.md. */
+/** The whole HTTP API, without opening a port. */
 export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   const store = createStore(db, clock);
 

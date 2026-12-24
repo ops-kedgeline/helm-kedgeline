@@ -75,7 +75,7 @@ function Provider({ bill }: { bill: Bill }) {
         )}
       </div>
       {bill.status === "failed" && <p role="alert" className="problem">{bill.name} could not be read. {bill.problem}</p>}
-      {bill.status === "not set up" && <p className="empty">Not connected. docs/deploy.md says which variables it needs.</p>}
+      {bill.status === "not set up" && <p className="empty">Not connected. Add its variables on Vercel, and deploy again.</p>}
       {bill.status === "ok" && (
         <>
           <p className="facts">

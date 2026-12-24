@@ -1,4 +1,4 @@
-// Vercel Function: turns the server's Fly.io machine on and off. See "Power switch" in docs/contract.md.
+// Vercel Function: turns the server's Fly.io machine on and off.
 // It runs on Vercel because the server can't turn itself on, and the Fly.io token must never reach the browser.
 import type { PowerState } from "../../shared/contract.ts";
 import { refusal, reply } from "../lib/access.ts";

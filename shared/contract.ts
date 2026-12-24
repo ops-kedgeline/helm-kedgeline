@@ -1,4 +1,4 @@
-// The contract every part shares. Rules in words: docs/contract.md
+// The contract every part shares.
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
 export const COLS = 13; // characters per line
