@@ -8,3 +8,4 @@
 - `docs/contract.md` and `shared/contract.ts` define how the parts talk. Change them first, then the parts.
 - **Battery comes first.** Check anything that reaches the glasses against `docs/battery-rules.md`.
 - Before calling a change done, run `check.py` with the project's Python (`.venv/bin/python`, on Windows `.venv\Scripts\python`). It runs every test suite.
+- **Push straight to `main` until the proof of concept is complete.** Commit each finished piece of work and push it without asking, once `check.py` passes and `gitleaks git --staged` finds nothing. If the run on GitHub fails, fix that first. After the proof of concept, work moves to feature branches and pull requests.
