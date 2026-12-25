@@ -103,6 +103,7 @@ describe("connection", () => {
     expect(localStorage.getItem("helm.connection")).not.toContain("sesame");
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(document.title).toBe("Sign in - Helm");
     expect(localStorage.length).toBe(0);
   });
 

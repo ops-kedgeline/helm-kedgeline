@@ -182,7 +182,7 @@ it("sends a photo with a note, shows it here and in the log, and deletes it", as
   await user.click(send);
   expect(await screen.findByRole("img", { name: "Photo: What is this?" })).toBeTruthy();
   expect(shrink).toHaveBeenLastCalledWith(file);
-  expect(paint.mock.lastCall![1]).toBe("/9j/AA==");
+  await waitFor(() => expect(paint.mock.lastCall?.[1]).toBe("/9j/AA==")); // drawn a moment after its frame appears
   expect(mock.photos[0]).toMatchObject({ image: "/9j/AA==", note: "What is this?" });
   expect((screen.getByLabelText("Note (optional)") as HTMLInputElement).value).toBe("");
 

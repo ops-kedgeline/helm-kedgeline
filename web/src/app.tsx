@@ -31,22 +31,30 @@ function currentScreen(): Screen {
 export function App() {
   const [connection, setConnection] = useState(loadConnection);
   const [byToken, setByToken] = useState(!import.meta.env.VITE_API_URL); // without a server of its own, the page asks for one
+  useEffect(() => {
+    if (!connection) document.title = "Sign in - Helm";
+  }, [connection]);
   if (!connection) {
     const Form = byToken ? Connect : SignIn;
     return (
-      <main className="sheet connect">
-        <div className="packet-ship" aria-hidden="true" />
-        <Title />
-        <Form
-          onConnect={(made) => {
-            saveConnection(made);
-            setConnection(made);
-          }}
-        />
-        {import.meta.env.VITE_API_URL && (
-          <button className="quiet" onClick={() => setByToken(!byToken)}>{byToken ? "Use email and password" : "Use a token instead"}</button>
-        )}
-      </main>
+      <div className="book sign-in">
+        <header className="cover">
+          <span className="wheel" aria-hidden="true" />
+          <Title />
+          <div className="packet-ship" aria-hidden="true" />
+        </header>
+        <main className="page">
+          <Form
+            onConnect={(made) => {
+              saveConnection(made);
+              setConnection(made);
+            }}
+          />
+          {import.meta.env.VITE_API_URL && (
+            <button className="quiet" onClick={() => setByToken(!byToken)}>{byToken ? "Use email and password" : "Use a token instead"}</button>
+          )}
+        </main>
+      </div>
     );
   }
   return (
@@ -91,6 +99,7 @@ function SignIn({ onConnect }: { onConnect: (connection: Connection) => void }) 
   return (
     <>
       <h1>Sign in</h1>
+      <p className="motto">Come aboard, captain. The log is waiting.</p>
       <form onSubmit={submit} noValidate>
         <label className="field">
           Email
@@ -141,6 +150,7 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
   return (
     <>
       <h1>Connect to your server</h1>
+      <p className="motto">Come aboard, captain. The log is waiting.</p>
       <form onSubmit={submit} noValidate>
         <label className="field">
           Server address

@@ -54,10 +54,9 @@ h3 { font-size: 18px; font-weight: 550; }
 .cover { --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); position: relative; padding: 30px 22px 26px; background: var(--leather); color: var(--ink); }
 .cover { outline: 2px dashed var(--line); outline-offset: -10px; }
 .cover > * { position: relative; }
-.page, .sheet { position: relative; isolation: isolate; background: var(--paper); box-shadow: inset 0 0 90px var(--toning); }
+.page { position: relative; isolation: isolate; background: var(--paper); box-shadow: inset 0 0 90px var(--toning); }
 .page { padding: 34px clamp(20px, 4.5vw, 56px) 40px; }
-.page::before, .sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/grain.svg"); opacity: 0.08; pointer-events: none; }
-.sheet::after { content: ""; position: absolute; inset: 9px; z-index: -1; border: 1px solid var(--edge); outline: 3px dashed color-mix(in srgb, var(--edge) 70%, transparent); outline-offset: -7px; pointer-events: none; }
+.page::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/grain.svg"); opacity: 0.08; pointer-events: none; }
 section { margin-bottom: 36px; }
 section > h2 { margin-bottom: 4px; }
 
@@ -223,15 +222,23 @@ figcaption { display: grid; gap: 6px; width: 256px; font-size: 14px; color: var(
 .copy input { flex: 1; min-width: 0; }
 form > .primary { margin-top: 12px; }
 
-/* Sign in */
-.connect { width: min(100%, 520px); min-height: 0; margin-block: clamp(0px, 5vh, 60px); padding: 34px clamp(30px, 9vw, 60px) 30px; }
-.connect h1, .connect .title { text-align: center; }
-.connect .title { width: fit-content; margin: 10px auto 0; }
-.connect h1 { margin-block: 26px 14px; font-size: 24px; }
-.connect form { display: grid; gap: 14px; }
-.connect .field { width: 100%; }
-.connect > button.quiet { display: block; margin: 12px auto 0; }
+/* Sign in: the same book, opened at its first page */
+.sign-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sign-in .cover { display: grid; align-content: center; justify-items: center; gap: 22px; }
+.sign-in .cover .wheel { width: 108px; height: 108px; }
+.sign-in .cover .name { font-size: 60px; }
+.sign-in .cover .under { font-size: 21px; }
+.sign-in .packet-ship { width: min(86%, 360px); margin-top: 14px; color: var(--soft); }
+.sign-in .page { display: grid; align-content: center; justify-items: start; }
+.sign-in form { display: grid; gap: 16px; width: min(100%, 380px); }
+.sign-in form > .primary { min-height: 44px; margin-top: 4px; }
+.sign-in input { min-height: 42px; }
+.sign-in .page > button.quiet { margin: 14px 0 0 -8px; }
 
+/* A low window has no room for the ship */
+@media (max-height: 640px) {
+  .sign-in .packet-ship { display: none; }
+}
 /* The cover stays in view while the page scrolls */
 @media (min-width: 801px) {
   .book { background: var(--leather); }
@@ -263,13 +270,19 @@ form > .primary { margin-top: 12px; }
   footer { grid-column: 2; grid-row: 1; justify-self: end; justify-items: end; padding: 0; border: 0; }
   footer span { display: none; }
   .page { padding-block: 24px 32px; }
+  .sign-in { display: grid; grid-template-columns: none; grid-template-rows: auto 1fr; }
+  .sign-in .cover { grid-template-columns: none; gap: 12px; padding-block: 34px 30px; }
+  .sign-in .cover .wheel { width: 64px; height: 64px; }
+  .sign-in .cover .name { font-size: 42px; }
+  .sign-in .cover .under { font-size: 18px; }
+  .sign-in .packet-ship { display: none; }
+  .sign-in .page { align-content: start; justify-items: stretch; }
+  .sign-in form { width: 100%; }
+  .sign-in .page > button.quiet { justify-self: start; }
 }
 @media (max-width: 600px) {
   .cover nav a { padding-inline: 6px; font-size: 14px; }
   h1 { font-size: 27px; }
   .entry { grid-template-columns: 48px minmax(0, 1fr); }
   .entry > div { padding-left: 12px; }
-  /* The border sits at the edge, clear of the text */
-  .sheet { padding-inline: 22px; }
-  .sheet::after { inset: 4px; outline-width: 2px; outline-offset: -5px; }
 }
