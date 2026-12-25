@@ -10,12 +10,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from conftest import FAST, ROOT, main_lua, wait_for
+from conftest import FAST, ROOT, main_lua, wait_for, watch
 
 from bridge import relay as relay_module
 from bridge.api import Api
 from bridge.link import EmulatorLink
-from bridge.messages import encode, parse
+from bridge.messages import encode, encode_watch, parse
 from bridge.relay import Relay
 
 TOKEN = "device-token"
@@ -31,6 +31,7 @@ class FakeServer:
         self.applied = set()  # event_ids
         self.glances = {}  # event_id -> reply
         self.glance_ids = []
+        self.watches = []  # the body of each request
         self.problems = []  # one per coming POST: "503", "409", "drop" or "applied, then drop"
         fake = self
 
@@ -99,7 +100,9 @@ class FakeServer:
 
     def note(self, path, body):
         """Remember a POST, whether or not it gets through."""
-        if path == "/v1/device/glance":
+        if path == "/v1/device/watch":
+            self.watches.append(body)
+        elif path == "/v1/device/glance":
             self.glance_ids.append(body["event_id"])
         else:
             self.events.append(body)
@@ -108,6 +111,9 @@ class FakeServer:
         assert request.headers["Authorization"] == f"Bearer {TOKEN}"
         with self.lock:
             self.note(request.path, body)
+            if request.path == "/v1/device/watch":
+                waiting = [c["kind"] for c in self.cards if c["status"] == "held"]
+                return 200, watch(waiting.count("ask"), waiting.count("info"))
             event_id = body["event_id"]
             if request.path == "/v1/device/glance":
                 if event_id not in self.glances:
@@ -213,7 +219,9 @@ def test_packets_match_the_contract():
     assert len(encode(1, card)) <= 200
     assert len(encode(1, {"kind": "info", "text": "\u00e9" * 500})) <= 200
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
+    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x14\x1e1798148490 -300 1 3"
     assert parse(b"\x20glance") == ("glance",)
+    assert parse(b"\x20watch 85") == ("watch", 85)
     for junk in b"", b"ready", b"\x20", b"\x20got 7", b"\x20got x y", b"\x20\xff":
         assert parse(junk) is None
 
@@ -345,16 +353,39 @@ def test_nothing_is_sent_while_an_ask_is_lit(server, run):
     assert len({e["event_id"] for e in server.events}) == 3
 
 
-def test_a_glance_cuts_the_wait_for_a_card_short(server, run, monkeypatch):
-    """Pressed once to darken the card, once more to glance."""
+def test_answers_a_look_at_the_watch(server, run):
+    server.problems = ["503"]
+    server.add("rain at 4pm", status="held")
+    link = run(ScriptedLink(lambda p, seq: []))
+    link.say("watch 64")
+    assert wait_for(lambda: len(link.sent) == 1)
+    assert link.sent[0][1] == encode_watch(watch(0, 1))
+    assert server.watches == [{"battery": 64}] * 2
+    assert server.cards[0]["status"] == "held", "counting uses nothing up"
+
+
+def test_an_old_press_is_forgotten(server, run, monkeypatch):
+    monkeypatch.setattr(relay_module, "GLANCE_MAX_AGE_S", -1)
+    link = run(ScriptedLink(lambda p, seq: []))
+    link.say("watch 64")
+    link.say("glance")
+    time.sleep(0.3)
+    assert server.watches == [] and server.glance_ids == [] and link.sent == []
+
+
+def test_a_press_cuts_the_wait_for_a_card_short(server, run, monkeypatch):
+    """Pressed once to darken the card, once more for the watch, and again to glance."""
     monkeypatch.setattr(relay_module, "CARD_LIT_S", 30)
     server.add("Hi")
     server.add("rain at 4pm", status="held")
     link = run(ScriptedLink(got))
     assert wait_for(lambda: server.types() == ["delivered"])
-    link.say("glance")
+    link.say("watch 85")
     assert wait_for(lambda: len(link.sent) == 2)
-    assert b"rain at 4pm" in link.sent[1][1]
+    assert link.sent[1][1] == encode_watch(watch(0, 1))
+    link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 3)
+    assert b"rain at 4pm" in link.sent[2][1]
 
 
 # The whole way: server, bridge, emulator ---------------------------------------
@@ -376,6 +407,17 @@ def lit(emu):
     return not emu._display.power_save()
 
 
+def look(emu):
+    """Press for the watch, and again for what waits."""
+    emu.inject_button_single()
+    assert wait_for(lambda: lit(emu))
+    time.sleep(1.2)  # WAKE_S: from here on a press is a new one
+    face = emu.get_framebuffer().tobytes()
+    emu.inject_button_single()
+    assert wait_for(lambda: lit(emu) and emu.get_framebuffer().tobytes() != face)
+    time.sleep(0.1)  # let the whole screen draw
+
+
 def test_cards_arrive_one_after_another(server, glasses):
     cards = [server.add("deploy ok"), server.add("PR 12 merged")]
     assert wait_for(lambda: all(c["status"] == "delivered" for c in cards), timeout=10)
@@ -390,9 +432,8 @@ def test_ask_times_out_comes_back_on_a_glance_and_is_answered(server, glasses):
     assert wait_for(lambda: card["status"] == "held")  # timeout
     time.sleep(0.5)
     assert not lit(glasses), "it never lights the glasses again by itself"
-    glasses.inject_button_single()
-    assert wait_for(lambda: lit(glasses))
-    time.sleep(1.2)  # WAKE_S: from here on a press is a new one
+    look(glasses)
+    time.sleep(0.4)
     glasses.inject_button_single()
     time.sleep(0.4)
     glasses.inject_button_long()
@@ -403,19 +444,15 @@ def test_ask_times_out_comes_back_on_a_glance_and_is_answered(server, glasses):
     assert server.types() == ["delivered", "timeout", "delivered", "answer"]
 
 
-def test_glance_shows_a_digest_and_an_empty_one_shows_it_again(server, glasses):
+def test_a_look_shows_a_digest_and_the_next_one_shows_it_again(server, glasses):
     cards = [server.add("deploy ok", status="held"), server.add("rain at 4pm", status="held")]
-    glasses.inject_button_single()
-    assert wait_for(lambda: lit(glasses))
+    look(glasses)
     assert all(c["status"] == "delivered" for c in cards)
     digest = glasses.get_framebuffer().tobytes()
     assert wait_for(lambda: not lit(glasses))
     time.sleep(1)
-    glasses.inject_button_single()
-    assert wait_for(lambda: len(server.glances) == 2)
-    assert list(server.glances.values())[1] == {"kind": "empty"}
-    assert wait_for(lambda: lit(glasses))
-    time.sleep(0.1)
+    look(glasses)
+    assert len(server.glances) == 1, "the glasses knew that nothing waits"
     assert glasses.get_framebuffer().tobytes() == digest
 
 

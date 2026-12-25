@@ -50,8 +50,11 @@ def test_a_webhook_waits_in_the_dark_until_the_button_is_pressed(server, halo):
     assert sent["status"] == "held"
     time.sleep(1)
     assert dark(halo)
-    halo.inject_button_single()
+    halo.inject_button_single()  # the watch
     assert wait_for(lambda: not dark(halo))
+    time.sleep(1.5)
+    assert call(f"{server}/v1/cards/{sent['id']}")["status"] == "held"  # counted, not shown
+    halo.inject_button_single()  # what waits
     assert wait_for(lambda: call(f"{server}/v1/cards/{sent['id']}")["status"] == "delivered")
     status = call(f"{server}/v1/status")
     assert status["counts"]["held"] == 0

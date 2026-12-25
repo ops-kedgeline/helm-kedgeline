@@ -104,6 +104,8 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return { words: note ? "You sent a photo and wrote" : "You sent a photo.", said: note, remark: null };
     case "gate":
       return { words: "You changed the gate.", said: null, remark: null };
+    case "watch":
+      return { words: "You set the watch.", said: null, remark: null };
     case "on":
       return { words: "The server came on.", said: null, remark: null };
     case "off":

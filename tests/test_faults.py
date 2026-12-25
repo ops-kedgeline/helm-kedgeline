@@ -149,7 +149,9 @@ def test_a_slow_connection(server):
         sent = call(f"{server.url}/v1/cards", {"text": "Held card", "source": "test"})
         assert sent["status"] == "held"
         time.sleep(0.5)
-        bridge.emulator.inject_button_single()
+        bridge.emulator.inject_button_single()  # the watch
+        time.sleep(1.5)
+        bridge.emulator.inject_button_single()  # what waits
         assert wait_for(lambda: any("Held card" in screen for screen in wearer.saw), 20), wearer.saw
 
 

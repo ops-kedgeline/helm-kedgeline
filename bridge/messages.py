@@ -1,8 +1,9 @@
 """The bytes exchanged with the glasses."""
 
-CARD, ASK, EVENT = 0x0A, 0x0B, 0x20
+CARD, ASK, WATCH, EVENT = 0x0A, 0x0B, 0x0C, 0x20
+WATCH_FLAGS = {"time": 1, "date": 2, "battery": 4, "waiting": 8, "hours24": 16}
 SEPARATOR = b"\x1f"
-ARGUMENTS = {"awake": 0, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1}
+ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1}
 
 
 def encode(seq: int, card: dict) -> bytes:
@@ -13,6 +14,13 @@ def encode(seq: int, card: dict) -> bytes:
         payload = bytes([seq, 1 if card["confirm"] else 0]) + SEPARATOR.join(parts)
         return _packet(ASK, payload)
     return _packet(CARD, bytes([seq]) + _ascii(card["text"], 190))
+
+
+def encode_watch(watch: dict) -> bytes:
+    """What the glasses need to show the time and what waits."""
+    flags = sum(bit for name, bit in WATCH_FLAGS.items() if watch["show"][name])
+    numbers = (watch["utc"], watch["offset_min"], watch["questions"], watch["cards"])
+    return _packet(WATCH, bytes([flags]) + " ".join(map(str, numbers)).encode())
 
 
 def _ascii(text: str, limit: int) -> bytes:

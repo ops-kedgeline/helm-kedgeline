@@ -6,7 +6,7 @@ import { requireToken } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import type { Idle } from "./idle.ts";
-import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, WaitQuery } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, WaitQuery, Watch, WatchRequest } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { createStore } from "./store.ts";
 
@@ -33,6 +33,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   });
   device.post("/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event)) }));
   device.post("/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id)));
+  device.post("/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   device.all("*", (c) => c.notFound()); // so that unknown device paths never reach the API token below
 
   const api = new Hono();
@@ -57,6 +58,8 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   api.post("/cards/:id/dismiss", async (c) => c.json(await store.dismiss(id(c.req.param("id")))));
   api.get("/gate", async (c) => c.json(await store.gate()));
   api.put("/gate", async (c) => c.json(await store.setGate(await readBody(c, Gate))));
+  api.get("/watch", async (c) => c.json(await store.watch()));
+  api.put("/watch", async (c) => c.json(await store.setWatch(await readBody(c, Watch))));
   api.get("/hooks", async (c) => c.json({ hooks: await store.hooks() }));
   api.post("/hooks", async (c) => c.json(await store.createHook(await readBody(c, NewHook)), 201));
   api.delete("/hooks/:id", async (c) => {
@@ -81,6 +84,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   });
   api.post("/drill/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event), true) }));
   api.post("/drill/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id, true)));
+  api.post("/drill/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   api.post("/drill/hooks/:id", async (c) => {
     const hook = await store.findHook(id(c.req.param("id")), null);
     return c.json(await store.hookCard(hook, await readJson(c), true), 202);

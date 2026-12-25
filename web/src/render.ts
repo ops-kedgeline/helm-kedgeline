@@ -1,11 +1,9 @@
 // Draws what the glasses draw, pixel for pixel: the emulator's text routine
 // (dogica at 2x) and the layout in device/main.lua. No DOM in here.
-import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, type Line, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
 import font from "../../shared/dogica8.json";
 
 export const SIZE = 256;
-const SCALE = 2;
-const ADVANCE = 8 * SCALE;
 const LINE_HEIGHT = 22;
 const ASCENT = 7; // height of "H"; text is placed by its top
 
@@ -22,22 +20,25 @@ export function confirmLines(option: string): string[] {
 }
 
 /** One byte per pixel, 1 where the green channel is lit. */
-export function render(lines: string[]): Uint8Array {
+export function render(lines: Line[]): Uint8Array {
   const pixels = new Uint8Array(SIZE * SIZE);
+  const sized = lines.map((line) => (typeof line === "string" ? { text: line, size: 1 } : { text: line.big, size: 2 }));
+  const rows = sized.reduce((sum, { size }) => sum + size, 0);
   // The glasses count pixels from 1, hence the -1 on both axes.
-  const top = 128 - Math.floor((lines.length * LINE_HEIGHT) / 2) - 1;
-  lines.forEach((line, row) => {
-    let x = 128 - line.length * (ADVANCE / 2) - 1;
-    const baseline = top + row * LINE_HEIGHT + ASCENT * SCALE;
-    for (const char of line) {
-      drawGlyph(pixels, char.charCodeAt(0), x, baseline);
-      x += ADVANCE;
+  let top = 128 - Math.floor((rows * LINE_HEIGHT) / 2) - 1;
+  for (const { text, size } of sized) {
+    const scale = 2 * size;
+    let x = 128 - text.length * 4 * scale - 1;
+    for (const char of text) {
+      drawGlyph(pixels, char.charCodeAt(0), x, top + ASCENT * scale, scale);
+      x += 8 * scale;
     }
-  });
+    top += size * LINE_HEIGHT;
+  }
   return pixels;
 }
 
-function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number) {
+function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number, scale: number) {
   const glyph = font.glyphs[code - font.first];
   if (!glyph) return;
   const [offset, width, height, , xOffset, yOffset] = glyph;
@@ -45,10 +46,10 @@ function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number
     const at = (offset + (bit >> 3)) * 2;
     const byte = parseInt(font.bitmaps.slice(at, at + 2), 16);
     if (!(byte & (0x80 >> (bit & 7)))) continue;
-    const left = x + (xOffset + (bit % width)) * SCALE;
-    const upper = baseline + (yOffset + Math.floor(bit / width)) * SCALE;
-    for (let dy = 0; dy < SCALE; dy++) {
-      for (let dx = 0; dx < SCALE; dx++) {
+    const left = x + (xOffset + (bit % width)) * scale;
+    const upper = baseline + (yOffset + Math.floor(bit / width)) * scale;
+    for (let dy = 0; dy < scale; dy++) {
+      for (let dx = 0; dx < scale; dx++) {
         const px = left + dx;
         const py = upper + dy;
         if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) pixels[py * SIZE + px] = 1;

@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, MAX_LIGHT, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, MAX_LIGHT, fit, toAscii, watchLines, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
+import watches from "../../shared/fixtures/watch.json";
 import cases from "./reference/cases.json";
 
 /** The lit pixels as rows of # and . cut to the area that holds them. */
@@ -67,10 +68,18 @@ describe("pixels", () => {
   });
 });
 
+it("writes the watch as the glasses do", () => {
+  for (const { watch, lines } of watches) expect(watchLines(watch)).toEqual(lines);
+  const [{ watch }] = watches;
+  expect(watchLines({ ...watch, battery: null })).toEqual([{ big: "21:41" }, "Thu 24 Dec", "1 question", "3 cards"]);
+  for (const { lines } of watches) expect(lightScore(render(lines))).toBeLessThan(MAX_LIGHT);
+});
+
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
-    const { name, text, options = [], press } = reference as { name: string; text: string; options?: string[]; press?: string };
-    const lines = options.length === 0 ? cardLines(text)
+    const { name, text = "", options = [], press, watch } = reference as { name: string; text?: string; options?: string[]; press?: string; watch?: number };
+    const lines = watch !== undefined ? watchLines(watches[watch].watch)
+      : options.length === 0 ? cardLines(text)
       : press === "long" ? confirmLines(options[0])
       : askLines(text, options[press === "single" ? 1 : 0]);
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));

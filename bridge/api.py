@@ -1,4 +1,4 @@
-"""The three server routes a phone needs."""
+"""The server routes a phone needs."""
 import http.client
 import json
 import urllib.error
@@ -27,6 +27,9 @@ class Api:
 
     def glance(self, event_id: str) -> dict:
         return self._request("POST", "/v1/device/glance", {"event_id": event_id})
+
+    def watch(self, battery: int) -> dict:
+        return self._request("POST", "/v1/device/watch", {"battery": battery})
 
     def _request(self, method: str, path: str, body: dict | None = None, timeout: int = 15):
         request = urllib.request.Request(

@@ -61,5 +61,17 @@
       "Keep"
     ],
     "press": "long"
+  },
+  {
+    "name": "watch-full",
+    "watch": 0
+  },
+  {
+    "name": "watch-time-only",
+    "watch": 6
+  },
+  {
+    "name": "watch-no-time",
+    "watch": 8
   }
 ]

@@ -11,13 +11,15 @@ import { Log } from "./log.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
 import { type Draft, EMPTY_DRAFT, Studio } from "./studio.tsx";
+import { WatchScreen } from "./watch.tsx";
 
-const SCREENS = { log: "Captain's log", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
+const SCREENS = { log: "Captain's log", drills: "Drills", studio: "Card studio", watch: "Watch", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
 const MOTTOS: Record<Screen, string> = {
   log: "What happened aboard, and when.",
   drills: "Rehearse in harbour what may happen at sea.",
   studio: "Write a signal, and see it as the wearer will.",
+  watch: "What the glasses tell at a glance.",
   gate: "Who may hail the captain, and when.",
   webhooks: "Harbours that may send word.",
   billing: "What the voyage costs.",
@@ -245,6 +247,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
         {!off && screen === "log" && <Log api={api} server={server} now={now} />}
         {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
         {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
+        {!off && screen === "watch" && <WatchScreen api={api} now={now} />}
         {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
         {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
       </main>

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MAX_LIGHT } from "../../shared/contract.ts";
+import { type Line, MAX_LIGHT } from "../../shared/contract.ts";
 import { SIZE, lightScore, render } from "./render.ts";
 
 /** The glasses' round display with these lines on it, and what they cost in light. */
-export function Preview({ lines }: { lines: string[] }) {
-  const key = lines.join("\n");
-  const pixels = useMemo(() => render(key ? key.split("\n") : []), [key]);
+export function Preview({ lines }: { lines: Line[] }) {
+  const key = JSON.stringify(lines);
+  const pixels = useMemo(() => render(JSON.parse(key)), [key]);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,9 +21,10 @@ export function Preview({ lines }: { lines: string[] }) {
 
   const light = lightScore(pixels);
   const over = light > MAX_LIGHT;
+  const words = lines.map((line) => (typeof line === "string" ? line : line.big));
   return (
     <figure className="preview">
-      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={key ? `Glasses show: ${lines.join(" / ")}` : "Glasses are dark"} />
+      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={words.length ? `Glasses show: ${words.join(" / ")}` : "Glasses are dark"} />
       <figcaption>
         <span className={over ? "problem" : undefined}>
           Light {(light * 100).toFixed(2)}% of {MAX_LIGHT * 100}% allowed{over && ". Too bright, use fewer or thinner letters."}

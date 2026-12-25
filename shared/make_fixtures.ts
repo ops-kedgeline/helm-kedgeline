@@ -1,6 +1,6 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, CARD_LINES, fit, toAscii, wrap } from "./contract.ts";
+import { ASK_LINES, CARD_LINES, WATCH_DEFAULT, type Watch, fit, toAscii, watchLines, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
@@ -20,3 +20,23 @@ const cases = texts.map((input) => {
   return { input, ascii, wrap: wrap(ascii), card: fit(ascii, CARD_LINES), ask: fit(ascii, ASK_LINES) };
 });
 writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(cases, null, 2) + "\n");
+
+// Each at half past a minute, so that a slow test still sees the same time
+const at = (iso: string) => Date.parse(iso) / 1000;
+const none = { time: false, hours24: false, date: false, battery: false, waiting: false, timezone: "UTC" };
+const watches: Partial<Watch>[] = [
+  { questions: 1, cards: 3 },
+  {},
+  { show: { ...WATCH_DEFAULT, hours24: false }, offset_min: -300, questions: 2 },
+  { show: { ...WATCH_DEFAULT, hours24: false }, utc: at("2027-01-01T00:07:30Z"), battery: 7 },
+  { utc: at("2028-02-29T18:20:30Z"), offset_min: 345, cards: 1 },
+  { utc: at("2026-03-01T04:59:30Z"), offset_min: -300, questions: 100, cards: 250, battery: 100 },
+  { show: { ...none, time: true, hours24: true } },
+  { show: { ...none, waiting: true }, cards: 99 },
+  { show: { ...none, date: true, battery: true } },
+];
+const drawn = watches.map((given) => {
+  const watch: Watch = { show: WATCH_DEFAULT, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, ...given };
+  return { watch, lines: watchLines(watch) };
+});
+writeFileSync(new URL("./fixtures/watch.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");

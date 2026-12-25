@@ -82,6 +82,7 @@ const SCHEMA = [
   )`,
   `insert into state (id, gate) values (1, '{"rules": [], "quiet": null, "max_now_per_hour": 12}')
     on conflict (id) do nothing`,
+  "alter table state add column if not exists watch jsonb", // null = as in the contract's WATCH_DEFAULT
 ];
 
 /** Opens Postgres for a URL, or embedded PGlite for a folder ("memory://" keeps nothing). */

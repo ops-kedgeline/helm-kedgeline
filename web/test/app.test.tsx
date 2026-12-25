@@ -477,6 +477,55 @@ describe("gate", () => {
   });
 });
 
+describe("watch", () => {
+  const preview = () => screen.getByRole("img", { name: /^Glasses/ }).getAttribute("aria-label");
+
+  it("shows the choices as the glasses will, and saves them", async () => {
+    mock.add({ text: "Held", status: "held" });
+    mock.device.battery = 64;
+    open("watch");
+    await user.click(await screen.findByRole("checkbox", { name: "Date" }));
+    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d \/ battery 64% \/ 1 card$/);
+    await user.click(screen.getByRole("checkbox", { name: "Battery" }));
+    await user.selectOptions(screen.getByLabelText("Clock"), "12");
+    await user.selectOptions(screen.getByLabelText("Timezone"), "Asia/Tokyo");
+    const there = new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
+    expect(preview()).toBe(`Glasses show: ${there} / 1 card`);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
+    expect(mock.watch).toEqual({ time: true, hours24: false, date: false, battery: false, waiting: true, timezone: "Asia/Tokyo" });
+    expect(mock.log.at(-1)!.what).toBe("watch");
+  });
+
+  it("offers this browser's timezone, and undoes", async () => {
+    mock.watch = { ...mock.watch, timezone: "Asia/Tokyo" };
+    open("watch");
+    await user.click(await screen.findByRole("button", { name: "Use that" }));
+    expect(screen.queryByRole("button", { name: "Use that" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(screen.getByLabelText("Timezone")).toHaveProperty("value", "Asia/Tokyo");
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+
+  it("wants at least one thing to show, and says when loading or saving fails", async () => {
+    mock.failNext = { match: "/v1/drill/watch", status: 500 };
+    open("watch");
+    expect((await screen.findByRole("alert")).textContent).toContain("The watch could not be loaded. Made to fail.");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    for (const name of ["Time", "Date", "Battery", "Questions and cards waiting"]) await user.click(await screen.findByRole("checkbox", { name }));
+    expect(preview()).toBe("Glasses are dark");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Choose at least one thing to show.");
+    await user.click(screen.getByRole("checkbox", { name: "Time" }));
+    mock.failNext = { match: "PUT /v1/watch", status: 500 };
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not saved. Made to fail.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
+    expect(mock.watch).toMatchObject({ time: true, date: false });
+  });
+});
+
 it("shows each provider's bill, also while the server is off", async () => {
   const nothing = { problem: null, plan: null, period: null, project_cents: null, account_due_cents: null, credit: null, usage: [], link: null };
   vi.stubGlobal("fetch", async (input: string | URL) => {

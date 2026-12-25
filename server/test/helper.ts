@@ -37,7 +37,7 @@ export async function setup(start = "2026-01-15T12:00:00Z") {
   await db.query("delete from photos");
   await db.query("delete from device_events");
   await db.query(
-    `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', last_seen_at = null, battery = null`,
+    `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', watch = null, last_seen_at = null, battery = null`,
   );
   let now = new Date(start).getTime();
   const app = createApp({

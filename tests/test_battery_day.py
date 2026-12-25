@@ -6,10 +6,10 @@ not milliamps: what each one costs has to be measured on real glasses."""
 import json
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, watch
 from simulator import SimulatedGlasses
 
-from bridge.messages import encode
+from bridge.messages import encode, encode_watch
 
 DAY = json.loads((ROOT / "shared/fixtures/day.json").read_text(encoding="utf-8"))
 MINUTE = 60
@@ -20,18 +20,18 @@ NEXT_S = 1.5  # between presses
 # A little above today's totals. Lower a limit when a change saves something.
 # Raise one only on purpose.
 LIMITS = {
-    "screen on, seconds": 162,
-    "light, seconds of an all-white screen": 1.3,
-    "awake, seconds": 177,
-    "packets to the glasses": 43,
-    "packets from the glasses": 81,
+    "screen on, seconds": 206,
+    "light, seconds of an all-white screen": 1.8,
+    "awake, seconds": 221,
+    "packets to the glasses": 64,
+    "packets from the glasses": 102,
     "wake-ups, without motion": 42,
 }
 
 
 def live_through(day, motion_every_s=MINUTE, **constants):
     glasses = SimulatedGlasses(measure_light=True, **constants)
-    waiting = {}  # replies to the next glance
+    waiting = {}  # reply to the coming glance
 
     def show(number, light):
         glasses.send(encode(number, light["card"]))
@@ -41,17 +41,22 @@ def live_through(day, motion_every_s=MINUTE, **constants):
         for n, kind in enumerate(kinds):
             glasses.after(READ_S + n * NEXT_S, lambda kind=kind: glasses.press(kind))
 
-    def answer_glance(words):
-        if words[0] == "glance" and waiting:
+    def reply(words):
+        """The first press shows the watch. When something waits, the wearer presses again."""
+        if words[0] == "watch":
+            something = any(light["card"] for light in waiting.values())
+            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(cards=int(something)))))
+            if something:
+                glasses.after(READ_S, lambda: glasses.press("single"))
+        elif words[0] == "glance":
             number, light = waiting.popitem()
-            if light["card"]:
-                glasses.after(REPLY_S, lambda: show(number, light))
+            glasses.after(REPLY_S, lambda: show(number, light))
 
-    glasses.on_say = answer_glance
+    glasses.on_say = reply
     for number, light in enumerate(day, 1):
         when = light["at"] * MINUTE + 1
         if light["why"] == "glance":
-            glasses.at(when, lambda n=number, light=light: (waiting.update({n: light}), glasses.press("single")))
+            glasses.at(when, lambda n=number, light=light: (waiting.clear(), waiting.update({n: light}), glasses.press("single")))
         else:
             glasses.at(when, lambda n=number, light=light: show(n, light))
     for when in range(30, 960 * MINUTE, motion_every_s):
@@ -76,7 +81,8 @@ def glasses():
 
 
 def test_the_day_went_as_planned(glasses):
-    assert len(glasses.lit) == sum(light["card"] is not None for light in DAY["lights"])
+    looks = sum(light["why"] == "glance" for light in DAY["lights"])
+    assert len(glasses.lit) == looks + sum(light["card"] is not None for light in DAY["lights"])
     answers = [words for _, words in glasses.said if words[0] == "answer"]
     expected = [light for light in DAY["lights"] if "long" in light["wearer"]]
     assert [words[2] for words in answers] == [1 if "single" in light["wearer"] else 0 for light in expected]

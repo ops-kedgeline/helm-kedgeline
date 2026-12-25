@@ -14,6 +14,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 
 ASCII = "".join(map(chr, range(33, 127)))
+WATCHES = json.loads((ROOT / "shared/fixtures/watch.json").read_text(encoding="utf-8"))
 CASES = [
     {"name": "card-1-line", "text": "Hi"},
     {"name": "card-3-lines", "text": "Meeting moved to 3pm, room 4"},
@@ -26,7 +27,13 @@ CASES = [
     {"name": "ask-3-lines", "text": "Build 42 passed. Ship it?", "options": ["Ship it", "Wait"]},
     {"name": "ask-second-option", "text": "Delete the old backups?", "options": ["Delete", "Keep", "Ask later"], "press": "single"},
     {"name": "ask-confirm", "text": "Delete the old backups?", "options": ["Delete", "Keep"], "press": "long"},
+    {"name": "watch-full", "watch": 0},
+    {"name": "watch-time-only", "watch": 6},
+    {"name": "watch-no-time", "watch": 8},
 ]
+
+
+WATCH_FLAGS = {"time": 1, "date": 2, "battery": 4, "waiting": 8, "hours24": 16}
 
 
 def wait_for(check, timeout=5.0):
@@ -37,6 +44,12 @@ def wait_for(check, timeout=5.0):
 
 
 def packet(case):
+    if "watch" in case:
+        watch = WATCHES[case["watch"]]["watch"]
+        flags = sum(bit for name, bit in WATCH_FLAGS.items() if watch["show"][name])
+        numbers = " ".join(str(watch[name]) for name in ("utc", "offset_min", "questions", "cards"))
+        body = bytes([flags]) + numbers.encode()
+        return b"\x0c" + len(body).to_bytes(2, "big") + body
     if "options" in case:
         flags = b"\x01" if case.get("press") == "long" else b"\x00"
         code, body = b"\x0b", b"\x01" + flags + "\x1f".join([case["text"], *case["options"]]).encode()
@@ -54,6 +67,10 @@ for case in CASES:
         try:
             wait_for(lambda: "ready" in printed)
             time.sleep(0.2)
+            if "watch" in case:
+                emu.set_battery_level(WATCHES[case["watch"]]["watch"]["battery"])
+                emu.inject_button_single()
+                wait_for(lambda: not emu._display.power_save())
             emu.inject_bluetooth_data(packet(case))
             time.sleep(0.3)
             if emu._display.power_save():  # the first packet only woke it

@@ -1,14 +1,14 @@
 """Random presses, messages, motion and junk in any order, on simulated time.
 Whatever happens, a few simple rules must hold. When one breaks, Hypothesis
 looks for the shortest sequence that breaks it and prints that."""
-from conftest import ask, info
+from conftest import ask, info, watch
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from simulator import SimulatedGlasses
 
-from bridge.messages import encode
+from bridge.messages import encode, encode_watch
 
-CARD_S, ASK_S, GLANCE_S, HOLD_S = 4, 8, 3, 1  # as in device/main.lua
+CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S = 4, 8, 4, 3, 1  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
@@ -20,6 +20,7 @@ actions = st.one_of(
     st.tuples(st.just("press"), kinds),
     questions,
     st.tuples(st.just("card"), words),
+    st.tuples(st.just("watch"), st.integers(0, 2), st.integers(0, 2)),
     st.tuples(st.just("again")),  # the bridge sends its last packet once more
     st.tuples(st.just("move")),
     st.tuples(st.just("junk"), st.binary(max_size=20)),
@@ -35,7 +36,7 @@ many = settings(max_examples=150, deadline=None, derandomize=True, suppress_heal
 
 def is_real(packet):
     """Random bytes can happen to be a valid message."""
-    return len(packet) >= 4 and packet[0] in (0x0A, 0x0B) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
+    return len(packet) >= 4 and packet[0] in (0x0A, 0x0B, 0x0C) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
 
 
 def play(sequence, loses_wake):
@@ -56,6 +57,8 @@ def play(sequence, loses_wake):
                 last = encode(number, ask(rest[0], *rest[1], confirm=rest[2]))
             elif what == "card":
                 last = encode(number, info(rest[0]))
+            elif what == "watch":
+                last = encode_watch(watch(*rest))
             if last:
                 glasses.at(when, lambda packet=last: glasses.send(packet))
     return glasses.run(), asks

@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { PHOTOS_KEPT } from "../../shared/contract.ts";
-import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status } from "../../shared/contract.ts";
+import { PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
@@ -22,6 +22,7 @@ type Row = Omit<Card, "created_at" | "delivered_at" | "answered_at" | "expires_a
 };
 interface State {
   gate: GateSettings;
+  watch: WatchSettings | null;
   last_seen_at: Date | null;
   battery: number | null;
 }
@@ -59,7 +60,7 @@ export function createStore(db: Db, clock: () => Date) {
    */
   function locked<T>(work: (sql: Sql, now: Date, state: State) => Promise<T>): Promise<T> {
     return db.transaction(async (sql) => {
-      const { rows } = await sql.query<State>("select gate, last_seen_at, battery from state where id = 1 for update");
+      const { rows } = await sql.query<State>("select gate, watch, last_seen_at, battery from state where id = 1 for update");
       const now = clock();
       await sql.query(
         `with gone as (
@@ -266,6 +267,20 @@ export function createStore(db: Db, clock: () => Date) {
         return glance;
       }),
 
+    /** A press on the dark glasses. It only counts what waits: that stays waiting, and nothing is logged. */
+    lookAtWatch: (reported?: number) =>
+      locked(async (sql, now, state): Promise<Watch> => {
+        const battery = reported ?? state.battery;
+        await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
+        const { rows } = await sql.query<{ questions: number; cards: number }>(
+          `select count(*) filter (where kind = 'ask')::int as questions,
+            count(*) filter (where kind = 'info')::int as cards
+           from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
+        );
+        const show = state.watch ?? WATCH_DEFAULT;
+        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery };
+      }),
+
     status: () =>
       locked(async (sql, now, { last_seen_at, battery }) => {
         const { rows } = await sql.query<{ queued: number; held: number; open_asks: number }>(
@@ -288,6 +303,15 @@ export function createStore(db: Db, clock: () => Date) {
         await sql.query("update state set gate = $1 where id = 1", [JSON.stringify(gate)]);
         await writeLog(sql, now, { what: "gate" });
         return gate;
+      }),
+
+    watch: async () => (await db.query<State>("select watch from state where id = 1")).rows[0].watch ?? WATCH_DEFAULT,
+
+    setWatch: (watch: WatchSettings) =>
+      locked(async (sql, now) => {
+        await sql.query("update state set watch = $1 where id = 1", [JSON.stringify(watch)]);
+        await writeLog(sql, now, { what: "watch" });
+        return watch;
       }),
 
     log: ({ limit, before }: z.output<typeof LogQuery>) =>

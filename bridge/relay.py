@@ -14,7 +14,7 @@ import uuid
 
 from .api import Api, Refused, Unavailable
 from .link import Link
-from .messages import encode, parse
+from .messages import encode, encode_watch, parse
 
 POLL_WAIT_S = 25  # how long the server may hold a request for the next card
 RESEND_S = 2  # no answer from the glasses: send again
@@ -22,7 +22,7 @@ TRIES = 3
 CARD_LIT_S = 5  # device/main.lua shows a card for 4 s, a little more on a slow clock
 ASK_LIMIT_S = 120  # an ask with no outcome by then was lost, e.g. the glasses restarted
 AWAY_S = 30  # the glasses did not answer at all: pause before the next card
-GLANCE_MAX_AGE_S = 10  # an older glance is forgotten: don't light up out of the blue
+GLANCE_MAX_AGE_S = 10  # an older press is forgotten: don't light up out of the blue
 RETRY_S, RETRY_MAX_S = 1, 30  # after a network error; doubles each time
 
 OUTCOMES = ("answer", "later", "timeout")  # the ways an ask ends on the glasses
@@ -60,8 +60,11 @@ class Relay:
                 if when == self._round:
                     self._show(what)
                 self._wanted.set()
-            elif what[0] == "glance" and time.monotonic() - when < GLANCE_MAX_AGE_S:
-                self._glance()
+            elif time.monotonic() - when < GLANCE_MAX_AGE_S:
+                if what[0] == "watch":
+                    self._watch(what[1])
+                elif what[0] == "glance":
+                    self._glance()
 
     def stop(self) -> None:
         self._stop.set()
@@ -86,6 +89,11 @@ class Relay:
                 self._inbox.put((started, card))
 
     # Glasses ---------------------------------------------------------------
+
+    def _watch(self, battery: int) -> None:
+        """The watch is lit already. If this gets lost, the next press asks again."""
+        if watch := self._until_answered(lambda: self._api.watch(battery)):
+            self._link.send(encode_watch(watch))
 
     def _glance(self) -> None:
         # The id is kept until the glasses have the reply. If something fails,
@@ -162,7 +170,7 @@ class Relay:
 
     def _wait_for(self, names: tuple, seq: int | None, deadline: float) -> tuple | None:
         """The next of these words about this seq, or None once time is up or
-        the glasses turn out to be dark already (a glance)."""
+        the glasses turn out to be dark already (a press)."""
         while (left := deadline - time.monotonic()) > 0:
             try:
                 item = self._inbox.get(timeout=left)
@@ -174,7 +182,7 @@ class Relay:
             _, words = item
             if isinstance(words, dict):
                 continue  # a card for later: it will be fetched again
-            if words[0] == "glance" and "got" not in names:
+            if words[0] in ("watch", "glance") and "got" not in names:
                 self._inbox.put(item)  # for run(); before "got", our message is the reply
                 return None
             if words[0] in names and words[1:2] in ((), (seq,)):

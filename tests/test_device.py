@@ -6,6 +6,8 @@ import time
 import pytest
 from conftest import ROOT, ask, info, main_lua, wait_for
 
+from bridge.messages import encode_watch
+
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 13
 
@@ -28,7 +30,7 @@ def test_dark_and_asleep_at_rest_and_through_head_movement(glasses):
 def test_real_times(glasses):
     """With the numbers as they are in the file: 4 s for a card, 8 s for an ask."""
     g = glasses(CARD_S=4, ASK_S=8)
-    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
+    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, WATCH_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
     for seq, card, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
         g.show(seq, card)
         start = time.monotonic()
@@ -233,36 +235,150 @@ def test_a_new_message_replaces_an_ask(glasses):
     assert not g.dark
 
 
+# The watch -------------------------------------------------------------------
+
+WATCHES = json.loads((ROOT / "shared" / "fixtures" / "watch.json").read_text(encoding="utf-8"))
+
+
+def test_the_watch_says_what_the_contract_says(glasses):
+    g = glasses(WATCH_S=0.7)
+    for case in WATCHES:
+        g.emu.set_battery_level(case["watch"]["battery"])
+        g.emu.clear_bluetooth_sent()
+        g.press()
+        assert g.says(f"watch {case['watch']['battery']}")
+        g.drawn.clear()
+        g.emu.inject_bluetooth_data(encode_watch(case["watch"]))
+        lines = [line if isinstance(line, str) else line["big"] for line in case["lines"]]
+        assert wait_for(lambda: g.drawn[-len(lines):] == lines, 1), (g.drawn, lines)
+        assert g.rests()
+
+
+def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
+    g = glasses()
+    g.press()
+    assert g.lit()
+    assert g.draws("battery 85%"), "all that is known before the first message"
+    g.send_watch(cards=3)
+    assert g.draws("3 cards")
+    assert g.drawn == ["battery 85%", "21:41", "Thu 24 Dec", "battery 85%", "3 cards"]
+    assert g.rests()
+    g.drawn.clear()
+    g.press()
+    assert g.draws("battery 85%")
+    assert g.drawn == ["21:41", "Thu 24 Dec", "battery 85%"], "its own clock, but no old counts"
+    g.send_watch(hours24=False, date=False, battery=False, offset_min=-330)
+    assert g.draws("nothing new")
+    assert g.drawn[3:] == ["4:11", "nothing new"]
+    assert g.rests()
+    assert g.said == ["watch 85", "watch 85"], "looking at the time asks for nothing else"
+
+
+def test_the_watch_without_a_phone(glasses):
+    g = glasses()
+    g.emu.set_bluetooth_connected(False)
+    g.press()
+    assert g.draws("no phone")
+    assert g.drawn == ["battery 85%", "no phone"]
+    time.sleep(1.2)
+    g.press()
+    assert g.rests(timeout=0.5), "no last card, and nobody to ask"
+    assert g.said == []
+
+
+def test_light_budget_of_the_watch(glasses):
+    g = glasses()
+    g.emu.set_battery_level(100)
+    g.press()
+    assert g.says("watch 100")
+    g.send_watch(questions=100, cards=100, utc=1798189710)  # 09:08
+    assert g.draws("99+ cards")
+    time.sleep(0.05)
+    g.save("watch_fullest")
+    g.send_watch(questions=1)
+    assert g.draws("1 question")
+    time.sleep(0.05)
+    g.save("watch")
+
+
+@pytest.mark.parametrize("kind", ["double", "long"])
+def test_only_a_short_press_goes_on_from_the_watch(glasses, kind):
+    g = glasses(press_after=0)
+    g.press()
+    assert g.lit()
+    g.send_watch(questions=1)
+    time.sleep(0.5)
+    g.press(kind)
+    assert g.rests(timeout=1)
+    assert g.said == ["watch 85"]
+
+
+def test_a_card_replaces_the_watch(glasses):
+    g = glasses()
+    g.press()
+    assert g.says("watch 85")
+    g.send(1, info("Hi"))
+    assert g.draws("Hi")
+    assert g.rests()
+    assert g.said == ["watch 85", "got 1 85"]
+
+
+def test_junk_does_not_set_the_watch(glasses):
+    g = glasses()
+    g.press()
+    assert g.says("watch 85")
+    for payload in b"\x1f", b"\x1f1 2 3", b"\x1fa b c d", b"\x1f-5 0 0 0", b"\x1f1 0 0 0 0":
+        g.emu.inject_bluetooth_data(b"\x0c" + len(payload).to_bytes(2, "big") + payload)
+    assert g.rests()
+    assert g.drawn == ["battery 85%"]
+
+
 # Glance ----------------------------------------------------------------------
 
 
-def test_glance_without_a_reply_shows_the_last_info_card(glasses):
+def test_a_second_press_asks_and_without_a_reply_shows_the_last_info_card(glasses):
     g = glasses()
-    g.press()
-    assert g.says("glance")
-    assert g.rests()
-    assert g.drawn == [], "nothing to show yet"
     g.show(1, info("Hi"))
     g.show(2, ask("Ship it?", "yes", "no"))
     assert g.rests()
     g.emu.clear_bluetooth_sent()
     g.drawn.clear()
-    g.press()
+    g.look(questions=1)
     assert g.says("glance")
     assert g.dark
-    assert g.lit()
     assert g.draws("Hi")
     assert g.rests()
-    assert g.said == ["glance"]
+    assert g.said == ["watch 85", "glance"]
 
 
-def test_glance_with_no_phone_shows_the_last_card_at_once(glasses):
+def test_nothing_to_show_stays_dark(glasses):
+    g = glasses()
+    g.look(cards=1)
+    assert g.says("glance")
+    assert g.rests()
+    assert g.drawn[-1] == "1 card"
+
+
+def test_a_second_press_when_nothing_waits_shows_the_last_card_without_asking(glasses):
+    g = glasses(GLANCE_S=5)
+    g.show(1, info("Hi"))
+    assert g.rests()
+    g.emu.clear_bluetooth_sent()
+    g.look()
+    assert g.draws("Hi", timeout=1)
+    assert g.said == ["watch 85"]
+
+
+def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     g = glasses(GLANCE_S=5)
     g.show(1, info("Hi"))
     assert g.rests()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.lit(timeout=1)
+    assert g.draws("no phone")
+    time.sleep(1.2)
+    g.press()
+    assert g.draws("Hi", timeout=1)
 
 
 # How long after waking the glasses report the press that woke them. None is
@@ -271,16 +387,16 @@ def test_glance_with_no_phone_shows_the_last_card_at_once(glasses):
     "kind, press_after",
     [("single", None), ("single", 0), ("single", 0.6), ("double", 0.6), ("long", 1.8)],
 )
-def test_the_press_that_wakes_is_one_glance_and_no_answer(glasses, kind, press_after):
+def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_after):
     g = glasses(press_after=press_after, HOLD_S=1, ASK_S=3)
     g.press(kind)
-    assert g.says("glance")
+    assert g.says("watch 85")
     time.sleep(0.1)
     g.send(1, ask("Ship it?", "yes", "no"))
-    assert g.lit()
+    assert g.draws("> yes")
     time.sleep(2)
-    assert g.drawn == ["Ship it?", "> yes"]
-    assert g.said == ["glance", "got 1 85"]
+    assert g.drawn == ["battery 85%", "Ship it?", "> yes"]
+    assert g.said == ["watch 85", "got 1 85"]
     g.press()  # and the next press counts
     assert g.draws("> no")
     time.sleep(1)
@@ -292,20 +408,23 @@ def test_the_press_that_wakes_is_one_glance_and_no_answer(glasses, kind, press_a
 def test_presses_while_waiting_for_the_reply_are_not_more_glances(glasses):
     g = glasses(press_after=0.1)
     g.press()
+    assert g.says("watch 85")
+    time.sleep(0.3)
+    g.press()
     assert g.says("glance")
     time.sleep(0.3)
     g.press()
     assert g.rests()
     time.sleep(0.3)
-    assert g.said == ["glance"]
+    assert g.said == ["watch 85", "glance"]
 
 
-def test_press_reported_while_awake_and_dark_is_a_glance(glasses):
+def test_press_reported_while_awake_and_dark_shows_the_watch(glasses):
     """Pressing the button shakes the glasses, so motion may wake them first."""
     g = glasses(press_after=0)
     g.emu.inject_imu_tap()
     g.press()
-    assert g.says("glance")
+    assert g.says("watch 85")
 
 
 # iPhone notifications ----------------------------------------------------------

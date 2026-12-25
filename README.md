@@ -5,7 +5,7 @@
 <p>
   <img src="web/test/reference/ask-3-lines.png" width="240" alt="On the glasses: Build 42 passed. Ship it? Ship it is selected">
   <img src="web/test/reference/ask-second-option.png" width="240" alt="On the glasses: Delete the old backups? Keep is selected">
-  <img src="web/test/reference/card-3-lines.png" width="240" alt="On the glasses: Meeting moved to 3pm, room 4">
+  <img src="web/test/reference/watch-full.png" width="240" alt="On the glasses: 21:41, Thu 24 Dec, battery 85%, 1 question, 3 cards">
 </p>
 
 Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? It also runs in an emulator, in a window on your computer.
@@ -15,6 +15,7 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
 - **Anything can send a card.** Point a webhook from GitHub, n8n or your own script at Helm, and choose what the card says.
 - **It knows when to stay quiet.** Quiet hours, an hourly limit and your own rules decide what may light up the glasses. The rest waits until you press the button.
+- **It tells the time.** Press the button and the glasses show the time, the date, the battery and how much is waiting. Press again to read it. You choose what it shows.
 - **There's a web app too.** It keeps a captain's log of everything that happens. Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
 - **You can rehearse everything.** The web app has practice glasses, events to set off, and forms to send a webhook request or a photo your agent can look at. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
@@ -50,7 +51,8 @@ npm run dev --prefix web
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
 2. Under **Drills**, press **Question**.
 3. Answer it in the glasses window. **Space** moves to the next option, **L** answers, and **D** saves it for later.
-4. Read what happened in the **Log**.
+4. While the glasses are dark, press **Space** for the time, and again a second later for what is waiting.
+5. Read what happened in the **Log**.
 
 You can skip the bridge: put on the practice glasses under **Drills** and answer right in the browser.
 

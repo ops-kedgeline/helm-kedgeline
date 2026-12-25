@@ -75,6 +75,8 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Press");
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ .* \/ 1 question$/);
+  await tap("Press");
   expect(shows()).toContain("> Ship it");
   await tap("Press twice");
   expect(mock.cards[0].status).toBe("held");
@@ -84,15 +86,25 @@ it("goes dark by itself, and brings the question back on a press", async () => {
 it("shows what is held, then the last card again, and says when there is nothing", async () => {
   await wear();
   await tap("Press");
+  expect(shows()).toContain("nothing new");
+  expect(lens().getByText("Press again to see what is waiting.")).toBeTruthy();
+  await tap("Press");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
   await tap("Card");
   expect(screen.getByText("Held until you next press the button on the glasses.")).toBeTruthy();
   await later(500);
   expect(shows()).toBe("Glasses are dark");
   await tap("Press");
+  expect(shows()).toContain("1 card");
+  expect(mock.cards[0].status).toBe("held"); // counted, not shown
+  await tap("Press");
   expect(shows()).toContain("1 new / Build 42 pass");
   await later(4_100);
   expect(shows()).toBe("Glasses are dark");
+  await tap("Press");
+  await later(4_100);
+  expect(shows()).toBe("Glasses are dark"); // the watch goes out by itself
+  await tap("Press");
   await tap("Press");
   expect(shows()).toContain("1 new");
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();

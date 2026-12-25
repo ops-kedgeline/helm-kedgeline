@@ -1,8 +1,8 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap,
-  type Card, type DeviceEvent, type GateSettings, type LogEntry, type Photo, type Urgency,
+  ASK_LINES, CARD_LINES, OPTION_MAX, WATCH_DEFAULT, fit, offsetMinutes, toAscii, wrap,
+  type Card, type DeviceEvent, type GateSettings, type LogEntry, type Photo, type Urgency, type Watch, type WatchSettings,
 } from "../../shared/contract.ts";
 
 interface StoredHook {
@@ -29,6 +29,7 @@ export class MockServer {
   log: LogEntry[] = []; // in the order it was written
   photos: Photo[] = [];
   gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
+  watch: WatchSettings = WATCH_DEFAULT;
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
   offInS: number | null = null;
   requests: string[] = []; // "GET /v1/status", for tests
@@ -197,6 +198,18 @@ export class MockServer {
         return json({ applied: this.#event(body as DeviceEvent) });
       case "POST /v1/drill/glance":
         return this.#glance();
+      case "POST /v1/drill/watch": {
+        const waiting = this.cards.filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
+        const questions = waiting.filter((c) => c.kind === "ask").length;
+        return json({
+          show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
+          questions, cards: waiting.length - questions, battery: this.device.battery,
+        } satisfies Watch);
+      }
+      case "PUT /v1/watch":
+        this.watch = body as WatchSettings;
+        this.write("watch");
+        return json(this.watch);
       case "GET /v1/gate":
         return json(this.gate);
       case "PUT /v1/gate":

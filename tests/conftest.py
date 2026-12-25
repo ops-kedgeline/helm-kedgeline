@@ -9,12 +9,13 @@ import pytest
 from halo_emulator import HaloEmulator
 from halo_emulator.stubs.system import _WAKE_SOURCES, EmulatorStopException
 
-from bridge.messages import encode, parse
+from bridge.messages import encode, encode_watch, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
 MAX_LIGHT = 0.02  # a screen may use 2% of the light of an all-white one
-FAST = dict(CARD_S=1, ASK_S=1.5, GLANCE_S=0.8, HOLD_S=0.3)
+FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
+ROWS = dict(time=True, date=True, battery=True, waiting=True, hours24=True)
 
 
 def wait_for(check, timeout=5.0):
@@ -41,6 +42,11 @@ def info(text):
 
 def ask(text, *options, confirm=False):
     return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
+
+
+def watch(questions=0, cards=0, utc=1798148490, offset_min=0, **show):
+    """The server's reply to a press. By default Thu 24 Dec 2026, 21:41:30."""
+    return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards}
 
 
 class Glasses:
@@ -128,6 +134,19 @@ class Glasses:
         assert self.says(f"got {seq} 85")
         assert self.lit()
         time.sleep(0.05)  # let the whole screen draw
+
+    def send_watch(self, *args, **kwargs):
+        self.emu.inject_bluetooth_data(encode_watch(watch(*args, **kwargs)))
+
+    def look(self, *args, **kwargs):
+        """Press, see the watch, and press again for what waits. The emulator
+        loses the press that wakes, so for WAKE_S a second one is taken for it."""
+        self.press()
+        assert self.says("watch 85") and self.lit()
+        self.send_watch(*args, **kwargs)
+        time.sleep(1.2)
+        assert not self.dark
+        self.press()
 
     def press(self, kind="single"):
         getattr(self.emu, f"inject_button_{kind}")()

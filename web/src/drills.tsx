@@ -102,10 +102,11 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     };
   }, [waiting, api, show]);
 
-  const take = useCallback(async ({ screen: next, report, glance }: Step) => {
+  const take = useCallback(async ({ screen: next, report, look, glance }: Step) => {
     setScreen(next);
     try {
       if (report) await send(report);
+      if (look) return setScreen({ on: "watch", watch: await api.drillWatch() });
       if (!glance) return;
       const seen = await api.drillGlance(crypto.randomUUID());
       void onDone();
@@ -139,7 +140,8 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     : screen.on === "ask" ? "Press for the next option, hold to answer, press twice for later."
     : screen.on === "confirm" ? "Hold once more to send your answer."
     : screen.on === "card" ? "Any press puts it out."
-    : "Dark, and waiting. Press to see what is held.";
+    : screen.on === "watch" ? "Press again to see what is waiting."
+    : "Dark, and waiting. Press for the time and what is waiting.";
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>

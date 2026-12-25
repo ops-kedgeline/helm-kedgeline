@@ -51,6 +51,27 @@ export interface GateSettings {
   max_now_per_hour: number;
 }
 
+/** The watch: what a press on the dark glasses shows first. At least one row is on. */
+export interface WatchSettings {
+  time: boolean;
+  hours24: boolean;
+  date: boolean;
+  battery: boolean;
+  waiting: boolean; // how many questions and cards wait
+  timezone: string; // IANA name
+}
+export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, date: true, battery: true, waiting: true, timezone: "UTC" };
+
+/** What the glasses need to draw the watch by themselves. */
+export interface Watch {
+  show: WatchSettings;
+  utc: number; // seconds since 1970
+  offset_min: number; // from UTC to the wearer's time, right now
+  questions: number; // open ones a further press can bring up
+  cards: number; // held for the next look
+  battery: number | null; // as last reported; the glasses use their own reading
+}
+
 export type DeviceEvent = { event_id: string } & (
   | { type: "delivered"; card_id: string; battery?: number }
   | { type: "timeout"; card_id: string } // an ask went dark unanswered
@@ -75,6 +96,7 @@ export interface LogEntry {
     | "expired"
     | "photo" // note = what the wearer wrote with it
     | "gate" // the gate's settings were changed
+    | "watch" // the watch's settings were changed
     | "on" // the server started
     | "off"; // the server stopped; note = why, if it did so by itself
   note: string | null;
@@ -181,4 +203,37 @@ export function fit(text: string, max: number): string[] {
   const kept = lines.slice(0, max);
   kept[max - 1] = kept[max - 1].slice(0, COLS - 2) + "..";
   return kept;
+}
+
+/** A line on the glasses. A big one is twice the size and takes the height of two. */
+export type Line = string | { big: string };
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** What the watch says. device/main.lua writes the same lines. */
+export function watchLines({ show, utc, offset_min, questions, cards, battery }: Watch): Line[] {
+  const at = new Date((utc + offset_min * 60) * 1000);
+  const lines: Line[] = [];
+  if (show.time) {
+    const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
+    lines.push({ big: `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` });
+  }
+  if (show.date) lines.push(`${DAYS[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`);
+  if (show.battery && battery !== null) lines.push(`battery ${battery}%`);
+  if (show.waiting) {
+    const count = (n: number, one: string, many: string) => `${n > 99 ? "99+" : n} ${n === 1 ? one : many}`;
+    if (questions > 0) lines.push(count(questions, "question", "questions"));
+    if (cards > 0) lines.push(count(cards, "card", "cards"));
+    if (questions + cards === 0) lines.push("nothing new");
+  }
+  return lines;
+}
+
+/** Minutes to add to UTC in this time zone at this moment, summer time included. */
+export function offsetMinutes(timeZone: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" }).formatToParts(at);
+  const name = parts.find((part) => part.type === "timeZoneName")?.value ?? "";
+  const [, sign, hours, minutes] = /([+-])(\d\d):(\d\d)/.exec(name) ?? [];
+  return sign ? (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;
 }

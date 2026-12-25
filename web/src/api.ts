@@ -1,4 +1,4 @@
-import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface Hook {
@@ -145,6 +145,11 @@ export class Api {
     return this.#call<Glance>("POST", "/v1/drill/glance", { event_id });
   }
 
+  /** What a press on the dark glasses shows. */
+  drillWatch() {
+    return this.#call<Watch>("POST", "/v1/drill/watch", {});
+  }
+
   drillHook(id: string, payload: unknown) {
     return this.#call<Card>("POST", `/v1/drill/hooks/${encodeURIComponent(id)}`, payload);
   }
@@ -155,6 +160,10 @@ export class Api {
 
   saveGate(settings: GateSettings) {
     return this.#call<GateSettings>("PUT", "/v1/gate", settings);
+  }
+
+  saveWatch(settings: WatchSettings) {
+    return this.#call<WatchSettings>("PUT", "/v1/watch", settings);
   }
 
   async hooks() {

@@ -1,14 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { GateSettings, Rule, Urgency } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
+import { HERE, ZoneField } from "./zone-field.tsx";
 
 export interface GateDraft {
   saved: GateSettings;
   now: GateSettings;
 }
-
-const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-const ZONES = [...new Set([HERE, "UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
 
 /** Empty boxes mean "any", which the contract writes as a missing field. */
 function cleaned(settings: GateSettings): GateSettings {
@@ -152,12 +150,7 @@ export function Gate({ api, draft, setDraft }: Props) {
           <div className="fields">
             <label className="field">From<input type="time" value={settings.quiet.start} onChange={(e) => change({ quiet: { ...settings.quiet!, start: e.target.value } })} /></label>
             <label className="field">Until<input type="time" value={settings.quiet.end} onChange={(e) => change({ quiet: { ...settings.quiet!, end: e.target.value } })} /></label>
-            <label className="field">Timezone
-              <select value={settings.quiet.timezone} onChange={(e) => change({ quiet: { ...settings.quiet!, timezone: e.target.value } })}>
-                {!ZONES.includes(settings.quiet.timezone) && <option>{settings.quiet.timezone}</option>}
-                {ZONES.map((zone) => <option key={zone}>{zone}</option>)}
-              </select>
-            </label>
+            <ZoneField value={settings.quiet.timezone} onChange={(timezone) => change({ quiet: { ...settings.quiet!, timezone } })} />
           </div>
         )}
         <label className="field short">Most cards shown per hour

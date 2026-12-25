@@ -41,6 +41,8 @@ export const Answer = z.object({ option: z.int().min(0) });
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as "22:00"');
 
+const timezone = z.string().refine(isTimezone, "must be a name such as Europe/London");
+
 // Strict, because a misspelt condition would otherwise make a rule match every card.
 export const Gate = z.strictObject({
   rules: z
@@ -54,11 +56,15 @@ export const Gate = z.strictObject({
     )
     .max(200),
   quiet: z
-    .strictObject({ start: clock, end: clock, timezone: z.string().refine(isTimezone, "must be a name such as Europe/London") })
+    .strictObject({ start: clock, end: clock, timezone })
     .refine((quiet) => quiet.start !== quiet.end, "must start and end at different times")
     .nullable(),
   max_now_per_hour: z.int().min(0).max(1000),
 });
+
+export const Watch = z
+  .strictObject({ time: z.boolean(), hours24: z.boolean(), date: z.boolean(), battery: z.boolean(), waiting: z.boolean(), timezone })
+  .refine((show) => show.time || show.date || show.battery || show.waiting, "must show at least one thing");
 
 function isTimezone(timeZone: string): boolean {
   try {
@@ -81,6 +87,7 @@ export const Event = z.discriminatedUnion("type", [
 ]);
 
 export const GlanceRequest = z.object({ event_id: key });
+export const WatchRequest = z.object({ battery: battery.optional() });
 
 export const NewPhoto = z.object({
   image: z
