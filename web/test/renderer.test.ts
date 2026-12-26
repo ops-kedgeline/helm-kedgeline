@@ -71,8 +71,18 @@ describe("pixels", () => {
 it("writes the watch as the glasses do", () => {
   for (const { watch, lines } of watches) expect(watchLines(watch)).toEqual(lines);
   const [{ watch }] = watches;
-  expect(watchLines({ ...watch, battery: null })).toEqual([{ big: "21:41" }, "Thu 24 Dec", "1 question", "3 cards"]);
-  for (const { lines } of watches) expect(lightScore(render(lines))).toBeLessThan(MAX_LIGHT);
+  expect(watchLines({ ...watch, battery: null })).toEqual(["21:41", "Thu 24 Dec", "1 question", "3 cards"]);
+  for (const { lines } of watches) expect(lightScore(render(lines, "corner"))).toBeLessThan(MAX_LIGHT);
+});
+
+it("keeps the watch in the upper right, inside the round display", () => {
+  const { left, top } = picture(render(["21:41"], "corner"));
+  expect(left).toBeGreaterThan(SIZE / 2);
+  expect(top).toBeLessThan(SIZE / 4);
+  // The SDK's own round layout keeps text 15 pixels from the edge.
+  const outside = (lines: string[]) => [...render(lines, "corner")].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
+  for (const { lines } of watches) expect(outside(lines)).toEqual([]);
+  expect(outside(["23:59", "Wed 30 Sep", "battery 100%", "99+ questions", "99+ cards"])).toEqual([]);
 });
 
 describe("against device/main.lua in the emulator", () => {
@@ -84,7 +94,7 @@ describe("against device/main.lua in the emulator", () => {
       : askLines(text, options[press === "single" ? 1 : 0]);
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
-    const mine = render(lines);
+    const mine = render(lines, watch !== undefined ? "corner" : "middle");
     const different = [...mine.keys()].filter((i) => {
       const [r, g, b] = png.data.subarray(i * 4, i * 4 + 3);
       return r !== 0 || b !== 0 || g !== mine[i] * 255;

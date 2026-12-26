@@ -60,7 +60,7 @@ export interface WatchSettings {
   waiting: boolean; // how many questions and cards wait
   timezone: string; // IANA name
 }
-export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, date: true, battery: true, waiting: true, timezone: "UTC" };
+export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, date: false, battery: false, waiting: false, timezone: "UTC" };
 
 /** What the glasses need to draw the watch by themselves. */
 export interface Watch {
@@ -205,19 +205,17 @@ export function fit(text: string, max: number): string[] {
   return kept;
 }
 
-/** A line on the glasses. A big one is twice the size and takes the height of two. */
-export type Line = string | { big: string };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** What the watch says. device/main.lua writes the same lines. */
-export function watchLines({ show, utc, offset_min, questions, cards, battery }: Watch): Line[] {
+export function watchLines({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
   const at = new Date((utc + offset_min * 60) * 1000);
-  const lines: Line[] = [];
+  const lines: string[] = [];
   if (show.time) {
     const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
-    lines.push({ big: `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` });
+    lines.push(`${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`);
   }
   if (show.date) lines.push(`${DAYS[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`);
   if (show.battery && battery !== null) lines.push(`battery ${battery}%`);

@@ -1,5 +1,5 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what a press does.
-import { type Card, type DeviceEvent, type Line, type Watch, watchLines } from "../../shared/contract.ts";
+import { type Card, type DeviceEvent, type Watch, watchLines } from "../../shared/contract.ts";
 import { askLines, cardLines, confirmLines } from "./render.ts";
 
 export const CARD_S = 4;
@@ -43,7 +43,7 @@ export function timeUp(screen: Screen): Step {
   return { screen: DARK };
 }
 
-export function linesOn(screen: Screen): Line[] {
+export function linesOn(screen: Screen): string[] {
   if (screen.on === "nothing") return [];
   if (screen.on === "watch") return watchLines(screen.watch);
   if (screen.on === "card") return cardLines(screen.text);

@@ -3,7 +3,7 @@
 --
 -- Rest state: display off, script parked in frame.standby(), Bluetooth still up.
 -- A card or an ask lights a few green pixels for some seconds, then it is dark again.
--- A press in the dark shows the watch: time, battery, what waits. One more shows what that is.
+-- A press in the dark shows the time in the corner. One more shows what waits.
 --
 -- Only Bluetooth data, the button, a tap on the frame and the mic wake Halo. The packet
 -- that wakes it may be lost, and so may the button press (it always is in the
@@ -20,6 +20,8 @@ local BRIGHTNESS = 25   -- percent; Halo's default is 50. Tune on real glasses
 local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone decides
 local GREEN = 0x00FF00  -- one lit colour channel instead of white's three
 local COLS, LINE_H, CARD_LINES, ASK_LINES = 13, 22, 4, 3
+-- The watch sits in the upper right. The display is round, so its corners can't be used
+local LEFT, RIGHT, TOP = 24, 214, 56
 
 local CARD, ASK, WATCH, EVENT = 0x0a, 0x0b, 0x0c, 0x20 -- message codes
 local TIME, DATE, BATTERY, WAITING, HOURS24 = 1, 2, 4, 8, 16 -- what the watch shows
@@ -30,7 +32,7 @@ local heard = false                -- a message arrived since the last standby
 local press                        -- the press that a lit screen is waiting for
 local lit_at                       -- tick at which the screen was lit; nil = dark
 local pressed = false              -- pressed while dark: show the watch
-local show = TIME | DATE | BATTERY | WAITING | HOURS24
+local show = TIME | HOURS24
 local offset                       -- seconds from UTC to the wearer's time; nil = the clock was never set
 local questions, cards             -- how many wait; nil = not known (yet)
 local woke_at                      -- tick of a button wake whose press is still to come
@@ -100,18 +102,11 @@ local function light(lines)
     draw(lines, 1)
 end
 
--- The time is twice as large as the rest, and takes the height of two lines
-local function light_watch(time, lines)
+local function light_watch(lines)
     light_up()
-    local y = 128 - (#lines + (time and 2 or 0)) * LINE_H // 2
-    if time then
-        frame.display.set_font(0, 32, 1)
-        frame.display.text(time, 128 - #time * 16, y, GREEN)
-        y = y + 2 * LINE_H
-    end
     frame.display.set_font(0, 16, 1)
     for i, line in ipairs(lines) do
-        frame.display.text(line, 128 - #line * 8, y + (i - 1) * LINE_H, GREEN)
+        frame.display.text(line, math.max(LEFT, RIGHT - #line * 16), TOP + (i - 1) * LINE_H, GREEN)
     end
 end
 
@@ -171,16 +166,18 @@ end
 
 -- Same result as watchLines() in shared/contract.ts, for what is known so far
 local function watch(battery)
-    local time, lines = nil, {}
+    local lines = {}
     if offset then
         local now = frame.time.date(frame.time.utc() + offset)
         if show & TIME > 0 then
-            if show & HOURS24 > 0 then time = ('%02d:%02d'):format(now.hour, now.minute)
-            else time = ('%d:%02d'):format((now.hour + 11) % 12 + 1, now.minute) end
+            if show & HOURS24 > 0 then lines[1] = ('%02d:%02d'):format(now.hour, now.minute)
+            else lines[1] = ('%d:%02d'):format((now.hour + 11) % 12 + 1, now.minute) end
         end
         if show & DATE > 0 then
-            lines[1] = ('%s %d %s'):format(DAYS[now.weekday], now.day, MONTHS[now.month])
+            lines[#lines + 1] = ('%s %d %s'):format(DAYS[now.weekday], now.day, MONTHS[now.month])
         end
+    elseif show & TIME > 0 then
+        lines[1] = '--:--' -- until the phone sets the clock, a press still lights something
     end
     if show & BATTERY > 0 then lines[#lines + 1] = ('battery %d%%'):format(battery) end
     if not frame.bluetooth.is_connected() then
@@ -190,7 +187,7 @@ local function watch(battery)
         if cards > 0 then lines[#lines + 1] = count(cards, 'card') end
         if questions + cards == 0 then lines[#lines + 1] = 'nothing new' end
     end
-    return time, lines
+    return lines
 end
 
 local function ask_for_news()
@@ -213,11 +210,11 @@ local function show_watch()
     -- Lit at once with what the glasses know. The phone's reply fills in the rest
     for _ = 1, WATCH_S * 10 do
         if press or pending then break end
-        local time, lines = watch(battery)
-        local all = (time or '') .. '\n' .. table.concat(lines, '\n')
-        if all ~= shown and all ~= '\n' then
+        local lines = watch(battery)
+        local all = table.concat(lines, '\n')
+        if all ~= shown and all ~= '' then
             shown = all
-            light_watch(time, lines)
+            light_watch(lines)
         end
         nap()
     end

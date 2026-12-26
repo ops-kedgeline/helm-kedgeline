@@ -44,7 +44,7 @@ it("any press puts a card out, and any press in the dark lights the watch", () =
 
 it("a short press on the watch goes on to what waits, and it goes out by itself", () => {
   const watch: Screen = { on: "watch", watch: { show: WATCH_DEFAULT, utc: 1798148490, offset_min: 0, questions: 0, cards: 2, battery: 85 } };
-  expect(linesOn(watch)).toEqual([{ big: "21:41" }, "Thu 24 Dec", "battery 85%", "2 cards"]);
+  expect(linesOn(watch)).toEqual(["21:41"]);
   expect(secondsLit(watch)).toBe(WATCH_S);
   expect(press(watch, "single")).toEqual({ screen: DARK, glance: true });
   for (const kind of ["long", "double"] as const) expect(press(watch, kind)).toEqual({ screen: DARK });

@@ -21,7 +21,7 @@ NEXT_S = 1.5  # between presses
 # Raise one only on purpose.
 LIMITS = {
     "screen on, seconds": 206,
-    "light, seconds of an all-white screen": 1.8,
+    "light, seconds of an all-white screen": 1.4,
     "awake, seconds": 221,
     "packets to the glasses": 64,
     "packets from the glasses": 102,
@@ -45,7 +45,7 @@ def live_through(day, motion_every_s=MINUTE, **constants):
         """The first press shows the watch. When something waits, the wearer presses again."""
         if words[0] == "watch":
             something = any(light["card"] for light in waiting.values())
-            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(cards=int(something)))))
+            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(cards=int(something), date=False, battery=False, waiting=False))))
             if something:
                 glasses.after(READ_S, lambda: glasses.press("single"))
         elif words[0] == "glance":

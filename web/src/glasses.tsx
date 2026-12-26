@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useState } from "react";
-import { type Watch, type WatchSettings, offsetMinutes, watchLines } from "../../shared/contract.ts";
-import { type Api, reason } from "./api.ts";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { WATCH_DEFAULT, type Watch, type WatchSettings, offsetMinutes, watchLines } from "../../shared/contract.ts";
+import { type Api, type ServerStatus, reason } from "./api.ts";
+import { ago, fullTime } from "./format.ts";
 import { Preview } from "./preview.tsx";
 import { HERE, ZoneField } from "./zone-field.tsx";
 
@@ -11,8 +12,42 @@ const ROWS: [keyof WatchSettings & ("time" | "date" | "battery" | "waiting"), st
   ["waiting", "Questions and cards waiting"],
 ];
 
+const NOTHING: Watch = { show: { ...WATCH_DEFAULT, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null };
+
+/** The glasses as they would light up right now, and how they are doing. */
+function Stage({ watch, show, now, status }: { watch: Watch; show: WatchSettings; now: number; status: ServerStatus | null }) {
+  const lines = watchLines({ ...watch, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: watch.battery ?? 100 });
+  return (
+    <div className="stage">
+      <Preview lines={lines} place="corner" />
+      {status && <Status device={status.device} now={now} />}
+    </div>
+  );
+}
+
+function Status({ device: { battery, last_seen_at: seen }, now }: { device: ServerStatus["device"]; now: number }) {
+  return (
+    <ul className="facts" aria-label="Status">
+      <li className={battery !== null && battery <= 20 ? "problem" : undefined}>
+        Battery {battery === null ? "unknown" : battery <= 20 ? `${battery}%, low` : `${battery}%`}
+      </li>
+      <li title={seen ? fullTime(seen) : undefined}>{seen ? `Seen ${ago(seen, now)}` : "Not seen yet"}</li>
+    </ul>
+  );
+}
+
+/** Without the server there is still the time. */
+export function GlassesOff({ now, children }: { now: number; children: ReactNode }) {
+  return (
+    <div className="studio glasses">
+      <Stage watch={NOTHING} show={NOTHING.show} now={now} status={null} />
+      <p className="empty">{children}</p>
+    </div>
+  );
+}
+
 /** What a press on the dark glasses shows, with a picture of it right now. */
-export function WatchScreen({ api, now }: { api: Api; now: number }) {
+export function Glasses({ api, now, status }: { api: Api; now: number; status: ServerStatus | null }) {
   const [saved, setSaved] = useState<WatchSettings | null>(null);
   const [show, setShow] = useState<WatchSettings | null>(null);
   const [current, setCurrent] = useState<Watch | null>(null); // for the real counts and battery
@@ -40,14 +75,14 @@ export function WatchScreen({ api, now }: { api: Api; now: number }) {
   if (!show || !current) {
     return problem ? (
       <p role="alert" className="problem">
-        The watch could not be loaded. {problem}{" "}
+        The settings could not be loaded. {problem}{" "}
         <button className="quiet" onClick={() => {
           setProblem("");
           setRound(round + 1);
         }}>Try again</button>
       </p>
     ) : (
-      <p className="empty">Loading the watch.</p>
+      <p className="empty">Loading the settings.</p>
     );
   }
 
@@ -74,11 +109,11 @@ export function WatchScreen({ api, now }: { api: Api; now: number }) {
     setBusy(false);
   }
 
-  const lines = watchLines({ ...current, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: current.battery ?? 100 });
   return (
-    <div className="studio">
+    <div className="studio glasses">
+      <Stage watch={current} show={show} now={now} status={status} />
       <form onSubmit={submit} noValidate>
-        <p className="hint">Press the button while the glasses are dark, and this lights up for 4 seconds. Press again to see what is waiting. The glasses stay dark otherwise, to save the battery.</p>
+        <p className="hint">Press the button and this lights up for 4 seconds. The glasses stay dark otherwise, to save the battery.</p>
         <fieldset className="options">
           <legend>Show</legend>
           {ROWS.map(([name, label]) => (
@@ -108,9 +143,6 @@ export function WatchScreen({ api, now }: { api: Api; now: number }) {
         </div>
         {problem && <p role="alert" className="problem">{problem}</p>}
       </form>
-      <div className="stage">
-        <Preview lines={lines} />
-      </div>
     </div>
   );
 }

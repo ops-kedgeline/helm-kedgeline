@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
 import { App } from "../src/app.tsx";
 import * as pictures from "../src/photo.ts";
@@ -29,6 +29,13 @@ async function wear() {
   await tap("Put on");
 }
 
+// The screen loads when it is first opened, which needs a clock that runs by itself.
+beforeAll(async () => {
+  vi.stubGlobal("fetch", new MockServer({ token: "secret-token", empty: true }).fetch);
+  open();
+  await screen.findByRole("button", { name: "Put on" });
+  cleanup();
+});
 beforeEach(() => {
   mock = new MockServer({ token: "secret-token", empty: true });
   vi.stubGlobal("fetch", mock.fetch);
@@ -75,7 +82,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Press");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ .* \/ 1 question$/);
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/); // the time first
   await tap("Press");
   expect(shows()).toContain("> Ship it");
   await tap("Press twice");
@@ -84,6 +91,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
 });
 
 it("shows what is held, then the last card again, and says when there is nothing", async () => {
+  mock.watch = { ...mock.watch, waiting: true };
   await wear();
   await tap("Press");
   expect(shows()).toContain("nothing new");
@@ -148,9 +156,9 @@ it("reports a battery level, and says what failed", async () => {
   open();
   await user.click(await screen.findByRole("button", { name: "Battery at 15%" }));
   expect(await screen.findByText("Sent.")).toBeTruthy();
-  expect(await screen.findByText("Glasses 15%, low")).toBeTruthy();
+  expect(mock.device.battery).toBe(15);
   await user.click(screen.getByRole("button", { name: "Battery at 90%" }));
-  expect(await screen.findByText("Glasses 90%")).toBeTruthy();
+  await waitFor(() => expect(mock.device.battery).toBe(90));
   mock.failNext = { match: "/v1/asks", status: 500 };
   await user.click(screen.getByRole("button", { name: "Question" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Not sent. Made to fail.");

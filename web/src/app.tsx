@@ -1,25 +1,33 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
-import { Billing } from "./billing.tsx";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
-import { Drills } from "./drills.tsx";
-import { ago, fullTime } from "./format.ts";
-import { Gate, type GateDraft } from "./gate.tsx";
-import { Hooks, type NewHookUrl } from "./hooks.tsx";
+import type { GateDraft } from "./gate.tsx";
+import { Glasses, GlassesOff } from "./glasses.tsx";
+import type { NewHookUrl } from "./hooks.tsx";
 import { Log } from "./log.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
-import { type Draft, EMPTY_DRAFT, Studio } from "./studio.tsx";
-import { WatchScreen } from "./watch.tsx";
+import type { Draft } from "./studio.tsx";
 
-const SCREENS = { log: "Captain's log", drills: "Drills", studio: "Card studio", watch: "Watch", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
+// Only the glasses and the log come with the page. The rest loads when it is opened.
+const Drills = lazy(() => import("./drills.tsx").then((file) => ({ default: file.Drills })));
+const Studio = lazy(() => import("./studio.tsx").then((file) => ({ default: file.Studio })));
+const Gate = lazy(() => import("./gate.tsx").then((file) => ({ default: file.Gate })));
+const Hooks = lazy(() => import("./hooks.tsx").then((file) => ({ default: file.Hooks })));
+const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
+
+const SCREENS = { glasses: "Glasses", log: "Captain's log", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
+const DECKS: [string, Screen[]][] = [
+  ["On deck", ["glasses", "log", "drills"]],
+  ["Stowed below", ["studio", "gate", "webhooks", "billing"]],
+];
 const MOTTOS: Record<Screen, string> = {
+  glasses: "What the captain sees, and no more.",
   log: "What happened aboard, and when.",
   drills: "Rehearse in harbour what may happen at sea.",
   studio: "Write a signal, and see it as the wearer will.",
-  watch: "What the glasses tell at a glance.",
   gate: "Who may hail the captain, and when.",
   webhooks: "Harbours that may send word.",
   billing: "What the voyage costs.",
@@ -27,7 +35,7 @@ const MOTTOS: Record<Screen, string> = {
 
 function currentScreen(): Screen {
   const name = location.hash.replace(/^#\/?/, "");
-  return name in SCREENS ? (name as Screen) : "log";
+  return name in SCREENS ? (name as Screen) : "glasses";
 }
 
 export function App() {
@@ -177,10 +185,10 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const [screen, setScreen] = useState(currentScreen);
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, (screen === "log" || screen === "drills") && !off);
+  const server = useServerState(api, (screen === "glasses" || screen === "log" || screen === "drills") && !off);
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [gateDraft, setGateDraft] = useState<GateDraft | null>(null);
   const [worn, setWorn] = useState(false);
   const [newHook, setNewHook] = useState<NewHookUrl | null>(null);
@@ -213,23 +221,28 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
     wasLost.current = lost;
   }, [server.error, recheck]);
   const left = useActivity(api, server, off, recheck);
+  const offline = `The server is ${power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.`;
 
   return (
     <div className="book">
       <header className="cover">
-        <a className="masthead" href="#/log" aria-label="Helm, captain's log">
+        <a className="masthead" href="#/glasses" aria-label="Helm, glasses">
           <span className="wheel" aria-hidden="true" />
           <Title />
         </a>
         <nav aria-label="Screens">
-          {(Object.keys(SCREENS) as Screen[]).map((name) => (
-            <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
-              {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
-            </a>
+          {DECKS.map(([deck, names]) => (
+            <div key={deck} role="group" aria-label={deck}>
+              <span aria-hidden="true">{deck}</span>
+              {names.map((name) => (
+                <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
+                  {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="status">
-          {!off && <StatusStrip server={server} now={now} />}
           <PowerButton power={power}>{!off && <Countdown left={left} onEnd={refresh} />}</PowerButton>
         </div>
         <footer>
@@ -240,16 +253,22 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
       <main className="page">
         <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
         <p className="motto">{MOTTOS[screen]}</p>
-        {screen === "billing" && <Billing connection={connection} />}
-        {off && screen !== "billing" && <div className="rowing-boat" aria-hidden="true" />}
-        {off && screen !== "billing" && <p className="empty">The server is {power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.</p>}
-        {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
-        {!off && screen === "log" && <Log api={api} server={server} now={now} />}
-        {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
-        {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
-        {!off && screen === "watch" && <WatchScreen api={api} now={now} />}
-        {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
-        {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
+        <Suspense fallback={<p className="empty">Loading.</p>}>
+          {off && screen === "glasses" ? <GlassesOff now={now}>{offline}</GlassesOff> : off && screen !== "studio" && screen !== "billing" && (
+            <>
+              <div className="rowing-boat" aria-hidden="true" />
+              <p className="empty">{offline}</p>
+            </>
+          )}
+          {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
+          {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
+          {!off && screen === "log" && <Log api={api} server={server} now={now} />}
+          {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
+          {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
+          {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
+          {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
+          {screen === "billing" && <Billing connection={connection} />}
+        </Suspense>
       </main>
     </div>
   );
@@ -265,21 +284,5 @@ function ConnectionProblem({ server }: { server: ServerState }) {
       {server.checkedAt && `Showing what was here at ${new Date(server.checkedAt).toLocaleTimeString()}. `}
       <button className="quiet" onClick={() => void server.refresh()}>Try again</button>
     </p>
-  );
-}
-
-function StatusStrip({ server, now }: { server: ServerState; now: number }) {
-  const status = server.status;
-  if (!status) return <p className="strip">{server.error ? "Status unknown" : "Loading status"}</p>;
-  const { battery, last_seen_at: seen } = status.device;
-  return (
-    <ul className="strip" aria-label="Status">
-      <li className={battery !== null && battery <= 20 ? "problem" : undefined}>
-        Glasses {battery === null ? "battery unknown" : battery <= 20 ? `${battery}%, low` : `${battery}%`}
-      </li>
-      <li title={seen ? fullTime(seen) : undefined}>{seen ? `Seen ${ago(seen, now)}` : "Not seen yet"}</li>
-      <li>{status.counts.held} held</li>
-      <li>{status.now_last_hour} shown in the last hour</li>
-    </ul>
   );
 }

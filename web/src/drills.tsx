@@ -141,11 +141,11 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     : screen.on === "confirm" ? "Hold once more to send your answer."
     : screen.on === "card" ? "Any press puts it out."
     : screen.on === "watch" ? "Press again to see what is waiting."
-    : "Dark, and waiting. Press for the time and what is waiting.";
+    : "Dark, and waiting. Press for the time.";
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>
-      <Preview lines={worn ? linesOn(screen) : []} />
+      <Preview lines={worn ? linesOn(screen) : []} place={screen.on === "watch" ? "corner" : "middle"} />
       <p role="status" className="hint">{hint}</p>
       {worn ? (
         <>

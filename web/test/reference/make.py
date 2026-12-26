@@ -28,7 +28,7 @@ CASES = [
     {"name": "ask-second-option", "text": "Delete the old backups?", "options": ["Delete", "Keep", "Ask later"], "press": "single"},
     {"name": "ask-confirm", "text": "Delete the old backups?", "options": ["Delete", "Keep"], "press": "long"},
     {"name": "watch-full", "watch": 0},
-    {"name": "watch-time-only", "watch": 6},
+    {"name": "watch", "watch": 6},
     {"name": "watch-no-time", "watch": 8},
 ]
 

@@ -249,7 +249,7 @@ def test_the_watch_says_what_the_contract_says(glasses):
         assert g.says(f"watch {case['watch']['battery']}")
         g.drawn.clear()
         g.emu.inject_bluetooth_data(encode_watch(case["watch"]))
-        lines = [line if isinstance(line, str) else line["big"] for line in case["lines"]]
+        lines = case["lines"]
         assert wait_for(lambda: g.drawn[-len(lines):] == lines, 1), (g.drawn, lines)
         assert g.rests()
 
@@ -258,10 +258,10 @@ def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
     g = glasses()
     g.press()
     assert g.lit()
-    assert g.draws("battery 85%"), "all that is known before the first message"
+    assert g.draws("--:--"), "the time is not known before the first message"
     g.send_watch(cards=3)
     assert g.draws("3 cards")
-    assert g.drawn == ["battery 85%", "21:41", "Thu 24 Dec", "battery 85%", "3 cards"]
+    assert g.drawn == ["--:--", "21:41", "Thu 24 Dec", "battery 85%", "3 cards"]
     assert g.rests()
     g.drawn.clear()
     g.press()
@@ -279,7 +279,7 @@ def test_the_watch_without_a_phone(glasses):
     g.emu.set_bluetooth_connected(False)
     g.press()
     assert g.draws("no phone")
-    assert g.drawn == ["battery 85%", "no phone"]
+    assert g.drawn == ["--:--", "no phone"]
     time.sleep(1.2)
     g.press()
     assert g.rests(timeout=0.5), "no last card, and nobody to ask"
@@ -330,7 +330,7 @@ def test_junk_does_not_set_the_watch(glasses):
     for payload in b"\x1f", b"\x1f1 2 3", b"\x1fa b c d", b"\x1f-5 0 0 0", b"\x1f1 0 0 0 0":
         g.emu.inject_bluetooth_data(b"\x0c" + len(payload).to_bytes(2, "big") + payload)
     assert g.rests()
-    assert g.drawn == ["battery 85%"]
+    assert g.drawn == ["--:--"]
 
 
 # Glance ----------------------------------------------------------------------
@@ -395,7 +395,7 @@ def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_aft
     g.send(1, ask("Ship it?", "yes", "no"))
     assert g.draws("> yes")
     time.sleep(2)
-    assert g.drawn == ["battery 85%", "Ship it?", "> yes"]
+    assert g.drawn == ["--:--", "Ship it?", "> yes"]
     assert g.said == ["watch 85", "got 1 85"]
     g.press()  # and the next press counts
     assert g.draws("> no")

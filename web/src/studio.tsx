@@ -14,18 +14,19 @@ export interface Draft {
   source: string;
 }
 
-export const EMPTY_DRAFT: Draft = { kind: "info", text: "", options: ["Yes", "No"], confirm: false, urgency: "normal", source: "studio" };
+const EMPTY_DRAFT: Draft = { kind: "info", text: "", options: ["Yes", "No"], confirm: false, urgency: "normal", source: "studio" };
 
 const lineCount = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
 interface Props {
   api: Api;
-  draft: Draft;
+  draft: Draft | null; // null = not started
   setDraft: (draft: Draft) => void;
   onSent: () => Promise<unknown>;
 }
 
-export function Studio({ api, draft, setDraft, onSent }: Props) {
+export function Studio({ api, draft: started, setDraft, onSent }: Props) {
+  const draft = started ?? EMPTY_DRAFT;
   const [shown, setShown] = useState(0); // which option, or options.length for the confirm screen
   const [sent, setSent] = useState<Card | null>(null);
   const [problem, setProblem] = useState("");

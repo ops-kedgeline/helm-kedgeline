@@ -55,7 +55,7 @@ describe("connection", () => {
     await user.clear(screen.getByLabelText("API token"));
     await user.type(screen.getByLabelText("API token"), "secret-token");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    expect(await screen.findByRole("heading", { name: "Captain's log" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy(); // the first thing you see
     expect(localStorage.getItem("helm.connection")).toContain("secret-token");
     for (const [url] of fetch.mock.calls) expect(String(url)).not.toContain("secret-token");
 
@@ -179,6 +179,17 @@ describe("power switch", () => {
     await user.type(screen.getByLabelText("API token"), "secret-token");
     await user.click(screen.getByRole("button", { name: "Connect" }));
     expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+  });
+
+  it("still shows the time while the server is off, and can turn it on from there", async () => {
+    withSwitch("off");
+    open("glasses");
+    expect(await screen.findByText(/^The server is off\./)).toBeTruthy();
+    expect(screen.getByRole("img", { name: /^Glasses show: \d\d:\d\d$/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    state = "on";
+    expect(await screen.findByRole("checkbox", { name: "Time" }, { timeout: 5000 })).toBeTruthy();
   });
 
   it("notices when the server turned itself off", async () => {
@@ -477,14 +488,16 @@ describe("gate", () => {
   });
 });
 
-describe("watch", () => {
+describe("glasses", () => {
   const preview = () => screen.getByRole("img", { name: /^Glasses/ }).getAttribute("aria-label");
 
   it("shows the choices as the glasses will, and saves them", async () => {
     mock.add({ text: "Held", status: "held" });
     mock.device.battery = 64;
-    open("watch");
-    await user.click(await screen.findByRole("checkbox", { name: "Date" }));
+    open("glasses");
+    await screen.findByRole("checkbox", { name: "Time" });
+    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d$/); // only the time, until you ask for more
+    for (const name of ["Battery", "Questions and cards waiting"]) await user.click(screen.getByRole("checkbox", { name }));
     expect(preview()).toMatch(/^Glasses show: \d\d:\d\d \/ battery 64% \/ 1 card$/);
     await user.click(screen.getByRole("checkbox", { name: "Battery" }));
     await user.selectOptions(screen.getByLabelText("Clock"), "12");
@@ -499,7 +512,7 @@ describe("watch", () => {
 
   it("offers this browser's timezone, and undoes", async () => {
     mock.watch = { ...mock.watch, timezone: "Asia/Tokyo" };
-    open("watch");
+    open("glasses");
     await user.click(await screen.findByRole("button", { name: "Use that" }));
     expect(screen.queryByRole("button", { name: "Use that" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Undo changes" }));
@@ -509,20 +522,20 @@ describe("watch", () => {
 
   it("wants at least one thing to show, and says when loading or saving fails", async () => {
     mock.failNext = { match: "/v1/drill/watch", status: 500 };
-    open("watch");
-    expect((await screen.findByRole("alert")).textContent).toContain("The watch could not be loaded. Made to fail.");
+    open("glasses");
+    expect((await screen.findByRole("alert")).textContent).toContain("The settings could not be loaded. Made to fail.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    for (const name of ["Time", "Date", "Battery", "Questions and cards waiting"]) await user.click(await screen.findByRole("checkbox", { name }));
+    await user.click(await screen.findByRole("checkbox", { name: "Time" }));
     expect(preview()).toBe("Glasses are dark");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Choose at least one thing to show.");
-    await user.click(screen.getByRole("checkbox", { name: "Time" }));
+    await user.click(screen.getByRole("checkbox", { name: "Date" }));
     mock.failNext = { match: "PUT /v1/watch", status: 500 };
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Not saved. Made to fail.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toMatchObject({ time: true, date: false });
+    expect(mock.watch).toMatchObject({ time: false, date: true });
   });
 });
 
@@ -638,11 +651,11 @@ describe("every other control", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("header: shows the glasses' state, a lost server, and a refused token", async () => {
+  it("glasses: shows their state, a lost server, and a refused token", async () => {
     mock.device = { battery: 15, last_seen_at: new Date(Date.now() - 180_000).toISOString() };
-    open();
+    open("glasses");
     const strip = await screen.findByRole("list", { name: "Status" });
-    expect(strip.textContent).toContain("Glasses 15%, low");
+    expect(strip.textContent).toContain("Battery 15%, low");
     expect(strip.textContent).toContain("Seen 3 min ago");
 
     const lost = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
@@ -855,4 +868,19 @@ describe("power switch trouble", () => {
     await act(() => vi.advanceTimersByTimeAsync(90_000));
     expect(screen.getByRole("alert").textContent).toContain("Still starting after a minute.");
   });
+});
+
+it("keeps the glasses, the log and drills on deck, and the rest below", async () => {
+  open("watch"); // an address from before
+  expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
+  const links = (deck: string) => within(screen.getByRole("group", { name: deck })).getAllByRole("link").map((link) => link.textContent);
+  expect(links("On deck")).toEqual(["Glasses", "Log", "Drills"]);
+  expect(links("Stowed below")).toEqual(["Studio", "Gate", "Webhooks", "Billing"]);
+  for (const deck of ["On deck", "Stowed below"]) {
+    for (const link of within(screen.getByRole("group", { name: deck })).getAllByRole("link")) {
+      await user.click(link);
+      await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
+      await waitFor(() => expect(screen.queryByText("Loading.")).toBeNull());
+    }
+  }
 });

@@ -23,20 +23,21 @@ writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(c
 
 // Each at half past a minute, so that a slow test still sees the same time
 const at = (iso: string) => Date.parse(iso) / 1000;
+const all = { ...WATCH_DEFAULT, date: true, battery: true, waiting: true };
 const none = { time: false, hours24: false, date: false, battery: false, waiting: false, timezone: "UTC" };
 const watches: Partial<Watch>[] = [
   { questions: 1, cards: 3 },
   {},
-  { show: { ...WATCH_DEFAULT, hours24: false }, offset_min: -300, questions: 2 },
-  { show: { ...WATCH_DEFAULT, hours24: false }, utc: at("2027-01-01T00:07:30Z"), battery: 7 },
+  { show: { ...all, hours24: false }, offset_min: -300, questions: 2 },
+  { show: { ...all, hours24: false }, utc: at("2027-01-01T00:07:30Z"), battery: 7 },
   { utc: at("2028-02-29T18:20:30Z"), offset_min: 345, cards: 1 },
   { utc: at("2026-03-01T04:59:30Z"), offset_min: -300, questions: 100, cards: 250, battery: 100 },
-  { show: { ...none, time: true, hours24: true } },
+  { show: WATCH_DEFAULT },
   { show: { ...none, waiting: true }, cards: 99 },
   { show: { ...none, date: true, battery: true } },
 ];
 const drawn = watches.map((given) => {
-  const watch: Watch = { show: WATCH_DEFAULT, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, ...given };
+  const watch: Watch = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, ...given };
   return { watch, lines: watchLines(watch) };
 });
 writeFileSync(new URL("./fixtures/watch.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");
