@@ -144,7 +144,7 @@ class Glasses:
         self.press()
         assert self.says("watch 85") and self.lit()
         self.send_watch(*args, **kwargs)
-        time.sleep(1.2)
+        time.sleep(1.6)  # WAKE_S, with room for a busy computer
         assert not self.dark
         self.press()
 

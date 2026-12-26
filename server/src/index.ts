@@ -7,6 +7,7 @@ import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { offWhenUnused } from "./idle.ts";
 import { writeLog } from "./log.ts";
+import { readFeatures } from "./store.ts";
 
 try {
   const config = loadConfig(process.env);
@@ -24,7 +25,7 @@ try {
 
   // The agent tools use the same HTTP API as everyone else. The handler checks the token itself.
   const client = createHelmClient({ baseUrl: `http://127.0.0.1:${config.port}`, token: config.apiToken });
-  const mcp = createMcpHttpHandler({ client, apiToken: config.apiToken });
+  const mcp = createMcpHttpHandler({ client, apiToken: config.apiToken, isOn: async () => (await readFeatures(db)).agents });
   app.all("/mcp", (c) => mcp(c.req.raw));
 
   const server = serve(

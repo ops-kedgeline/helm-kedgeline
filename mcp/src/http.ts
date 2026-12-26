@@ -9,12 +9,14 @@ export interface McpHttpOptions {
   client: HelmClient;
   /** The bearer token callers must send. */
   apiToken: string;
+  /** Asked at every request with a valid token. Default: always on. */
+  isOn?: () => Promise<boolean>;
   /** Browser origins that may call this. Requests without an Origin header are not affected. Default: none. */
   allowedOrigins?: string[];
 }
 
 export function createMcpHttpHandler(options: McpHttpOptions): (request: Request) => Promise<Response> {
-  const { client, apiToken, allowedOrigins = [] } = options;
+  const { client, apiToken, isOn, allowedOrigins = [] } = options;
   if (!apiToken) throw new Error("createMcpHttpHandler needs an API token.");
   const expected = sha256(apiToken);
 
@@ -32,6 +34,8 @@ export function createMcpHttpHandler(options: McpHttpOptions): (request: Request
     const token = /^Bearer +(\S+) *$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
     // Hashing first gives both sides the same length, which timingSafeEqual needs.
     if (!timingSafeEqual(sha256(token), expected)) return refuse(401, "A valid API token is required.", { "www-authenticate": "Bearer" });
+
+    if (isOn && !(await isOn())) return refuse(403, "Agents are switched off in Helm. The wearer can switch them on in the web app, under Features.");
 
     // No server-to-client stream (GET) and no session to end (DELETE).
     if (request.method !== "POST") return refuse(405, "Use POST.", { allow: "POST" });

@@ -83,6 +83,8 @@ it("writes every kind of log line in plain words", () => {
   expect(line("photo")).toBe("You sent a photo.");
   expect(line("gate")).toBe("You changed the gate.");
   expect(line("watch")).toBe("You set the watch.");
+  expect(line("feature", { note: "studio off" })).toBe("You switched Card studio off.");
+  expect(line("feature", { note: "sextant on" })).toBe("You switched sextant on."); // removed since
   expect(line("on")).toBe("The server came on.");
   expect(line("off", { note: "not used for 5 minutes" })).toBe("The server went off. (Not used for 5 minutes)");
   expect(line("off")).toBe("The server went off.");

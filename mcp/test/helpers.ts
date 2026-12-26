@@ -34,10 +34,11 @@ export async function connectHttp(url: string, token: string): Promise<Client> {
 }
 
 /** Serve the handler the way the real server will, with Hono's Node adapter. */
-export async function startHttp(apiUrl: string) {
+export async function startHttp(apiUrl: string, isOn?: () => Promise<boolean>) {
   const handler = createMcpHttpHandler({
     client: createHelmClient({ baseUrl: apiUrl, token: TOKEN }),
     apiToken: TOKEN,
+    isOn,
     allowedOrigins: [ORIGIN],
   });
   const server = serve({ fetch: handler, port: 0, hostname: "127.0.0.1" });

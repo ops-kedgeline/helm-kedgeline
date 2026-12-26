@@ -280,7 +280,7 @@ def test_the_watch_without_a_phone(glasses):
     g.press()
     assert g.draws("no phone")
     assert g.drawn == ["--:--", "no phone"]
-    time.sleep(1.2)
+    time.sleep(1.6)
     g.press()
     assert g.rests(timeout=0.5), "no last card, and nobody to ask"
     assert g.said == []

@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
-import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
+import { FEATURES, GATE_DEFAULT, PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
@@ -23,6 +23,7 @@ type Row = Omit<Card, "created_at" | "delivered_at" | "answered_at" | "expires_a
 interface State {
   gate: GateSettings;
   watch: WatchSettings | null;
+  features: Partial<Features> | null;
   last_seen_at: Date | null;
   battery: number | null;
 }
@@ -48,6 +49,12 @@ interface Draft {
   idempotency_key: string | null;
 }
 
+const switches = (state: Pick<State, "features">): Features => ({ ...FEATURES, ...state.features });
+
+export async function readFeatures(db: Db): Promise<Features> {
+  return switches((await db.query<State>("select features from state where id = 1")).rows[0]);
+}
+
 const isOpen = (card: { kind: Kind; status: Status }) =>
   card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
 
@@ -60,7 +67,7 @@ export function createStore(db: Db, clock: () => Date) {
    */
   function locked<T>(work: (sql: Sql, now: Date, state: State) => Promise<T>): Promise<T> {
     return db.transaction(async (sql) => {
-      const { rows } = await sql.query<State>("select gate, watch, last_seen_at, battery from state where id = 1 for update");
+      const { rows } = await sql.query<State>("select gate, watch, features, last_seen_at, battery from state where id = 1 for update");
       const now = clock();
       await sql.query(
         `with gone as (
@@ -83,7 +90,8 @@ export function createStore(db: Db, clock: () => Date) {
     }
   }
 
-  async function insert(sql: Sql, now: Date, gate: GateSettings, draft: Draft, drill = false): Promise<Card> {
+  async function insert(sql: Sql, now: Date, state: State, draft: Draft, drill = false): Promise<Card> {
+    const gate = switches(state).gate ? state.gate : GATE_DEFAULT;
     const lastHour = await countLit(sql, now);
     const searchable = [draft.original, draft.text, draft.body ?? ""].join("\n");
     const { status, gate_reason } = decide({ ...draft, searchable }, gate, now, lastHour);
@@ -142,7 +150,7 @@ export function createStore(db: Db, clock: () => Date) {
     get,
 
     createCard: (input: z.output<typeof NewCard>) =>
-      changing(async (sql, now, { gate }) => {
+      changing(async (sql, now, state) => {
         const draft = infoDraft(input);
         if (draft.dedupe_key) {
           const { rows } = await sql.query<Row>(
@@ -157,11 +165,11 @@ export function createStore(db: Db, clock: () => Date) {
             return { card: toCard(rows[0]), created: false };
           }
         }
-        return { card: await insert(sql, now, gate, draft), created: true };
+        return { card: await insert(sql, now, state, draft), created: true };
       }),
 
     createAsk: (input: z.output<typeof NewAsk>) =>
-      changing(async (sql, now, { gate }) => {
+      changing(async (sql, now, state) => {
         const { question, body, idempotency_key, ...rest } = input;
         if (idempotency_key) {
           const { rows } = await sql.query<Row>("select * from cards where idempotency_key = $1", [idempotency_key]);
@@ -176,7 +184,7 @@ export function createStore(db: Db, clock: () => Date) {
           dedupe_key: null,
           idempotency_key: idempotency_key ?? null,
         };
-        return { card: await insert(sql, now, gate, draft), created: true };
+        return { card: await insert(sql, now, state, draft), created: true };
       }),
 
     list: (filter: z.output<typeof ListQuery>) =>
@@ -282,7 +290,7 @@ export function createStore(db: Db, clock: () => Date) {
       }),
 
     status: () =>
-      locked(async (sql, now, { last_seen_at, battery }) => {
+      locked(async (sql, now, state) => {
         const { rows } = await sql.query<{ queued: number; held: number; open_asks: number }>(
           `select count(*) filter (where status = 'queued')::int as queued,
             count(*) filter (where status = 'held')::int as held,
@@ -290,9 +298,10 @@ export function createStore(db: Db, clock: () => Date) {
            from cards where status in ('queued', 'held', 'delivered')`,
         );
         return {
-          device: { last_seen_at: last_seen_at?.toISOString() ?? null, battery },
+          device: { last_seen_at: state.last_seen_at?.toISOString() ?? null, battery: state.battery },
           counts: rows[0],
           now_last_hour: await countLit(sql, now),
+          features: switches(state),
         };
       }),
 
@@ -312,6 +321,17 @@ export function createStore(db: Db, clock: () => Date) {
         await sql.query("update state set watch = $1 where id = 1", [JSON.stringify(watch)]);
         await writeLog(sql, now, { what: "watch" });
         return watch;
+      }),
+
+    /** Pressing a switch that is already there changes nothing. */
+    setFeature: (feature: Feature, on: boolean) =>
+      locked(async (sql, now, state): Promise<Features> => {
+        const before = switches(state);
+        if (before[feature] === on) return before;
+        const chosen = { ...state.features, [feature]: on };
+        await sql.query("update state set features = $1 where id = 1", [JSON.stringify(chosen)]);
+        await writeLog(sql, now, { what: "feature", note: `${feature} ${on ? "on" : "off"}` });
+        return switches({ features: chosen });
       }),
 
     log: ({ limit, before }: z.output<typeof LogQuery>) =>
@@ -386,9 +406,10 @@ export function createStore(db: Db, clock: () => Date) {
     },
 
     hookCard: (hook: Hook, payload: unknown, drill = false) =>
-      changing(async (sql, now, { gate }) => {
+      changing(async (sql, now, state) => {
+        if (!switches(state).webhooks) throw new HTTPException(403, { message: "Webhooks are switched off in Helm." });
         await sql.query("update hooks set last_used_at = $2 where id = $1", [hook.id, now.toISOString()]);
-        return insert(sql, now, gate, infoDraft({ text: hookText(hook, payload), source: hook.name, urgency: "normal" }), drill);
+        return insert(sql, now, state, infoDraft({ text: hookText(hook, payload), source: hook.name, urgency: "normal" }), drill);
       }),
   };
 }

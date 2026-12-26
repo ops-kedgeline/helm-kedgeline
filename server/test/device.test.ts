@@ -7,6 +7,7 @@ import { serve } from "@hono/node-server";
 import { Changes } from "../src/changes.ts";
 import { loadConfig } from "../src/config.ts";
 import { API, DEVICE, setup } from "./helper.ts";
+import { FEATURES } from "../../shared/contract.ts";
 
 test("an ask from start to answer", async () => {
   const t = await setup();
@@ -123,6 +124,7 @@ test("status: battery, last seen and counts", async () => {
     device: { last_seen_at: null, battery: null },
     counts: { queued: 0, held: 0, open_asks: 0 },
     now_last_hour: 0,
+    features: FEATURES,
     off_in_s: null,
   });
   const ask = await t.ask();
@@ -134,6 +136,7 @@ test("status: battery, last seen and counts", async () => {
     device: { last_seen_at: "2026-01-15T12:00:00.000Z", battery: 64 },
     counts: { queued: 1, held: 1, open_asks: 2 },
     now_last_hour: 2,
+    features: FEATURES,
     off_in_s: null,
   });
 });

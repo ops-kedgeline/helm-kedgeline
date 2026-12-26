@@ -130,3 +130,28 @@ test("stdio logs only to stderr, and exits when its input ends or its settings a
   assert.equal(missing.stdout, "");
   assert.match(missing.stderr, /Set HELM_API_URL and HELM_API_TOKEN/);
 });
+
+test("agents are turned away while they are switched off, but only learn why with the token", async () => {
+  let on = false;
+  const other = await startHttp(api.url, async () => on);
+  try {
+    const ask = (token: string) =>
+      fetch(other.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+        body: JSON.stringify(call("glasses_status")),
+      });
+    const before = api.requests.length;
+    const off = await ask(TOKEN);
+    assert.equal(off.status, 403);
+    assert.match(await off.text(), /Agents are switched off in Helm/);
+    assert.equal((await ask("wrong")).status, 401);
+    assert.equal(api.requests.length, before);
+    on = true;
+    const again = await ask(TOKEN);
+    assert.equal(again.status, 200);
+    await again.text();
+  } finally {
+    await other.stop();
+  }
+});

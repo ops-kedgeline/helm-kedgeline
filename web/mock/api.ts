@@ -1,8 +1,8 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, OPTION_MAX, WATCH_DEFAULT, fit, offsetMinutes, toAscii, wrap,
-  type Card, type DeviceEvent, type GateSettings, type LogEntry, type Photo, type Urgency, type Watch, type WatchSettings,
+  ASK_LINES, CARD_LINES, FEATURES, OPTION_MAX, WATCH_DEFAULT, fit, offsetMinutes, toAscii, wrap,
+  type Card, type DeviceEvent, type Feature, type Features, type GateSettings, type LogEntry, type Photo, type Urgency, type Watch, type WatchSettings,
 } from "../../shared/contract.ts";
 
 interface StoredHook {
@@ -30,6 +30,7 @@ export class MockServer {
   photos: Photo[] = [];
   gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
   watch: WatchSettings = WATCH_DEFAULT;
+  features: Features = { ...FEATURES };
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
   offInS: number | null = null;
   requests: string[] = []; // "GET /v1/status", for tests
@@ -142,6 +143,7 @@ export class MockServer {
       case "GET /v1/status":
         return json({
           device: this.device,
+          features: this.features,
           counts: {
             queued: this.cards.filter((c) => c.status === "queued").length,
             held: this.cards.filter((c) => c.status === "held").length,
@@ -205,6 +207,12 @@ export class MockServer {
           show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
           questions, cards: waiting.length - questions, battery: this.device.battery,
         } satisfies Watch);
+      }
+      case "PUT /v1/features": {
+        const { feature, on } = body as { feature: Feature; on: boolean };
+        this.features = { ...this.features, [feature]: on };
+        this.write("feature", { note: `${feature} ${on ? "on" : "off"}` });
+        return json(this.features);
       }
       case "PUT /v1/watch":
         this.watch = body as WatchSettings;

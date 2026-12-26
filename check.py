@@ -31,7 +31,7 @@ def stop(process):
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
     else:
-        os.killpg(process.pid, signal.SIGABRT)  # pytest then prints what every thread was doing
+        os.killpg(process.pid, signal.SIGTERM)  # not SIGABRT: macOS shows a crash popup for every process it ends
         time.sleep(2)
         try:
             os.killpg(process.pid, signal.SIGKILL)

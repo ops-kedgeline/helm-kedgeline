@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, FEATURES, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -65,6 +65,9 @@ export const Gate = z.strictObject({
 export const Watch = z
   .strictObject({ time: z.boolean(), hours24: z.boolean(), date: z.boolean(), battery: z.boolean(), waiting: z.boolean(), timezone })
   .refine((show) => show.time || show.date || show.battery || show.waiting, "must show at least one thing");
+
+const features = Object.keys(FEATURES) as [Feature, ...Feature[]];
+export const Switch = z.strictObject({ feature: z.enum(features), on: z.boolean() });
 
 function isTimezone(timeZone: string): boolean {
   try {

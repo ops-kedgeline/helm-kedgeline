@@ -411,7 +411,7 @@ def look(emu):
     """Press for the watch, and again for what waits."""
     emu.inject_button_single()
     assert wait_for(lambda: lit(emu))
-    time.sleep(1.2)  # WAKE_S: from here on a press is a new one
+    time.sleep(1.6)  # WAKE_S, with room for a busy computer: from here on a press is a new one
     face = emu.get_framebuffer().tobytes()
     emu.inject_button_single()
     assert wait_for(lambda: lit(emu) and emu.get_framebuffer().tobytes() != face)

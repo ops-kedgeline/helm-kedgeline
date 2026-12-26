@@ -78,7 +78,7 @@ h1:focus-visible { outline: none; }
 nav { display: grid; gap: 12px; border-block: 1px solid var(--line); padding-block: 12px; }
 nav div { display: grid; }
 nav span { padding: 0 10px 3px 13px; font: italic 16px/1.3 var(--display); color: var(--soft); }
-nav div + div a:not(:hover, [aria-current]) { color: var(--soft); }
+
 nav a { padding: 7px 10px; border-left: 3px solid transparent; color: var(--ink); text-decoration: none; }
 nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 nav a[aria-current] { border-color: var(--ink); font-weight: 650; }
@@ -174,6 +174,16 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .row-status button { min-height: 28px; padding-block: 2px; margin-right: -8px; }
 .spent .row-text { color: var(--soft); }
 summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: pointer; padding-block: 4px; }
+
+/* Features: each switch is a bolt that slides across */
+.switches { border-top: 1px solid var(--ink); margin-top: 18px; max-width: 680px; }
+.switches label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; align-items: center; padding-block: 14px; cursor: pointer; }
+.switches label > span { display: grid; gap: 2px; font-size: 15px; color: var(--soft); }
+.switches strong { font: 400 20px/1.25 var(--display); color: var(--ink); }
+.switches input { appearance: none; width: 52px; height: 28px; border: 1px solid var(--edge); background: linear-gradient(var(--edge), var(--edge)) 3px center / 20px 20px no-repeat var(--raised); cursor: pointer; transition: background-position 120ms; }
+.switches input:checked { border-color: var(--ink); background: linear-gradient(var(--paper), var(--paper)) 27px center / 20px 20px no-repeat var(--ink); }
+.switches input:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .switches input { transition: none; } }
 
 /* Studio */
 .studio { display: grid; gap: 28px; margin-bottom: 32px; }

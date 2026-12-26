@@ -93,7 +93,7 @@ describe("connection", () => {
     await says("Wrong email or password.");
     answer = () => new Response("blocked", { status: 429 });
     await submit();
-    await says("Too many tries. Wait a minute, then try again.");
+    await says("Too many tries. Wait an hour, then try again.");
     expect(localStorage.length).toBe(0);
 
     answer = () => Response.json({ token: "secret-token", server: URL_ });
@@ -870,17 +870,64 @@ describe("power switch trouble", () => {
   });
 });
 
-it("keeps the glasses, the log and drills on deck, and the rest below", async () => {
-  open("watch"); // an address from before
-  expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
-  const links = (deck: string) => within(screen.getByRole("group", { name: deck })).getAllByRole("link").map((link) => link.textContent);
-  expect(links("On deck")).toEqual(["Glasses", "Log", "Drills"]);
-  expect(links("Stowed below")).toEqual(["Studio", "Gate", "Webhooks", "Billing"]);
-  for (const deck of ["On deck", "Stowed below"]) {
-    for (const link of within(screen.getByRole("group", { name: deck })).getAllByRole("link")) {
+describe("features", () => {
+  const links = (deck: string) => {
+    const group = screen.queryByRole("group", { name: deck });
+    return group && within(group).getAllByRole("link").map((link) => link.textContent);
+  };
+  const flip = (name: string) => screen.findByRole("switch", { name }).then((it) => user.click(it));
+
+  it("opens everything that is on", async () => {
+    open("watch"); // an address from before
+    expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
+    expect(links("On deck")).toEqual(["Glasses", "Log", "Features"]);
+    expect(links("Aboard")).toEqual(["Drills", "Studio", "Gate", "Webhooks", "Billing"]);
+    for (const link of within(screen.getByRole("navigation")).getAllByRole("link")) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
       await waitFor(() => expect(screen.queryByText("Loading.")).toBeNull());
     }
-  }
+  });
+
+  it("switches at once, and takes what is off out of the menu", async () => {
+    open("features");
+    await flip("Card studio");
+    await waitFor(() => expect(links("Aboard")).toEqual(["Drills", "Gate", "Webhooks", "Billing"]));
+    expect(mock.features).toMatchObject({ studio: false, drills: true });
+    expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "studio off" });
+    for (const name of ["Drills", "Gate", "Webhooks", "Billing"]) {
+      await waitFor(() => expect(screen.getByRole("switch", { name })).toHaveProperty("disabled", false));
+      await flip(name);
+    }
+    await waitFor(() => expect(links("Aboard")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Drills" })).toHaveProperty("disabled", false));
+    await flip("Drills");
+    await waitFor(() => expect(links("Aboard")).toEqual(["Drills"]));
+  });
+
+  it("leads the address of something that is off to its switch", async () => {
+    mock.features = { ...mock.features, billing: false };
+    open("billing");
+    expect(await screen.findByRole("switch", { name: "Billing" })).toHaveProperty("checked", false);
+    expect(document.title).toBe("Features - Helm");
+  });
+
+  it("leaves the switch as it was when that failed", async () => {
+    open("features");
+    mock.failNext = { match: "PUT /v1/features", status: 500 };
+    await flip("Agents");
+    expect((await screen.findByRole("alert")).textContent).toBe("Agents was not switched. Made to fail.");
+    expect(screen.getByRole("switch", { name: "Agents" })).toHaveProperty("checked", true);
+  });
+
+  it("remembers the choice while the server is off, and survives damaged storage", async () => {
+    localStorage.setItem("helm.features", JSON.stringify({ studio: false }));
+    vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });
+    open("glasses");
+    expect(links("Aboard")).toEqual(["Drills", "Gate", "Webhooks", "Billing"]);
+    cleanup();
+    localStorage.setItem("helm.features", "{");
+    open("glasses");
+    expect(links("Aboard")).toHaveLength(5);
+  });
 });

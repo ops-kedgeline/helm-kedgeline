@@ -1,4 +1,4 @@
-import type { Card, DeviceEvent, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface Hook {
@@ -13,6 +13,7 @@ export interface ServerStatus {
   device: { last_seen_at: string | null; battery: number | null };
   counts: { queued: number; held: number; open_asks: number };
   now_last_hour: number;
+  features: Features;
   off_in_s: number | null; // null = it does not turn itself off
 }
 
@@ -160,6 +161,10 @@ export class Api {
 
   saveGate(settings: GateSettings) {
     return this.#call<GateSettings>("PUT", "/v1/gate", settings);
+  }
+
+  setFeature(feature: Feature, on: boolean) {
+    return this.#call<Features>("PUT", "/v1/features", { feature, on });
   }
 
   saveWatch(settings: WatchSettings) {

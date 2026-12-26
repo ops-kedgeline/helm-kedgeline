@@ -1,4 +1,4 @@
-import type { Card, LogEntry } from "../../shared/contract.ts";
+import type { Card, Feature, LogEntry } from "../../shared/contract.ts";
 
 /** "just now", "4 min", "3 h", "2 days" */
 export function span(ms: number): string {
@@ -70,6 +70,8 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", gate: "Gate", drills: "Drills", studio: "Card studio", billing: "Billing" };
+
 export interface Line {
   words: string;
   said: string | null;
@@ -106,6 +108,10 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return { words: "You changed the gate.", said: null, remark: null };
     case "watch":
       return { words: "You set the watch.", said: null, remark: null };
+    case "feature": {
+      const [feature, state] = (note ?? "").split(" ");
+      return { words: `You switched ${FEATURE_NAMES[feature as Feature] ?? feature} ${state}.`, said: null, remark: null };
+    }
     case "on":
       return { words: "The server came on.", said: null, remark: null };
     case "off":

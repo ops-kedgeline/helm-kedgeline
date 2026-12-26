@@ -1,4 +1,5 @@
 import type { Login } from "../../shared/contract.ts";
+import { FEATURES_KEY } from "./features.tsx";
 
 export interface Connection {
   url: string;
@@ -28,6 +29,7 @@ export function saveConnection(connection: Connection) {
 export function clearConnection() {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(FEATURES_KEY);
   } catch {
     // Nothing was stored.
   }
@@ -61,7 +63,7 @@ export async function signIn(email: string, password: string): Promise<Connectio
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null);
-  if (response?.status === 429) throw new Error("Too many tries. Wait a minute, then try again.");
+  if (response?.status === 429) throw new Error("Too many tries. Wait an hour, then try again.");
   const data = (await response?.json().catch(() => null)) as (Partial<Login> & { error?: string }) | null | undefined;
   if (!response?.ok || !data?.token || !data.server) throw new Error(data?.error ?? "Signing in did not work. Try again.");
   return { url: data.server, token: data.token };

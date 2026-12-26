@@ -2,6 +2,8 @@ import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } 
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
+import { FEATURES } from "../../shared/contract.ts";
+import { FeatureList, useFeatures } from "./features.tsx";
 import type { GateDraft } from "./gate.tsx";
 import { Glasses, GlassesOff } from "./glasses.tsx";
 import type { NewHookUrl } from "./hooks.tsx";
@@ -17,15 +19,14 @@ const Gate = lazy(() => import("./gate.tsx").then((file) => ({ default: file.Gat
 const Hooks = lazy(() => import("./hooks.tsx").then((file) => ({ default: file.Hooks })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
 
-const SCREENS = { glasses: "Glasses", log: "Captain's log", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
+const SCREENS = { glasses: "Glasses", log: "Captain's log", features: "Features", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
-const DECKS: [string, Screen[]][] = [
-  ["On deck", ["glasses", "log", "drills"]],
-  ["Stowed below", ["studio", "gate", "webhooks", "billing"]],
-];
+const ON_DECK: Screen[] = ["glasses", "log", "features"];
+const EXTRA = ["drills", "studio", "gate", "webhooks", "billing"] as const; // in the menu while they are switched on
 const MOTTOS: Record<Screen, string> = {
   glasses: "What the captain sees, and no more.",
   log: "What happened aboard, and when.",
+  features: "What to take aboard, and what to leave ashore.",
   drills: "Rehearse in harbour what may happen at sea.",
   studio: "Write a signal, and see it as the wearer will.",
   gate: "Who may hail the captain, and when.",
@@ -182,10 +183,14 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
 
 function Shell({ connection, onDisconnect }: { connection: Connection; onDisconnect: () => void }) {
   const api = useMemo(() => new Api(connection), [connection]);
-  const [screen, setScreen] = useState(currentScreen);
+  const [wanted, setScreen] = useState(currentScreen);
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, (screen === "glasses" || screen === "log" || screen === "drills") && !off);
+  const server = useServerState(api, (wanted === "glasses" || wanted === "log" || wanted === "drills") && !off);
+  const [features, setFeatures] = useFeatures(server.status);
+  // The address of something that is switched off leads to its switch.
+  const screen = wanted in FEATURES && !features[wanted as keyof typeof FEATURES] ? "features" : wanted;
+  const extra = EXTRA.filter((name) => features[name]);
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -231,7 +236,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           <Title />
         </a>
         <nav aria-label="Screens">
-          {DECKS.map(([deck, names]) => (
+          {([["On deck", ON_DECK], ["Aboard", extra]] as [string, Screen[]][]).map(([deck, names]) => names.length > 0 && (
             <div key={deck} role="group" aria-label={deck}>
               <span aria-hidden="true">{deck}</span>
               {names.map((name) => (
@@ -263,6 +268,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
           {!off && screen === "log" && <Log api={api} server={server} now={now} />}
+          {!off && screen === "features" && <FeatureList api={api} features={features} setFeatures={setFeatures} onDone={refresh} />}
           {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
           {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
           {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}

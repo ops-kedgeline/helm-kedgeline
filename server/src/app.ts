@@ -6,7 +6,7 @@ import { requireToken } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import type { Idle } from "./idle.ts";
-import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, WaitQuery, Watch, WatchRequest } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, Switch, WaitQuery, Watch, WatchRequest } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { createStore } from "./store.ts";
 
@@ -60,6 +60,10 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   api.put("/gate", async (c) => c.json(await store.setGate(await readBody(c, Gate))));
   api.get("/watch", async (c) => c.json(await store.watch()));
   api.put("/watch", async (c) => c.json(await store.setWatch(await readBody(c, Watch))));
+  api.put("/features", async (c) => {
+    const { feature, on } = await readBody(c, Switch);
+    return c.json(await store.setFeature(feature, on));
+  });
   api.get("/hooks", async (c) => c.json({ hooks: await store.hooks() }));
   api.post("/hooks", async (c) => c.json(await store.createHook(await readBody(c, NewHook)), 201));
   api.delete("/hooks/:id", async (c) => {

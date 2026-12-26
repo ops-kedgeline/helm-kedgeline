@@ -50,6 +50,7 @@ export interface GateSettings {
   quiet: { start: string; end: string; timezone: string } | null; // "22:00", "07:00", IANA name
   max_now_per_hour: number;
 }
+export const GATE_DEFAULT: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
 
 /** The watch: what a press on the dark glasses shows first. At least one row is on. */
 export interface WatchSettings {
@@ -61,6 +62,11 @@ export interface WatchSettings {
   timezone: string; // IANA name
 }
 export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, date: false, battery: false, waiting: false, timezone: "UTC" };
+
+/** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
+export const FEATURES = { agents: true, webhooks: true, gate: true, drills: true, studio: true, billing: true };
+export type Feature = keyof typeof FEATURES;
+export type Features = Record<Feature, boolean>;
 
 /** What the glasses need to draw the watch by themselves. */
 export interface Watch {
@@ -97,6 +103,7 @@ export interface LogEntry {
     | "photo" // note = what the wearer wrote with it
     | "gate" // the gate's settings were changed
     | "watch" // the watch's settings were changed
+    | "feature" // one was switched; note = its name and "on" or "off"
     | "on" // the server started
     | "off"; // the server stopped; note = why, if it did so by itself
   note: string | null;
