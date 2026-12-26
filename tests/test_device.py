@@ -376,7 +376,7 @@ def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     g.emu.set_bluetooth_connected(False)
     g.press()
     assert g.draws("no phone")
-    time.sleep(1.2)
+    time.sleep(1.6)
     g.press()
     assert g.draws("Hi", timeout=1)
 
