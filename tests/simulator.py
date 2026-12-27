@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import numpy as np
-from conftest import LETTERS, main_lua
+from conftest import main_lua, written
 from halo_emulator import HaloEmulator
 from halo_emulator.event_queue import Event
 from halo_emulator.stubs import time_stubs
@@ -115,7 +115,7 @@ class SimulatedGlasses:
         emu._system._poll = self._sleep
         emu._system._wait_for_wake = self._standby
         display = emu._display
-        power_save, text, bitmap, rect = display.power_save, display.text, display.bitmap, display.rect
+        power_save, bitmap, rect = display.power_save, display.bitmap, display.rect
 
         def switch(*args):
             if args and args[0] is False and not self.is_lit:
@@ -123,12 +123,6 @@ class SimulatedGlasses:
             if args and args[0] is True and self.is_lit:
                 self.lit[-1].end = self.now
             return power_save(*args)
-
-        def note_text(line, *rest):
-            assert self.is_lit, f"drew {line!r} on a dark display"
-            self._share = None
-            self.lit[-1].bar.append(line)
-            return text(line, *rest)
 
         def note_rect(x, y, *rest):
             if y == 42 and self.is_lit:
@@ -139,15 +133,15 @@ class SimulatedGlasses:
         def note_bitmap(x, y, width, form, offset, data):
             assert self.is_lit, "drew on a dark display"
             self._share = None
-            dots = data if isinstance(data, bytes) else data.encode("latin-1")
-            cols = width // 8
-            if len(dots) == cols * 13:
-                line = "".join(LETTERS[dots[col::cols]] for col in range(cols))
+            line, small = written(data, width)
+            if small:
+                self.lit[-1].bar.append(line)
+            else:
                 self._begin(line)
                 self.lit[-1].lines.append(line)
             return bitmap(x, y, width, form, offset, data)
 
-        display.power_save, display.text, display.bitmap, display.rect = switch, note_text, note_bitmap, note_rect
+        display.power_save, display.bitmap, display.rect = switch, note_bitmap, note_rect
         for kind in ("single", "double", "long"):
             self._watch_button(emu._button, kind)
         emu._bluetooth.add_send_listener(self._said)

@@ -7,7 +7,7 @@ import threading
 import time
 import urllib.request
 
-from conftest import ROOT, card_line, wait_for
+from conftest import ROOT, wait_for, written
 
 from bridge.api import Api
 from bridge.link import EmulatorLink
@@ -112,8 +112,8 @@ class Wearer:
         self.lines = []
 
         def note(x, y, width, form, offset, data):
-            line = card_line(data if isinstance(data, bytes) else data.encode("latin-1"), width)
-            if line is not None:
+            line, in_bar = written(data, width)
+            if not in_bar:
                 self.lines.append(line)
                 if answers and line.startswith("> "):  # a hold on anything else would begin a message
                     threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit

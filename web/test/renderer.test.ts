@@ -22,7 +22,7 @@ function picture(pixels: Uint8Array): { left: number; top: number; rows: string[
   return { left, top, rows };
 }
 
-const LETTER_L = ["##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##....#", "#######"];
+const LETTER_L = [...Array(8).fill("#....."), "######"];
 
 describe("text", () => {
   it.each(fixtures)("fits $input", ({ input, ascii, wrap: wrapped, card, ask }) => {
@@ -51,9 +51,9 @@ describe("text", () => {
 
 describe("pixels", () => {
   it("draws a known glyph at the right place", () => {
-    // "L" in text13.json: a stem of 10 rows, 2 dots wide
+    // "L" in text13.json: a stem of 9 rows, 1 dot wide
     const { left, top, rows } = picture(render(["L"]));
-    expect({ left, top }).toEqual({ left: 128 - 4 - 1 + 0, top: 128 - 8 - 1 + 1 });
+    expect({ left, top }).toEqual({ left: 128 - 4 - 1 + 1, top: 128 - 8 - 1 + 2 });
     expect(rows).toEqual(LETTER_L);
   });
 
@@ -70,6 +70,12 @@ it("writes the bar as the glasses do", () => {
   expect(barParts({ ...watch, battery: null })).toEqual(["21:41", `${ICON.mail}4`]);
   expect(inWords(barParts(watch))).toBe("21:41, battery 85%, 4 waiting");
   expect(inWords(["", `${ICON.battery}7  ${ICON.noPhone}`])).toBe("battery 7%, no phone");
+});
+
+it("lights few dots: every stroke is one wide, and the 0 is empty", () => {
+  const zero = picture(render([], ["0"])).rows;
+  expect(zero).toEqual([".####.", ...Array(5).fill("#....#"), ".####."]);
+  expect(lightScore(render(cardLines("Call the dentist about Tuesday")))).toBeLessThan(0.0025); // 0.0038 with bold letters
 });
 
 it("keeps the bar inside the round display, and cards out of the bar", () => {

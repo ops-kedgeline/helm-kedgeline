@@ -113,4 +113,4 @@ Run every test with `.venv/bin/python check.py`. GitHub runs them on every push,
 
 ## Credits
 
-The type is Old Standard and Source Serif 4, and dogica at the top of the glasses, all under the SIL Open Font License. Cards use the 8x13 bold font from the X Window System, in the public domain. The ships are from an engraving in *Gleason's Pictorial*, 1851, in the public domain.
+The type in the web app is Old Standard and Source Serif 4, both under the SIL Open Font License. The glasses use the 8x13 font from the X Window System, in the public domain. The ships are from an engraving in *Gleason's Pictorial*, 1851, in the public domain.

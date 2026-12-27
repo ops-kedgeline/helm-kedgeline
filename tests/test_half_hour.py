@@ -65,7 +65,7 @@ def test_a_press_goes_on_to_the_whole_bar():
     glasses.run()
     first, second = glasses.lit
     assert (round(first.seconds, 1), round(second.seconds, 1)) == (3, 4)
-    assert first.bar[-2:] == ["22:00", " 85"]
+    assert first.bar[-2:] == ["22:00", "\x0185"]
     assert [words[0] for _, words in glasses.said] == ["watch", "watch"]
 
 

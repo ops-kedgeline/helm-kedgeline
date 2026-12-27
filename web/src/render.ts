@@ -1,12 +1,9 @@
-// Draws what the glasses draw, pixel for pixel: the emulator's text routine
-// (dogica for the bar) and the letters and layout in device/main.lua. No DOM in here.
-import { ASK_LINES, CARD_LINES, ICONS, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
-import font from "../../shared/dogica8.json";
+// Draws what the glasses draw, pixel for pixel: the letters and layout in device/main.lua. No DOM in here.
+import { ASK_LINES, CARD_LINES, OPTION_MAX, SMALL, fit, toAscii, wrap } from "../../shared/contract.ts";
 import text from "../../shared/text13.json";
 
 export const SIZE = 256;
 const LINE_HEIGHT = 16;
-const ASCENT = 7; // height of "H"; text is placed by its top
 const ROWS = [18, 32]; // where the bar's two rows go, from the top
 
 export function cardLines(text: string): string[] {
@@ -28,7 +25,7 @@ export function render(lines: string[], bar: string[] = []): Uint8Array {
   const write = (line: string, middle: number, top: number, letter: (char: string, x: number, y: number) => void) =>
     [...line].forEach((char, i) => letter(char, middle - 1 - line.length * 4 + i * 8, top - 1));
   bar.forEach((part, i) =>
-    write(part, 128, ROWS[i], (char, x, y) => (char in ICONS ? drawRows(pixels, ICONS[char], x, y) : drawGlyph(pixels, char.charCodeAt(0), x, y + ASCENT))));
+    write(part, 128, ROWS[i], (char, x, y) => drawRows(pixels, SMALL[char], x, y)));
   const first = 128 - Math.floor((lines.length * LINE_HEIGHT) / 2);
   lines.forEach((line, row) =>
     write(line, 128, first + row * LINE_HEIGHT, (char, x, y) => {
@@ -36,19 +33,6 @@ export function render(lines: string[], bar: string[] = []): Uint8Array {
       drawRows(pixels, text.hex.slice(at, at + 26), x, y);
     }));
   return pixels;
-}
-
-function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number) {
-  const glyph = font.glyphs[code - font.first];
-  if (!glyph) return;
-  const [offset, width, height, , xOffset, yOffset] = glyph;
-  for (let bit = 0; bit < width * height; bit++) {
-    const at = (offset + (bit >> 3)) * 2;
-    const byte = parseInt(font.bitmaps.slice(at, at + 2), 16);
-    if (!(byte & (0x80 >> (bit & 7)))) continue;
-    const start = (baseline + yOffset + Math.floor(bit / width)) * SIZE + x + xOffset + (bit % width);
-    pixels[start] = pixels[start + 1] = 1; // the glasses make each stroke of this font a pixel wider
-  }
 }
 
 /** A picture 8 dots wide, two hex digits a row. */

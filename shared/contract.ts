@@ -290,12 +290,16 @@ export function fit(text: string, max: number): string[] {
   return kept;
 }
 
-
-/** Pictograms in the top bar: 7 rows of 8 dots. In a line of text each is one character, as wide as a
- *  letter. device/main.lua holds the same dots. */
+/** Pictograms in the top bar. In a line each is one character. */
 export const ICON = { battery: "\x01", mail: "\x08", noPhone: "\x0c" };
-export const ICONS: Record<string, string> = {
-  [ICON.battery]: "183C24243C3C3C",
+/** All the bar can write: 7 rows of 8 dots each. Strokes are one dot wide and the 0 is empty, because
+ *  every lit dot costs charge. device/main.lua holds the same dots. */
+export const SMALL: Record<string, string> = {
+  "0": "3C42424242423C", "1": "10301010101038", "2": "3C42020C30407E", "3": "3C42021C02423C", "4": "040C14247E0404",
+  "5": "7E407C0202423C", "6": "1C20407C42423C", "7": "7E020408081010", "8": "3C42423C42423C", "9": "3C42423E020438",
+  ":": "00181800181800", "+": "0010107C101000", "-": "0000003C000000",
+  " ": "00000000000000",
+  [ICON.battery]: "183C242424243C",
   [ICON.mail]: "FEC6AA928282FE",
   [ICON.noPhone]: "F09592959090F0",
 };

@@ -17,14 +17,16 @@ SHOTS = ROOT / "tests" / "output"
 FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
-ICONS = {dots: name for name, dots in json.loads((ROOT / "shared/fixtures/icons.json").read_text(encoding="utf-8")).items()}
+SMALL = {bytes.fromhex(dots): name for name, dots in json.loads((ROOT / "shared/fixtures/small.json").read_text(encoding="utf-8")).items()}
 ROWS = dict(time=True, battery=True, waiting=True, hours24=True, chime=True)
 
 
-def card_line(dots, width):
-    """The text of one line of a card, which is drawn as a picture. None for a pictogram."""
+def written(data, width):
+    """(the text of a line, whether it is in the bar). Each line is drawn as one picture."""
+    dots = data if isinstance(data, bytes) else data.encode("latin-1")
     cols = width // 8
-    return "".join(LETTERS[dots[col::cols]] for col in range(cols)) if len(dots) == cols * 13 else None
+    small = len(dots) == cols * 7
+    return "".join((SMALL if small else LETTERS)[dots[col::cols]] for col in range(cols)), small
 
 
 def wait_for(check, timeout=5.0):
@@ -78,7 +80,7 @@ class Glasses:
         self.asleep = False  # in frame.standby()
         self.emu = HaloEmulator(folder, print_handler=self.printed.append)
         system, display = self.emu._system, self.emu._display
-        sleep, standby, text = system._poll, system._wait_for_wake, display.text
+        sleep, standby = system._poll, system._wait_for_wake
 
         def count_nap(seconds):
             self.naps += 1
@@ -93,14 +95,6 @@ class Glasses:
             finally:
                 self.asleep = False
 
-        def note_text(txt, x, y, color):
-            if y < 42:  # a part of the bar
-                self.bar.append(txt)
-                self.bar_x = x
-            else:
-                self.drawn.append(txt)
-            text(txt, x, y, color)
-
         rect = display.rect
 
         def note_rect(x, y, *rest):
@@ -112,17 +106,11 @@ class Glasses:
         bitmap = display.bitmap
 
         def note_bitmap(x, y, width, form, offset, data):
-            dots = data if isinstance(data, bytes) else data.encode("latin-1")
-            if (words := card_line(dots, width)) is not None:
-                self.drawn.append(words)
-            else:  # a pictogram, over a space in the bar
-                line = self.bar[-1]
-                at = (x - self.bar_x) // 8
-                assert line[at] == " ", "a pictogram is drawn over a letter"
-                self.bar[-1] = line[:at] + ICONS[dots.hex().upper()] + line[at + 1:]
+            line, small = written(data, width)
+            (self.bar if small else self.drawn).append(line)
             bitmap(x, y, width, form, offset, data)
 
-        system._poll, system._wait_for_wake, display.text, display.bitmap, display.rect = count_nap, watch_standby, note_text, note_bitmap, note_rect
+        system._poll, system._wait_for_wake, display.bitmap, display.rect = count_nap, watch_standby, note_bitmap, note_rect
         self.emu.start("main.lua")
         assert self.rests(10), self.emu.get_error()
         assert self.said == ["watch 85"], "it asks for the time once"

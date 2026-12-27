@@ -1,6 +1,6 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, CARD_LINES, ICONS, WATCH_DEFAULT, type Watch, fit, toAscii, barParts, wrap } from "./contract.ts";
+import { ASK_LINES, CARD_LINES, SMALL, WATCH_DEFAULT, type Watch, fit, toAscii, barParts, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
@@ -42,4 +42,4 @@ const drawn = watches.map((given) => {
   return { watch, bar: barParts(watch) };
 });
 writeFileSync(new URL("./fixtures/watch.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");
-writeFileSync(new URL("./fixtures/icons.json", import.meta.url), JSON.stringify(ICONS, null, 2) + "\n");
+writeFileSync(new URL("./fixtures/small.json", import.meta.url), JSON.stringify(SMALL, null, 2) + "\n");
