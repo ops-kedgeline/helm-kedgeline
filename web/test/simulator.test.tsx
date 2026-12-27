@@ -193,6 +193,41 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(mock.log.filter((entry) => entry.drill).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["command", "To-do!"]]);
 });
 
+it("taps the frame, and presses the button as it was set up", async () => {
+  mock.features = { ...mock.features, taps: true };
+  mock.watch = { ...mock.watch, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
+  await wear();
+  expect(lens().getByText("Dark, and waiting. Press for the time. Press twice to speak.")).toBeTruthy();
+  await tap("Tap three times"); // only goes back, and there is nothing to leave
+  expect(shows()).toBe("Glasses are dark");
+  await tap("Tap twice");
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
+  await tap("Tap three times");
+  expect(shows()).toBe("Glasses are dark");
+  await sendExample("Question to confirm");
+  await later(500);
+  const question = shows();
+  expect(lens().getByText("Hold for the next answer, and then past the question. Press twice to answer.")).toBeTruthy();
+  await tap("Tap"); // speaks elsewhere, but never answers
+  expect(shows()).toBe(question);
+  await tap("Press twice");
+  expect(shows()).toMatch(/^Glasses show: Send\? .* double press = yes$/);
+  await tap("Tap");
+  expect(mock.cards[0].status).toBe("delivered");
+  await tap("Press twice");
+  expect(mock.cards[0].status).toBe("answered");
+  await tap("Tap");
+  expect(shows()).toMatch(/microphone \/ hold = send$/);
+  expect(lens().getByText("Listening. Hold to send it, or press to go back.")).toBeTruthy();
+  await tap("Press");
+  expect(shows()).toBe("Glasses are dark");
+});
+
+it("has no taps while they are switched off", async () => {
+  await wear();
+  expect(screen.queryByRole("group", { name: "Taps on the frame" })).toBeNull();
+});
+
 it("says why nothing happened, and hints only at what is on", async () => {
   await wear();
   await tap("Hold");

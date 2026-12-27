@@ -11,6 +11,7 @@ const ABOUT: Record<Feature, string> = {
   webhooks: "Other services can send cards. Off: their requests are refused, and nothing is kept.",
   todo: "Hold the button and say “todo” to go through your list on the glasses. Agents can add to it and mark things done. Off: the list is kept, but out of reach.",
   helper: "Answers what you say, in place of other agents. Works only while Agents is on. Your words, and the card or list you were at, are sent to DeepSeek. It uses only their cheapest model, and stops for the day at a set limit.",
+  taps: "Tap the side of the glasses once, twice or three times. You choose what each does under Glasses. Off: taps do nothing. A knock can count as a tap, and each one that lights the screen for 4 seconds takes a little battery.",
 };
 
 interface Props {

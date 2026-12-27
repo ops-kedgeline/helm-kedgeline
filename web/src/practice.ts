@@ -1,5 +1,5 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what a press does.
-import { type Card, type DeviceEvent, MIC, type TodoPage, type Watch, barParts } from "../../shared/contract.ts";
+import { CONTROLS_DEFAULT, type Card, type Controls, type DeviceEvent, type Input, MIC, type TodoPage, type Watch, barParts, isTap, sendHint } from "../../shared/contract.ts";
 import { askLines, cardLines, confirmLines } from "./render.ts";
 
 export const CARD_S = 4;
@@ -63,6 +63,15 @@ export function next(look: Look | undefined): Step {
   return look.some ? { screen: DARK } : { screen: DARK, last: { ...look, some: true } };
 }
 
+/** What this does on this screen, or null for nothing. Any press of the button in the dark lights the bar, because
+ *  it wakes the glasses before they know which one it is. A tap never answers a question. */
+export function pressOf(screen: Screen, input: Input, controls: Controls): Press | null {
+  const kind = ({ none: null, next: "single", speak: "long", back: "double" } as const)[controls[input]];
+  if (screen.on === "nothing" && kind !== "long") return !isTap(input) || kind === "single" ? "single" : null;
+  if (isTap(input) && kind === "long" && (screen.on === "ask" || screen.on === "confirm")) return null;
+  return kind;
+}
+
 /** `talk`: whether a hold listens, for a card that came by itself. Otherwise the bar knows. */
 export function press(screen: Screen, kind: Press, talk = true): Step {
   if (screen.on === "clock" && kind === "double") return { screen: DARK };
@@ -107,12 +116,12 @@ export function untilHalfHour(now: Date): number {
   return half - ((now.getTime() - now.getTimezoneOffset() * 60_000) % half);
 }
 
-export function linesOn(screen: Screen): string[] {
+export function linesOn(screen: Screen, controls = CONTROLS_DEFAULT): string[] {
   if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait" || screen.on === "clock") return [];
-  if (screen.on === "talk") return [MIC, "press = send"];
+  if (screen.on === "talk") return [MIC, sendHint(controls)];
   if (screen.on === "card") return cardLines(screen.card.text);
   if (screen.on === "note") return screen.text.split("\n");
   if (screen.on === "todo") return screen.pages[screen.at].text.split("\n");
   const option = screen.card.options[screen.option];
-  return screen.on === "ask" ? askLines(screen.card.text, option) : confirmLines(option);
+  return screen.on === "ask" ? askLines(screen.card.text, option) : confirmLines(option, controls);
 }

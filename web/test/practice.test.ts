@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { type Card, MIC, WATCH_DEFAULT, type Watch, barParts } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, CHIME_S, DARK, GLANCE_S, type Screen, TALK_S, WATCH_S, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
+import { CONTROLS_DEFAULT, type Card, type Controls, INPUTS, MIC, WATCH_DEFAULT, type Watch, barParts } from "../../shared/contract.ts";
+import { ASK_S, CARD_S, CHIME_S, DARK, GLANCE_S, type Screen, TALK_S, WATCH_S, barOn, light, linesOn, open, past, press, pressOf, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
 
 const card = (fields: Partial<Card> = {}) => ({ id: "c", kind: "ask", text: "Ship it?", options: ["Yes", "No"], confirm: false, ...fields }) as Card;
 
@@ -17,7 +17,7 @@ it("keeps the times of the script on the glasses", () => {
   expect([light(card({ kind: "info" })), light(card())].map(secondsLit)).toEqual([CARD_S, ASK_S]);
 });
 
-const watch: Watch = { show: WATCH_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true };
+const watch: Watch = { show: WATCH_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, controls: CONTROLS_DEFAULT };
 
 it("a press goes through the options and then past the question, and only a hold answers", () => {
   const ask = light(card());
@@ -141,4 +141,22 @@ it("has no style that hits a whole log entry by its kind", () => {
   const kinds = [...readFileSync(new URL("../../shared/contract.ts", import.meta.url), "utf8").matchAll(/^ {4}\| "(\w+)"/gm)].map(([, kind]) => kind);
   expect(kinds).toContain("said");
   expect(kinds.filter((kind) => new RegExp(`(^|[\\s,])\\.${kind}\\b`, "m").test(css))).toEqual([]);
+});
+
+it("each press and tap does what the wearer chose, but a tap never answers", () => {
+  const on = (screen: Screen, controls: Partial<Controls> = {}) => INPUTS.map((input) => pressOf(screen, input, { ...CONTROLS_DEFAULT, ...controls }));
+  const info = light(card({ kind: "info" }));
+  expect(on(info)).toEqual(["single", "long", "double", null, "single", "double"]);
+  expect(on(info, { press: "speak", hold: "next", tap: "speak" })).toEqual(["long", "single", "double", "long", "single", "double"]);
+  // In the dark any press of the button lights the bar, but only the taps that go on do
+  expect(on(DARK)).toEqual(["single", "long", "single", null, "single", null]);
+  expect(on(DARK, { press: "none", tap: "speak" })).toEqual(["single", "long", "single", "long", "single", null]);
+  const ask = light(card({ confirm: true }));
+  for (const screen of [ask, press(ask, "long").screen]) expect(on(screen, { tap: "speak" })).toEqual(["single", "long", "double", null, "single", "double"]);
+});
+
+it("the glasses name the press that sends or confirms", () => {
+  const controls: Controls = { ...CONTROLS_DEFAULT, press: "back", hold: "next", double_press: "speak" };
+  expect(linesOn({ on: "talk" }, controls)).toEqual([MIC, "hold = send"]);
+  expect(linesOn(press(light(card({ confirm: true })), "long").screen, controls)).toEqual(["Send?", "Yes", "double press = yes"]);
 });

@@ -1,5 +1,5 @@
 // Draws what the glasses draw, pixel for pixel: the letters and layout in device/main.lua. No DOM in here.
-import { ASK_LINES, CARD_LINES, OPTION_MAX, SMALL, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, CONTROLS_DEFAULT, OPTION_MAX, SMALL, fit, toAscii, wrap, yesHint } from "../../shared/contract.ts";
 import text from "../../shared/text13.json";
 
 export const SIZE = 256;
@@ -14,8 +14,8 @@ export function askLines(question: string, option: string): string[] {
   return [...fit(toAscii(question), ASK_LINES), `> ${toAscii(option)}`];
 }
 
-export function confirmLines(option: string): string[] {
-  return ["Send?", toAscii(option), "hold = yes"];
+export function confirmLines(option: string, controls = CONTROLS_DEFAULT): string[] {
+  return ["Send?", toAscii(option), yesHint(controls)];
 }
 
 /** One byte per pixel, 1 where the green channel is lit. */

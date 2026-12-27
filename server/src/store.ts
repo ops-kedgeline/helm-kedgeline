@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { FEATURES, PHOTOS_KEPT, TODOS_MAX, WAKE_WORD, WATCH_DEFAULT, command, offsetMinutes, todoPages, wrap } from "../../shared/contract.ts";
+import { type Controls, FEATURES, INPUTS, PHOTOS_KEPT, TODOS_MAX, WAKE_WORD, WATCH_DEFAULT, command, isTap, offsetMinutes, todoPages, wrap } from "../../shared/contract.ts";
 import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Message, Photo, Status, Todo, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
@@ -50,6 +50,12 @@ interface Draft {
 }
 
 /** What was switched, or else its default. A switch that no longer exists is left out. */
+/** What each press and tap does now: taps nothing, unless they are switched on. */
+const controlsNow = (state: Pick<State, "watch" | "features">): Controls => {
+  const { controls } = { ...WATCH_DEFAULT, ...state.watch };
+  if (switches(state).taps) return controls;
+  return Object.fromEntries(INPUTS.map((input) => [input, isTap(input) ? "none" : controls[input]])) as Controls;
+};
 const switches = ({ features }: Pick<State, "features">): Features =>
   Object.fromEntries(Object.entries(FEATURES).map(([name, first]) => [name, features?.[name as Feature] ?? first])) as Features;
 
@@ -362,7 +368,7 @@ export function createStore(db: Db, clock: () => Date, helperReady = false) {
         );
         const show = { ...WATCH_DEFAULT, ...state.watch };
         const { agents, todo } = switches(state);
-        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: agents || todo };
+        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: agents || todo, controls: controlsNow(state) };
       }),
 
     status: () =>
@@ -378,6 +384,7 @@ export function createStore(db: Db, clock: () => Date, helperReady = false) {
           counts: rows[0],
           now_last_hour: await countLit(sql, now),
           features: switched(state),
+          controls: controlsNow(state),
         };
       }),
 

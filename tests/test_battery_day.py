@@ -70,7 +70,7 @@ def live_through(day, motion_every_s=MINUTE, **constants):
         else:
             glasses.at(when, lambda light=light: show(light["cards"][0], light["wearer"]))
     for when in range(30, 960 * MINUTE, motion_every_s):
-        glasses.at(when, glasses.move)
+        glasses.at(when, glasses.tap)
     glasses.at(960 * MINUTE - 1, lambda: None)  # up to the end of the day
     return glasses.run()
 

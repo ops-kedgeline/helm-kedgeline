@@ -48,7 +48,7 @@ def play(sequence, loses_wake):
         if what == "press":
             glasses.at(when, lambda kind=rest[0]: glasses.press(kind))
         elif what == "move":
-            glasses.at(when, glasses.move)
+            glasses.at(when, glasses.tap)
         elif what == "junk":
             if not is_real(rest[0]):
                 glasses.at(when, lambda packet=rest[0]: glasses.send(packet))

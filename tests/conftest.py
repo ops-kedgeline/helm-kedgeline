@@ -14,10 +14,11 @@ from bridge.messages import encode, encode_watch, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
-FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3)
+FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3, TAP_S=0.3)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
 SMALL = {bytes.fromhex(dots): name for name, dots in json.loads((ROOT / "shared/fixtures/small.json").read_text(encoding="utf-8")).items()}
+CONTROLS = dict(press="next", hold="speak", double_press="back", tap="none", double_tap="none", triple_tap="none")
 ROWS = dict(time=True, battery=True, waiting=True, hours24=True, chime=True)
 
 
@@ -60,9 +61,9 @@ def ask(text, *options, confirm=False):
     return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
 
 
-def watch(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, **show):
+def watch(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
     """The server's reply to a press. By default Thu 24 Dec 2026, 21:41:30."""
-    return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards, "talk": talk}
+    return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards, "talk": talk, "controls": CONTROLS | controls}
 
 
 class Glasses:
@@ -182,6 +183,10 @@ class Glasses:
 
     def press(self, kind="single"):
         getattr(self.emu, f"inject_button_{kind}")()
+
+    def tap(self, kind="single"):
+        """On the frame."""
+        self.emu.inject_imu_tap(kind)
 
     def hold(self):
         time.sleep(0.4)  # HOLD_S in FAST, so that the hold counts as begun after lighting up

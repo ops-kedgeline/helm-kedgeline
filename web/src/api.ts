@@ -1,4 +1,4 @@
-import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Photo, Status, Todo, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Photo, Status, Todo, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface Hook {
@@ -14,6 +14,7 @@ export interface ServerStatus {
   counts: { queued: number; held: number; open_asks: number };
   now_last_hour: number;
   features: Features;
+  controls: Controls; // what counts now
   off_in_s: number | null; // null = it does not turn itself off
 }
 

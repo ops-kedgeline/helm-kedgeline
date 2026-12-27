@@ -83,8 +83,9 @@ class SimulatedGlasses:
         if not self._down:
             self._events.put(Event(f"button_{kind}"))
 
-    def move(self):
-        self._events.put(Event("imu_tap", "single"))
+    def tap(self, kind="single"):
+        """On the frame. A knock feels the same to the sensor."""
+        self._events.put(Event("imu_tap", kind))
 
     def run(self):
         """Until nothing is planned and the glasses are asleep."""

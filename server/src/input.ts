@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, COLS, FEATURES, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, TODO_LINES, TODO_MAX, TODOS_MAX, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, COLS, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, TODO_LINES, TODO_MAX, TODOS_MAX, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -74,8 +74,14 @@ export const Gate = z.strictObject({
   max_now_per_hour: z.int().min(0).max(1000),
 });
 
+const controls = z
+  .strictObject(Object.fromEntries(INPUTS.map((input) => [input, z.enum(MOVES)])) as Record<keyof Controls, z.ZodEnum<{ [M in (typeof MOVES)[number]]: M }>>)
+  .superRefine((chosen, context) => {
+    const problem = controlsProblem(chosen);
+    if (problem) context.addIssue({ code: "custom", message: problem });
+  });
 export const Watch = z
-  .strictObject({ time: z.boolean(), hours24: z.boolean(), battery: z.boolean(), waiting: z.boolean(), chime: z.boolean(), timezone })
+  .strictObject({ time: z.boolean(), hours24: z.boolean(), battery: z.boolean(), waiting: z.boolean(), chime: z.boolean(), timezone, controls })
   .refine((show) => show.time || show.battery || show.waiting, "must show at least one thing");
 
 const features = Object.keys(FEATURES) as [Feature, ...Feature[]];

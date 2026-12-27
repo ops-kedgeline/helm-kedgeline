@@ -1,4 +1,4 @@
-import type { Card, Feature, LogEntry } from "../../shared/contract.ts";
+import type { Input, Card, Feature, LogEntry } from "../../shared/contract.ts";
 
 /** "just now", "4 min", "3 h", "2 days" */
 export function span(ms: number): string {
@@ -70,7 +70,9 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", helper: "Helm's own agent" };
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", helper: "Helm's own agent", taps: "Taps on the frame" };
+
+export const INPUT_NAMES: Record<Input, string> = { press: "Press", hold: "Hold", double_press: "Press twice", tap: "Tap", double_tap: "Tap twice", triple_tap: "Tap three times" };
 
 export interface Line {
   words: string;
@@ -117,7 +119,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
     case "gate":
       return { words: "You changed what may light up.", said: null, remark: null };
     case "watch":
-      return { words: "You set the watch.", said: null, remark: null };
+      return { words: "You changed how the glasses work.", said: null, remark: null };
     case "feature": {
       const [feature, state] = (note ?? "").split(" ");
       return { words: `You switched ${FEATURE_NAMES[feature as Feature] ?? feature} ${state}.`, said: null, remark: null };

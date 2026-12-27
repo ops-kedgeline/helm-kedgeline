@@ -150,3 +150,25 @@ def test_an_empty_list_and_a_list_that_is_off(server, bridge):
     assert shows(bridge, "Nothing to do")
     say(bridge, "Add rope")
     assert call(f"{server}/v1/messages/next?wait=5")["message"]["todo"] == {"list": [], "on": []}
+
+
+def test_controls_chosen_on_the_website_work_on_the_frame(server, bridge):
+    halo, url = bridge.emulator, f"{server}/v1/watch"
+    chosen = {"press": "next", "hold": "back", "double_press": "speak", "tap": "next", "double_tap": "speak", "triple_tap": "back"}
+    call(url, call(url) | {"controls": chosen}, method="PUT")
+    halo.inject_button_single()  # the glasses take the choice over with the bar
+    assert wait_for(lambda: not dark(halo)) and wait_for(lambda: dark(halo), 10)
+    halo.inject_imu_tap("single")
+    time.sleep(1)
+    assert dark(halo), "taps are switched off"
+    switch_on(server, "taps")
+    halo.inject_button_single()
+    assert wait_for(lambda: not dark(halo)) and wait_for(lambda: dark(halo), 10)
+    time.sleep(1)
+    halo.inject_imu_tap("single")  # the emulator loses the event that wakes it
+    time.sleep(0.05)
+    halo.inject_imu_tap("single")
+    assert wait_for(lambda: not dark(halo))
+    time.sleep(1.5)
+    halo.inject_imu_tap("triple")
+    assert wait_for(lambda: dark(halo), 1), "well before the bar goes out by itself"

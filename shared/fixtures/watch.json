@@ -7,14 +7,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 1,
       "cards": 3,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "21:41",
@@ -29,14 +45,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "21:41",
@@ -51,14 +83,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": -300,
       "questions": 2,
       "cards": 0,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "4:41",
@@ -73,14 +121,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798762050,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
       "battery": 7,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "12:07",
@@ -95,14 +159,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1835461230,
       "offset_min": 345,
       "questions": 0,
       "cards": 1,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "00:05",
@@ -117,14 +197,30 @@
         "battery": true,
         "waiting": true,
         "chime": true,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1772341170,
       "offset_min": -300,
       "questions": 100,
       "cards": 250,
       "battery": 100,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "23:59",
@@ -139,14 +235,30 @@
         "battery": false,
         "waiting": false,
         "chime": false,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "9:41",
@@ -161,14 +273,30 @@
         "battery": false,
         "waiting": true,
         "chime": false,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 99,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "",
@@ -183,14 +311,30 @@
         "battery": true,
         "waiting": false,
         "chime": false,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "",
@@ -205,14 +349,30 @@
         "battery": false,
         "waiting": true,
         "chime": false,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "controls": {
+          "press": "next",
+          "hold": "speak",
+          "double_press": "back",
+          "tap": "none",
+          "double_tap": "next",
+          "triple_tap": "back"
+        }
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
       "battery": 85,
-      "talk": true
+      "talk": true,
+      "controls": {
+        "press": "next",
+        "hold": "speak",
+        "double_press": "back",
+        "tap": "none",
+        "double_tap": "next",
+        "triple_tap": "back"
+      }
     },
     "bar": [
       "",

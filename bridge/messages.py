@@ -2,6 +2,8 @@
 
 CARD, ASK, WATCH, PAGE, EVENT = 0x0A, 0x0B, 0x0C, 0x0D, 0x20
 WATCH_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
+INPUTS = ("press", "hold", "double_press", "tap", "double_tap", "triple_tap")  # both as in shared/contract.ts
+MOVES = ("none", "next", "speak", "back")
 SEPARATOR = b"\x1f"
 ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
@@ -17,11 +19,12 @@ def encode(seq: int, card: dict) -> bytes:
 
 
 def encode_watch(watch: dict) -> bytes:
-    """What the glasses need for their top bar."""
+    """What the glasses need for their top bar, and what each press and tap does: one digit each."""
     settings = watch["show"] | {"talk": watch["talk"]}
     flags = sum(bit for name, bit in WATCH_FLAGS.items() if settings[name])
     numbers = (watch["utc"], watch["offset_min"], watch["questions"], watch["cards"])
-    return _packet(WATCH, bytes([flags]) + " ".join(map(str, numbers)).encode())
+    moves = "".join(str(MOVES.index(watch["controls"][name])) for name in INPUTS)
+    return _packet(WATCH, bytes([flags]) + " ".join(map(str, (*numbers, moves))).encode())
 
 
 def _ascii(text: str, limit: int) -> bytes:

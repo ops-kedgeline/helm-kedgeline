@@ -50,6 +50,28 @@ export interface GateSettings {
   max_now_per_hour: number;
 }
 
+/** What the wearer can do with a hand, in the order the glasses get them: the button, then taps on the frame. */
+export const INPUTS = ["press", "hold", "double_press", "tap", "double_tap", "triple_tap"] as const;
+export type Input = (typeof INPUTS)[number];
+/** What one of them does. The glasses get its place in this list.
+ *  next = on to the next one, option or page; speak = talk, or choose an answer; back = out. */
+export const MOVES = ["none", "next", "speak", "back"] as const;
+export type Move = (typeof MOVES)[number];
+export type Controls = Record<Input, Move>;
+export const CONTROLS_DEFAULT: Controls = { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "next", triple_tap: "back" };
+/** A knock counts as a tap, so a tap never answers a question. */
+export const isTap = (input: Input) => input.endsWith("tap");
+
+/** The first one that does this, or one of these. */
+export const inputFor = (controls: Controls, ...moves: Move[]) => INPUTS.find((input) => moves.includes(controls[input]));
+
+/** Why the glasses could not be used like this, or null. */
+export function controlsProblem(controls: Controls): string | null {
+  if (!INPUTS.some((input) => !isTap(input) && controls[input] === "speak")) return "The button needs a way to speak and choose. Taps can't answer questions.";
+  if (!INPUTS.some((input) => !isTap(input) && controls[input] === "next")) return "The button needs a way to go to the next one.";
+  return null;
+}
+
 /** The watch: what a press on the dark glasses shows first. At least one row is on. */
 export interface WatchSettings {
   time: boolean;
@@ -58,11 +80,12 @@ export interface WatchSettings {
   waiting: boolean; // how many questions and cards wait
   chime: boolean; // the time lights up by itself at every full and half hour
   timezone: string; // IANA name
+  controls: Controls; // as chosen, also while taps are switched off
 }
-export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC" };
+export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, todo: false, helper: false };
+export const FEATURES = { agents: true, webhooks: true, todo: false, helper: false, taps: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
@@ -74,7 +97,8 @@ export interface Watch {
   questions: number; // open ones a further press can bring up
   cards: number; // held for the next look
   battery: number | null; // as last reported; the glasses use their own reading
-  talk: boolean; // holding the button listens: agents or the to-do list are on
+  talk: boolean; // speaking is possible: agents or the to-do list are on
+  controls: Controls; // what counts now: taps do nothing while they are switched off
 }
 
 export type DeviceEvent = { event_id: string } & (
@@ -306,6 +330,11 @@ export const SMALL: Record<string, string> = {
 
 /** The microphone, among the letters of a card. Agents can't send it: it is not ASCII they can write. */
 export const MIC = "\x7f";
+
+/** The last line while the wearer speaks, and when a question asks to confirm. device/main.lua writes the same. */
+const named = (input = "press") => input.replace("_", " ");
+export const sendHint = (controls: Controls) => `${named(inputFor(controls, "next", "speak"))} = send`;
+export const yesHint = (controls: Controls) => `${named(inputFor(controls, "speak"))} = yes`;
 
 /** The top bar in words, for those who can't see the pictures. */
 export function inWords(bar: string[]): string {

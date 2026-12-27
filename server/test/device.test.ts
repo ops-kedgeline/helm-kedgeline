@@ -115,6 +115,7 @@ test("status: battery, last seen and counts", async () => {
     counts: { queued: 0, held: 0, open_asks: 0 },
     now_last_hour: 0,
     features: FEATURES,
+    controls: { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "none", triple_tap: "none" },
     off_in_s: null,
   });
   const ask = await t.ask();
@@ -127,6 +128,7 @@ test("status: battery, last seen and counts", async () => {
     counts: { queued: 1, held: 1, open_asks: 2 },
     now_last_hour: 2,
     features: FEATURES,
+    controls: { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "none", triple_tap: "none" },
     off_in_s: null,
   });
 });

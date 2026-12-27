@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONTROLS_DEFAULT } from "../../shared/contract.ts";
 import { MockServer } from "../mock/api.ts";
 import { REPORT_MS } from "../src/activity.tsx";
 import { App } from "../src/app.tsx";
@@ -524,8 +525,34 @@ describe("glasses", () => {
     expect(preview()).toBe(`Glasses show: ${there}, 1 waiting`);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo" });
+    expect(mock.watch).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo", controls: CONTROLS_DEFAULT });
     expect(mock.log.at(-1)!.what).toBe("watch");
+  });
+
+  it("lets every press and tap be chosen, while the button can still do what it must", async () => {
+    mock.features = { ...mock.features, taps: true };
+    open("glasses");
+    await waitFor(() => expect(screen.getByLabelText("Tap")).toHaveProperty("disabled", false));
+    expect(screen.queryByRole("button", { name: "Use the standard controls" })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Hold"), "Back");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The button needs a way to speak and choose. Taps can't answer questions.");
+    expect(mock.watch.controls).toEqual(CONTROLS_DEFAULT);
+    await user.selectOptions(screen.getByLabelText("Press twice"), "Speak");
+    await user.selectOptions(screen.getByLabelText("Tap"), "Speak");
+    await user.selectOptions(screen.getByLabelText("Tap three times"), "Nothing");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
+    expect(mock.watch.controls).toEqual({ press: "next", hold: "back", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "none" });
+    await user.click(screen.getByRole("button", { name: "Use the standard controls" }));
+    expect(screen.getByLabelText("Hold")).toHaveProperty("value", "speak");
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
+  });
+
+  it("says where to switch taps on, and keeps their choices meanwhile", async () => {
+    open("glasses");
+    expect(await screen.findByLabelText("Tap twice")).toMatchObject({ disabled: true, value: "next" });
+    expect(screen.getByText(/^Taps are off\. Switch them on/).querySelector("a")!.getAttribute("href")).toBe("#/events");
   });
 
   it("offers this browser's timezone, and undoes", async () => {
@@ -933,11 +960,11 @@ describe("menu and switches", () => {
   it("switches at once, and hides the webhooks while they are off", async () => {
     open("events");
     expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
-    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks", "To-do list", "Helm's own agent"]);
+    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks", "To-do list", "Helm's own agent", "Taps on the frame"]);
     await user.click(screen.getByRole("switch", { name: "Webhooks" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Your webhooks" })).toBeNull());
     expect(screen.getByRole("switch", { name: "Webhooks" })).toHaveProperty("checked", false);
-    expect(mock.features).toEqual({ agents: true, webhooks: false, todo: false, helper: false });
+    expect(mock.features).toEqual({ agents: true, webhooks: false, todo: false, helper: false, taps: false });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "webhooks off" });
     await user.click(screen.getByRole("switch", { name: "Webhooks" }));
     expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();

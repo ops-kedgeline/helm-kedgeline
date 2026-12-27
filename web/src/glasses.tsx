@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { WATCH_DEFAULT, type Watch, type WatchSettings, barParts, offsetMinutes } from "../../shared/contract.ts";
+import { CONTROLS_DEFAULT, type Controls, INPUTS, type Input, MOVES, type Move, WATCH_DEFAULT, type Watch, type WatchSettings, barParts, controlsProblem, isTap, offsetMinutes } from "../../shared/contract.ts";
 import { type Api, type ServerStatus, reason } from "./api.ts";
-import { ago, fullTime } from "./format.ts";
+import { INPUT_NAMES, ago, fullTime } from "./format.ts";
 import { Preview } from "./preview.tsx";
 import { HERE, ZoneField } from "./zone-field.tsx";
 
@@ -11,7 +11,9 @@ const ROWS: [keyof WatchSettings & ("time" | "battery" | "waiting"), string][] =
   ["waiting", "Questions and cards waiting"],
 ];
 
-const NOTHING: Watch = { show: { ...WATCH_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true };
+const NOTHING: Watch = { show: { ...WATCH_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true, controls: CONTROLS_DEFAULT };
+
+const MOVE_NAMES: Record<Move, string> = { none: "Nothing", next: "Next", speak: "Speak", back: "Back" };
 
 /** The glasses as they would light up right now, and how they are doing. */
 function Stage({ watch, show, now, status }: { watch: Watch; show: WatchSettings; now: number; status: ServerStatus | null }) {
@@ -32,6 +34,32 @@ function Status({ device: { battery, last_seen_at: seen }, now }: { device: Serv
       </li>
       <li title={seen ? fullTime(seen) : undefined}>{seen ? `Seen ${ago(seen, now)}` : "Not seen yet"}</li>
     </ul>
+  );
+}
+
+/** What each press and tap does. */
+function ControlFields({ controls, taps, onChange }: { controls: Controls; taps: boolean; onChange: (controls: Controls) => void }) {
+  const field = (input: Input) => (
+    <label key={input} className="field">{INPUT_NAMES[input]}
+      <select value={controls[input]} disabled={isTap(input) && !taps} onChange={(e) => onChange({ ...controls, [input]: e.target.value as Move })}>
+        {MOVES.map((move) => <option key={move} value={move}>{MOVE_NAMES[move]}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <fieldset className="options">
+        <legend>The button</legend>
+        <div className="fields">{INPUTS.filter((input) => !isTap(input)).map(field)}</div>
+        <p className="hint">Speak also chooses the answer to a question. While the glasses are dark, any press lights them up. Let go of a hold after a second: at two seconds the glasses switch off.</p>
+      </fieldset>
+      <fieldset className="options">
+        <legend>Taps on the frame</legend>
+        <div className="fields">{INPUTS.filter(isTap).map(field)}</div>
+        <p className="hint">{taps ? "A knock can count as a tap, so taps never answer a question." : <>Taps are off. Switch them on in the <a href="#/events">Event manager</a>.</>}</p>
+      </fieldset>
+      {JSON.stringify(controls) !== JSON.stringify(CONTROLS_DEFAULT) && <button type="button" className="quiet" onClick={() => onChange(CONTROLS_DEFAULT)}>Use the standard controls</button>}
+    </>
   );
 }
 
@@ -95,6 +123,8 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!ROWS.some(([name]) => show![name])) return setProblem("Choose at least one thing to show.");
+    const wrong = controlsProblem(show!.controls);
+    if (wrong) return setProblem(wrong);
     setBusy(true);
     setProblem("");
     try {
@@ -112,7 +142,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
     <div className="studio glasses">
       <Stage watch={current} show={show} now={now} status={status} />
       <form onSubmit={submit} noValidate>
-        <p className="hint">Press the button and this lights up for 4 seconds. Press again for each question or card that waits.</p>
+        <p className="hint">Press the button and this lights up for 4 seconds. Go on to see each question or card that waits.</p>
         <fieldset className="options">
           <legend>Show</legend>
           {ROWS.map(([name, label]) => (
@@ -130,6 +160,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
           </label>
           <p className="hint">That takes about 1% of the battery a day. The glasses stay dark otherwise.</p>
         </fieldset>
+        <ControlFields controls={show.controls} taps={status?.features.taps ?? false} onChange={(controls) => change({ controls })} />
         <label className="field">Clock
           <select value={show.hours24 ? "24" : "12"} onChange={(e) => change({ hours24: e.target.value === "24" })}>
             <option value="24">24 hours (18:30)</option>

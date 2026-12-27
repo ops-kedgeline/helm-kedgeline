@@ -1,6 +1,6 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, CARD_LINES, SMALL, WATCH_DEFAULT, type Watch, fit, toAscii, barParts, wrap } from "./contract.ts";
+import { ASK_LINES, CARD_LINES, CONTROLS_DEFAULT, SMALL, WATCH_DEFAULT, type Watch, fit, toAscii, barParts, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
@@ -24,7 +24,7 @@ writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(c
 // Each at half past a minute, so that a slow test still sees the same time
 const at = (iso: string) => Date.parse(iso) / 1000;
 const all = WATCH_DEFAULT;
-const none = { time: false, hours24: false, battery: false, waiting: false, chime: false, timezone: "UTC" };
+const none = { time: false, hours24: false, battery: false, waiting: false, chime: false, timezone: "UTC", controls: CONTROLS_DEFAULT };
 const watches: Partial<Watch>[] = [
   { questions: 1, cards: 3 },
   {},
@@ -38,7 +38,7 @@ const watches: Partial<Watch>[] = [
   { show: { ...none, waiting: true } }, // the bar is never empty
 ];
 const drawn = watches.map((given) => {
-  const watch: Watch = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, talk: true, ...given };
+  const watch: Watch = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, talk: true, controls: CONTROLS_DEFAULT, ...given };
   return { watch, bar: barParts(watch) };
 });
 writeFileSync(new URL("./fixtures/watch.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");

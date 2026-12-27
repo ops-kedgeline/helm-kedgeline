@@ -240,7 +240,8 @@ def test_packets_match_the_contract():
     assert encode(7, full)[4:].decode() == full["text"], "eight full lines are not cut"
     assert len(encode(7, page("x" * 500))) <= 200
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
-    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x14\x3e1798148490 -300 1 3"
+    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x1b\x3e1798148490 -300 1 3 123000"
+    assert encode_watch(watch(controls={"press": "speak", "hold": "back", "double_press": "none", "tap": "next", "double_tap": "back", "triple_tap": "speak"})).endswith(b" 230132")
     assert parse(b"\x20glance") == ("glance",)
     assert parse(b"\x20said 7") == ("said", 7)
     assert parse(b"\x20watch 85") == ("watch", 85)

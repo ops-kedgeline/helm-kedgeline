@@ -2,11 +2,13 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, ICON, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICON, type Watch, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
-import watches from "../../shared/fixtures/watch.json";
+import drawn from "../../shared/fixtures/watch.json";
 import cases from "./reference/cases.json";
+
+const watches = drawn as { watch: Watch; bar: string[] }[]; // JSON knows only strings
 
 /** The lit pixels as rows of # and . cut to the area that holds them. */
 function picture(pixels: Uint8Array): { left: number; top: number; rows: string[] } {

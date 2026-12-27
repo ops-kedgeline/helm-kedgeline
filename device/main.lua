@@ -6,6 +6,7 @@
 -- A press in the dark lights the bar across the top. Each further press goes past what is
 -- on the screen, to the next one that waits, or scrolls the to-do list. Holding it on the bar
 -- listens for a command, and on a card or the list it replies. A double press goes back, or out.
+-- The wearer can swap these three, and give them to taps on the frame as well.
 -- The phone turns the voice into words, and the server decides what they mean.
 -- At every full and half hour the time lights up by itself, from the glasses' own clock.
 --
@@ -23,6 +24,7 @@ local CHECK_S = 0       -- timed wake for iPhone notifications; 0 = off
 local HOLD_S = 1        -- a long press takes at least this long
 local CLICK_S = 0.4     -- a short press is reported this long after it began, or later
 local LATE_S = 1.5      -- a hold reported this soon after the light went out was meant for what was lit
+local TAP_S = 1.2       -- taps are reported this long after the first one: the chip waits for a third
 local WAKE_S = 1        -- the press that woke Halo is reported this soon after its release
 local BRIGHTNESS = 25   -- percent; Halo's default is 50. Tune on real glasses
 local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone decides
@@ -79,10 +81,17 @@ local TIME, TALK, BATTERY, WAITING, HOURS24, CHIME = 1, 2, 4, 8, 16, 32 -- what 
 
 local pending, last_seq = nil, nil -- message to show next, newest seq seen
 local last                         -- the last info card
+-- What each input does: 'single' = on to the next one, 'long' = speak or choose, 'double' = back, nil = nothing.
+-- In the order of INPUTS in shared/contract.ts. The phone says if the wearer chose differently
+local INPUTS = { 'press', 'hold', 'double press', 'tap', 'double tap', 'triple tap' }
+local TOOK = { CLICK_S, HOLD_S, CLICK_S, TAP_S, TAP_S, TAP_S } -- an input began at least this long before its report
+local KINDS = { 'single', 'long', 'double' }
+local moves = { 'single', 'long', 'double' }
+local asking = false               -- a question is on, and a tap can't answer it
 local heard = false                -- a message arrived since the last standby
 local press                        -- the press that a lit screen is waiting for
 local lit_at                       -- tick at which the screen was lit; nil = dark
-local pressed                      -- how the button was pressed while dark
+local pressed                      -- what a press or tap while dark asked for
 local late = false                 -- the light just went out, and a hold may still be under way
 local bare = false                 -- nothing is lit but the bar
 local looking = false              -- the wearer pressed for this light, so the bar is up
@@ -111,6 +120,13 @@ local function send(words)
 end
 
 -- Text -------------------------------------------------------------------
+
+-- The first input that does this, or the other. As in shared/contract.ts
+local function input_for(kind, other)
+    for i, name in ipairs(INPUTS) do
+        if moves[i] and (moves[i] == kind or moves[i] == other) then return name end
+    end
+end
 
 -- Same result as fit() in shared/contract.ts
 local function fit(text, max)
@@ -261,7 +277,7 @@ end
 -- card or page they reply to, or 0. A message that comes meanwhile waits. True if a double press
 -- dropped it
 local function talk(seq)
-    light({ MIC, 'press = send' })
+    light({ MIC, input_for('single', 'long') .. ' = send' })
     send('talk ' .. seq)
     if wait_press(TALK_S, true) == 'double' then
         send('hush ' .. seq)
@@ -294,15 +310,16 @@ local function show_ask(ask)
     local lines = fit(ask.text, ASK_LINES)
     local row, choice, key = #lines + 1, 1, nil
     lines[row] = '> ' .. ask.options[choice]
+    asking = true
     light(lines)
     while true do
         key = wait_here(ASK_S)
         if key == 'single' and choice < #ask.options then
             choice = choice + 1
             lines[row] = '> ' .. ask.options[choice]
-            draw(lines, row)
+            if lit_at then draw(lines, row) else light(lines) end -- a late one brings the light back
         elseif key == 'long' and ask.confirm then
-            light({ 'Send?', ask.options[choice], 'hold = yes' })
+            light({ 'Send?', ask.options[choice], input_for('long') .. ' = yes' })
             key = wait_here(ASK_S) or 'later'
             if key == 'long' or key == 'later' then break end
             light(lines) -- any other press is back
@@ -310,6 +327,7 @@ local function show_ask(ask)
             break -- past the last option is past the ask
         end
     end
+    asking = false
     if key == 'long' then send(('answer %d %d'):format(ask.seq, choice - 1))
     elseif key then send('later ' .. ask.seq)
     else send('timeout ' .. ask.seq) end
@@ -387,13 +405,14 @@ frame.bluetooth.receive_callback(function(data)
         end
         if #message.options == 0 then return end
     elseif code == WATCH then
-        local utc, minutes, asks, infos = data:sub(5):match('^(%d+) (-?%d+) (%d+) (%d+)$')
+        local utc, minutes, asks, infos, chosen = data:sub(5):match('^(%d+) (-?%d+) (%d+) (%d+) (%d%d%d%d%d%d)$')
         if not utc then return end
         heard = true
         frame.time.zone('+00:00') -- the offset comes with the message, and changes with summer time
         frame.time.utc(tonumber(utc))
         show, offset, questions, cards = data:byte(4), minutes * 60, tonumber(asks), tonumber(infos)
         left = questions + cards
+        for i = 1, #INPUTS do moves[i] = KINDS[tonumber(chosen:sub(i, i))] end
         return
     else
         return
@@ -405,27 +424,35 @@ frame.bluetooth.receive_callback(function(data)
     end
 end)
 
-local function on_press(kind)
-    local held = kind == 'long' and HOLD_S * 10 or 0
-    -- The press that woke Halo already lit the bar: it is not an answer
-    local waking = woke_at and ticks - woke_at <= WAKE_S * 10 + held
-    woke_at = nil
-    if waking then
-        if kind == 'long' and looking and bare then press = kind end -- it was held from the dark on
-        return
+-- `input` is a place in INPUTS. The first three are the button, the rest are taps
+local function on_press(input)
+    local kind, tap = moves[input], input > 3
+    if not tap then
+        -- The press that woke Halo already lit the bar, whatever it does: it is not an answer
+        local waking = woke_at and ticks - woke_at <= (WAKE_S + (input == 2 and HOLD_S or 0)) * 10
+        woke_at = nil
+        if waking then
+            if kind == 'long' and looking and bare then press = kind end -- it was meant from the dark on
+            return
+        end
+        if not lit_at then early = true end
     end
-    if late and kind == 'long' then
+    if not kind or tap and kind == 'long' and asking then return end
+    if late and (tap or input == 2 or kind == 'long') then
         press = kind
     elseif not lit_at then
-        early = true
         if kind ~= 'double' then pressed = kind end
-    elseif ticks - lit_at >= math.max(held, CLICK_S * 10) then -- else it began before this was lit
+    elseif ticks - lit_at >= TOOK[input] * 10 then -- else it began before this was lit
         press = press or kind
     end
 end
-for _, kind in ipairs({ 'single', 'double', 'long' }) do
-    frame.button[kind](function() on_press(kind) end)
+for i, name in ipairs({ 'single', 'long', 'double' }) do
+    frame.button[name](function() on_press(i) end)
 end
+-- Listening costs nothing extra: in standby the chip looks for taps in any case. Without a working
+-- sensor the button still does everything
+local TAPS = { single = 4, double = 5, triple = 6 }
+pcall(frame.imu.tap_callback, function(name) on_press(TAPS[name]) end)
 
 -- iPhone notifications ---------------------------------------------------
 -- They do not wake Halo, so it looks for them every CHECK_S seconds.
@@ -489,6 +516,8 @@ local function rest()
     if source == 'button' then
         pressed = pressed or 'single'
         if not early then woke_at = ticks end
+    elseif source == 'imu' and (moves[4] or moves[5] or moves[6]) then
+        nap() -- time for the callback
     elseif source == 'ble' and not heard then
         send('awake')
         for _ = 1, 10 do
@@ -498,7 +527,8 @@ local function rest()
     end
     -- Whatever woke it. Not if the clock was just set far ahead, or if there is something else to show
     if due and not pending and not pressed and frame.time.utc() >= due and frame.time.utc() < due + 60 then chime() end
-    -- 'imu' (a tap or a knock) and any other 'timeout' go straight back to standby
+    -- 'imu': the callback says which tap it was, if that does anything. Else it goes straight back to
+    -- standby, as after any other 'timeout'
 end
 
 dark()
