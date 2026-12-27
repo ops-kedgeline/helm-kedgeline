@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { type Card, WATCH_DEFAULT } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, DARK, light, linesOn, press, type Screen, WATCH_S, secondsLit, timeUp } from "../src/practice.ts";
+import { type Card, MIC, WATCH_DEFAULT, type Watch, barParts } from "../../shared/contract.ts";
+import { ASK_S, CARD_S, CHIME_S, DARK, type Screen, TALK_S, WATCH_S, barOn, light, linesOn, open, past, press, secondsLit, timeUp, untilHalfHour } from "../src/practice.ts";
 
 const card = (fields: Partial<Card> = {}) => ({ id: "c", kind: "ask", text: "Ship it?", options: ["Yes", "No"], confirm: false, ...fields }) as Card;
 
@@ -11,16 +11,21 @@ it("keeps the times of the script on the glasses", () => {
   expect(lua).toContain(`local CARD_S = ${CARD_S} `);
   expect(lua).toContain(`local ASK_S = ${ASK_S} `);
   expect(lua).toContain(`local WATCH_S = ${WATCH_S} `);
+  expect(lua).toContain(`local TALK_S = ${TALK_S} `);
+  expect(lua).toContain(`local CHIME_S = ${CHIME_S} `);
   expect([light(card({ kind: "info" })), light(card())].map(secondsLit)).toEqual([CARD_S, ASK_S]);
 });
 
-it("only a hold answers, and options go round", () => {
+const watch: Watch = { show: WATCH_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true };
+
+it("a press goes through the options and then past the question, and only a hold answers", () => {
   const ask = light(card());
   const second = press(ask, "single").screen;
   expect(linesOn(second)).toEqual(["Ship it?", "> No"]);
-  expect(press(second, "single")).toEqual({ screen: ask });
+  const later = { screen: DARK, report: { type: "later", card_id: "c" } };
+  expect(press(second, "single")).toEqual(later);
   expect(press(second, "long")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
-  expect(press(ask, "double")).toEqual({ screen: DARK, report: { type: "later", card_id: "c" } });
+  expect(press(ask, "double")).toEqual(later);
   expect(timeUp(ask)).toEqual({ screen: DARK, report: { type: "timeout", card_id: "c" } });
 });
 
@@ -33,20 +38,71 @@ it("a question to confirm needs a second hold, and anything else puts it off", (
   }
 });
 
-it("any press puts a card out, and any press in the dark lights the watch", () => {
-  const info: Screen = light(card({ kind: "info", text: "Hello" }));
-  expect(linesOn(info)).toEqual(["Hello"]);
-  for (const kind of ["single", "long", "double"] as const) expect(press(info, kind)).toEqual({ screen: DARK });
+it("a press goes past a card that came by itself, and a press in the dark lights the bar", () => {
+  const info = light(card({ kind: "info", text: "Hello" }));
+  expect([linesOn(info), barOn(info)]).toEqual([["Hello"], []]);
+  for (const kind of ["single", "double"] as const) {
+    expect(press(info, kind)).toEqual({ screen: DARK });
+    expect(press(DARK, kind)).toEqual({ screen: DARK, look: true });
+  }
   expect(timeUp(info)).toEqual({ screen: DARK });
-  for (const kind of ["single", "long", "double"] as const) expect(press(DARK, kind)).toEqual({ screen: DARK, look: true });
-  expect(linesOn(DARK)).toEqual([]);
+  expect([linesOn(DARK), barOn(DARK)]).toEqual([[], []]);
 });
 
-it("a short press on the watch goes on to what waits, and it goes out by itself", () => {
-  const watch: Screen = { on: "watch", watch: { show: WATCH_DEFAULT, utc: 1798148490, offset_min: 0, questions: 0, cards: 2, battery: 85 } };
-  expect(linesOn(watch)).toEqual(["21:41"]);
-  expect(secondsLit(watch)).toBe(WATCH_S);
-  expect(press(watch, "single")).toEqual({ screen: DARK, glance: true });
-  for (const kind of ["long", "double"] as const) expect(press(watch, kind)).toEqual({ screen: DARK });
-  expect(timeUp(watch)).toEqual({ screen: DARK });
+it("each press brings the next one that waits, below the bar, until none is left", () => {
+  const bar = open(watch);
+  expect(barOn(bar)).toEqual(barParts(watch));
+  expect([linesOn(bar), secondsLit(bar)]).toEqual([[], WATCH_S]);
+  expect(press(bar, "single")).toEqual({ screen: bar, glance: bar.look });
+  expect(press(bar, "double")).toEqual({ screen: DARK });
+  expect(timeUp(bar)).toEqual({ screen: DARK });
+
+  let look = past(bar.look, card());
+  expect([look.left, look.seen, look.watch.questions]).toEqual([2, ["c"], 1]); // it still waits for an answer
+  expect(press(press(light(card(), look), "single").screen, "single")).toEqual({ screen: { on: "bar", look }, glance: look, report: { type: "later", card_id: "c" } });
+  const info = card({ kind: "info", id: "i" });
+  look = past(past(look, info), info);
+  expect([look.left, look.seen, look.watch.cards]).toEqual([0, ["c"], 0]);
+  expect(barOn(light(info, look))).toEqual(barParts({ ...watch, cards: 0 }));
+  expect(press(light(info, look), "single")).toEqual({ screen: DARK });
+  const { look: empty } = open({ ...watch, questions: 0, cards: 0 });
+  expect(press({ on: "bar", look: empty }, "single")).toEqual({ screen: DARK, last: { ...empty, some: true } });
+});
+
+it("a hold talks: something new, or a reply to the card on the screen", () => {
+  const { look } = open(watch);
+  const info = card({ kind: "info" });
+  expect(press(DARK, "long")).toEqual({ screen: { on: "talk" }, look: true });
+  expect(press({ on: "bar", look }, "long")).toEqual({ screen: { on: "talk", look } });
+  const reply = press(light(info, look), "long").screen;
+  expect(reply).toEqual({ on: "talk", card: info, look });
+  expect([linesOn(reply), secondsLit(reply)]).toEqual([[MIC, "press = send"], TALK_S]);
+  for (const step of [press(reply, "single"), timeUp(reply)]) expect(step).toEqual({ screen: DARK, said: { card: info } });
+  expect(press(reply, "double")).toEqual({ screen: DARK });
+  const off = { ...look, watch: { ...watch, talk: false } };
+  expect(press({ on: "bar", look: off }, "long")).toEqual({ screen: DARK });
+});
+
+it("shows only the time at a half hour, and a press goes on from there", () => {
+  const clock: Screen = { on: "clock", watch: { ...watch, show: { ...watch.show, time: false } } };
+  expect(barOn(clock)).toEqual(["21:41", "", "", ""]);
+  expect(linesOn(clock)).toEqual([]);
+  expect(secondsLit(clock)).toBe(10);
+  expect(timeUp(clock)).toEqual({ screen: DARK });
+  expect(press(clock, "double")).toEqual({ screen: DARK });
+  expect(press(clock, "single")).toEqual({ screen: clock, look: true });
+  expect(press(clock, "long")).toEqual({ screen: { on: "talk" }, look: true });
+});
+
+it("knows how long it is until the next full or half hour", () => {
+  expect(untilHalfHour(new Date(2026, 11, 24, 21, 59, 45))).toBe(15_000);
+  expect(untilHalfHour(new Date(2026, 11, 24, 22, 0, 0))).toBe(1_800_000);
+  expect(untilHalfHour(new Date(2026, 11, 24, 22, 29, 59, 900))).toBe(100);
+});
+
+it("has no style that hits a whole log entry by its kind", () => {
+  const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  const kinds = [...readFileSync(new URL("../../shared/contract.ts", import.meta.url), "utf8").matchAll(/^ {4}\| "(\w+)"/gm)].map(([, kind]) => kind);
+  expect(kinds).toContain("said");
+  expect(kinds.filter((kind) => new RegExp(`(^|[\\s,])\\.${kind}\\b`, "m").test(css))).toEqual([]);
 });

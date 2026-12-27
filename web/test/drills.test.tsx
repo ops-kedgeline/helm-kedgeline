@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
 import { App } from "../src/app.tsx";
 import * as pictures from "../src/photo.ts";
+import { untilHalfHour } from "../src/practice.ts";
 
 let mock: MockServer;
 let user: ReturnType<typeof userEvent.setup>;
@@ -54,7 +55,7 @@ it("receives a question on the practice glasses and answers it with the button",
   await wear();
   await tap("Question");
   await later(500);
-  expect(shows()).toBe("Glasses show: Build 42 / passed. Ship / it? / > Ship it");
+  expect(shows()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
   await tap("Press");
   expect(shows()).toContain("> Wait");
   await tap("Hold");
@@ -82,7 +83,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Press");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/); // the time first
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, 1 question$/); // the bar first
   await tap("Press");
   expect(shows()).toContain("> Ship it");
   await tap("Press twice");
@@ -90,35 +91,60 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(written()).toEqual(["arrived", "shown (drill)", "timeout (drill)", "looked (drill)", "shown (drill)", "later (drill)"]);
 });
 
-it("shows what is held, then the last card again, and says when there is nothing", async () => {
-  mock.watch = { ...mock.watch, waiting: true };
+it("goes through what is held, then shows the last card again, and says when there is nothing", async () => {
   await wear();
   await tap("Press");
   expect(shows()).toContain("nothing waits");
-  expect(lens().getByText("Press again to see what is waiting.")).toBeTruthy();
+  expect(lens().getByText(/^Press again to go through what is waiting/)).toBeTruthy();
   await tap("Press");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
   await tap("Card");
   expect(screen.getByText("Held until you next press the button on the glasses.")).toBeTruthy();
+  mock.add({ text: "PR 12 merged", status: "held" });
   await later(500);
   expect(shows()).toBe("Glasses are dark");
   await tap("Press");
-  expect(shows()).toContain("cards 1");
-  expect(mock.cards[0].status).toBe("held"); // counted, not shown
+  expect(shows()).toContain("2 cards");
+  expect(mock.cards.map((card) => card.status)).toEqual(["held", "held"]); // counted, not shown
   await tap("Press");
-  expect(shows()).toContain("1 new / Build 42 pass");
-  await later(4_100);
-  expect(shows()).toBe("Glasses are dark");
+  expect(shows()).toMatch(/, 1 card \/ /);
   await tap("Press");
-  await later(4_100);
-  expect(shows()).toBe("Glasses are dark"); // the watch goes out by itself
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits \/ /);
+  expect(mock.cards.map((card) => card.status)).toEqual(["delivered", "delivered"]);
+  const shown = shows();
+  await tap("Press");
+  expect(shows()).toBe("Glasses are dark"); // past the last one
   await tap("Press");
   await tap("Press");
-  expect(shows()).toContain("1 new");
+  expect(shows()).toBe(shown);
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
   await tap("Urgent card"); // waits until the glasses are dark again
   await later(4_500);
-  expect(shows()).toContain("Site is down");
+  expect(shows()).toBe("Glasses show: Site is down since / 9:40"); // no bar: you did not press for it
+});
+
+it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
+  await wear();
+  const say = (text: string) => fireEvent.change(lens().getByRole("textbox"), { target: { value: text } });
+  await tap("Hold");
+  expect(shows()).toMatch(/nothing waits \/ microphone \/ press = send$/);
+  say("What is next today?");
+  await tap("Press");
+  expect(lens().getByText("Sent to your agents.")).toBeTruthy();
+  await tap("Urgent card");
+  await later(500);
+  await tap("Hold");
+  expect(lens().getByLabelText(/^Your reply to “Site is down since 9:40”/)).toBeTruthy();
+  say("Roll it back");
+  await tap("Press");
+  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["What is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
+  await tap("Hold");
+  say("Oh, never mind");
+  await tap("Press twice");
+  await tap("Hold");
+  await tap("Press");
+  expect(lens().getByText("Nothing was said, so nothing was sent.")).toBeTruthy();
+  expect(mock.log.filter((entry) => entry.what === "said")).toHaveLength(2);
 });
 
 it("receives nothing while off or on a hidden page", async () => {
@@ -237,4 +263,30 @@ it("says when a photo cannot be loaded or drawn, and forgets a deleted one", asy
   mock.failNext = { match: "GET /v1/photos", status: 500 };
   await send();
   expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be loaded. Made to fail.");
+});
+
+it("lights the time by itself at every full and half hour, unless that is off", async () => {
+  await wear();
+  await later(untilHalfHour(new Date()) - 1_000);
+  expect(shows()).toBe("Glasses are dark");
+  await later(2_000);
+  expect(shows()).toMatch(/^Glasses show: \d\d:[03]0$/);
+  await later(10_000);
+  expect(shows()).toBe("Glasses are dark");
+  mock.watch = { ...mock.watch, chime: false };
+  await later(untilHalfHour(new Date()) + 2_000);
+  expect(shows()).toBe("Glasses are dark");
+  await tap("Show the half-hour clock"); // to try it, it need not be on
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
+  await tap("Urgent card"); // takes over
+  await later(500);
+  expect(shows()).toBe("Glasses show: Site is down since / 9:40");
+});
+
+it("says when the time could not be shown", async () => {
+  await wear();
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+  await tap("Show the half-hour clock");
+  expect(lens().getByText(/^The time could not be shown\./)).toBeTruthy();
+  expect(shows()).toBe("Glasses are dark");
 });

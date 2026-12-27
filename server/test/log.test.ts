@@ -33,7 +33,7 @@ test("writes down the life of a card and a question", async () => {
   t.pass(SECOND);
   await t.event({ type: "answer", card_id: ask.id, option: 1 });
   t.pass(SECOND);
-  const { text: digest } = await t.glance();
+  await t.glance();
   t.pass(SECOND);
   await t.glance();
   t.pass(SECOND);
@@ -47,7 +47,7 @@ test("writes down the life of a card and a question", async () => {
     ["later", "Ship it?", null, false],
     ["looked", "Ship it?", null, false],
     ["answered", "Ship it?", "No", false],
-    ["looked", null, digest, false],
+    ["looked", "Build done", null, false],
     ["looked", null, null, false],
     ["gate", null, null, false],
   ]);

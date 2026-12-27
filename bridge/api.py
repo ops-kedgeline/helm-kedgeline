@@ -25,8 +25,8 @@ class Api:
     def event(self, event: dict) -> None:
         self._request("POST", "/v1/device/events", event)
 
-    def glance(self, event_id: str) -> dict:
-        return self._request("POST", "/v1/device/glance", {"event_id": event_id})
+    def glance(self, event_id: str, seen: list[str]) -> dict:
+        return self._request("POST", "/v1/device/glance", {"event_id": event_id, "seen": seen})
 
     def watch(self, battery: int) -> dict:
         return self._request("POST", "/v1/device/watch", {"battery": battery})

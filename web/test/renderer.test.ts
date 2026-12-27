@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, ICON, MAX_LIGHT, fit, inWords, toAscii, watchLines, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICON, MAX_LIGHT, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
 import watches from "../../shared/fixtures/watch.json";
@@ -21,6 +21,8 @@ function picture(pixels: Uint8Array): { left: number; top: number; rows: string[
   }
   return { left, top, rows };
 }
+
+const LETTER_L = ["##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##.....", "##....#", "#######"];
 
 describe("text", () => {
   it.each(fixtures)("fits $input", ({ input, ascii, wrap: wrapped, card, ask }) => {
@@ -49,60 +51,60 @@ describe("text", () => {
 
 describe("pixels", () => {
   it("draws a known glyph at the right place", () => {
-    // "L" in dogica8.json: 4 by 7 dots, two dots in. Each dot is 2 by 2 pixels.
+    // "L" in text13.json: a stem of 10 rows, 2 dots wide
     const { left, top, rows } = picture(render(["L"]));
-    expect({ left, top }).toEqual({ left: 128 - 8 - 1 + 4, top: 128 - 11 - 1 });
-    expect(rows).toEqual([...Array(12).fill("##......"), ...Array(2).fill("########")]);
+    expect({ left, top }).toEqual({ left: 128 - 4 - 1 + 0, top: 128 - 8 - 1 + 1 });
+    expect(rows).toEqual(LETTER_L);
   });
 
   it("scores light as the mean of red, green and blue", () => {
-    // "L" lights 10 dots of 4 pixels, in one channel of three.
-    expect(lightScore(render(["L"]))).toBeCloseTo(40 / (256 * 256 * 3), 12);
+    const lit = LETTER_L.join("").split("#").length - 1; // in one channel of three
+    expect(lightScore(render(["L"]))).toBeCloseTo(lit / (256 * 256 * 3), 12);
     expect(lightScore(render([]))).toBe(0);
   });
 
-  it("can go over the light limit", () => {
-    // battery-rules.md gives 1.94% for a full card of W.
-    expect(lightScore(render(cardLines("WWWWWWWWWWWWW ".repeat(6))))).toBeCloseTo(0.0194, 4);
-    expect(lightScore(render(cardLines("B".repeat(52))))).toBeGreaterThan(MAX_LIGHT);
+  it("stays within the light limit, however full a card is", () => {
+    const fullest = Math.max(...Array.from({ length: 95 }, (_, i) => lightScore(render(cardLines(String.fromCharCode(33 + i).repeat(80))))));
+    expect(fullest).toBeGreaterThan(MAX_LIGHT / 2);
+    expect(fullest).toBeLessThan(2 * MAX_LIGHT);
   });
 });
 
-it("writes the watch as the glasses do", () => {
-  for (const { watch, lines } of watches) expect(watchLines(watch)).toEqual(lines);
+it("writes the bar as the glasses do", () => {
+  for (const { watch, bar } of watches) {
+    expect(barParts(watch)).toEqual(bar);
+    expect(lightScore(render([], bar))).toBeLessThan(MAX_LIGHT / 4);
+  }
   const [{ watch }] = watches;
-  expect(watchLines({ ...watch, battery: null })).toEqual(["21:41", "Thu 24 Dec", `${ICON.question}1 ${ICON.card}3`]);
-  for (const { lines } of watches) expect(lightScore(render(lines, "corner"))).toBeLessThan(MAX_LIGHT);
+  expect(barParts({ ...watch, battery: null })).toEqual(["21:41", "", `${ICON.question}1`, `${ICON.card}3`]);
+  expect(inWords(barParts(watch))).toBe("21:41, battery 85%, 1 question, 3 cards");
+  expect(inWords(["", ICON.noPhone, ICON.nothing, `${ICON.card}1`])).toBe("no phone, nothing waits, 1 card");
 });
 
-it("fills the battery by its charge, and says the signs in words", () => {
-  const { watch } = watches[0];
-  const level = (battery: number) => ICON.battery.indexOf(watchLines({ ...watch, battery, show: { ...watch.show, time: false, date: false, waiting: false } })[0]);
-  expect([0, 1, 34, 35, 68, 69, 100].map(level)).toEqual([0, 1, 1, 2, 2, 3, 3]);
-  expect(watchLines({ ...watch, battery: 64 }).map(inWords)).toEqual(["21:41", "Thu 24 Dec", "battery 2 of 3, questions 1, cards 3"]);
-  expect(inWords(`${ICON.nothing} ${ICON.noPhone}`)).toBe("nothing waits, no phone");
-});
-
-it("keeps the watch in the upper right, inside the round display", () => {
-  const { left, top } = picture(render(["21:41"], "corner"));
-  expect(left).toBeGreaterThan(SIZE / 2);
-  expect(top).toBeLessThan(SIZE / 4);
+it("keeps the bar inside the round display, and cards out of the bar", () => {
+  const rows = (lines: string[], bar: string[]) => {
+    const { top, rows } = picture(render(lines, bar));
+    return [top, top + rows.length - 1];
+  };
   // The SDK's own round layout keeps text 15 pixels from the edge.
-  const outside = (lines: string[]) => [...render(lines, "corner")].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
-  for (const { lines } of watches) expect(outside(lines)).toEqual([]);
-  expect(outside(["23:59", "Wed 30 Sep", `${ICON.battery[3]} ${ICON.question}99+ ${ICON.card}99+`])).toEqual([]);
+  const outside = (lines: string[], bar: string[]) => [...render(lines, bar)].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
+  const widest = ["23:59", `${ICON.battery}100`, `${ICON.question}9+`, `${ICON.card}9+`];
+  expect(outside([], widest)).toEqual([]);
+  expect(outside(cardLines("W".repeat(80)), [])).toEqual([]);
+  expect(rows([], widest)[1]).toBeLessThan(52);
+  expect(rows(cardLines("W".repeat(80)), [])[0]).toBeGreaterThan(52);
 });
 
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
     const { name, text = "", options = [], press, watch } = reference as { name: string; text?: string; options?: string[]; press?: string; watch?: number };
-    const lines = watch !== undefined ? watchLines(watches[watch].watch)
+    const lines = watch !== undefined ? []
       : options.length === 0 ? cardLines(text)
       : press === "long" ? confirmLines(options[0])
       : askLines(text, options[press === "single" ? 1 : 0]);
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
-    const mine = render(lines, watch !== undefined ? "corner" : "middle");
+    const mine = render(lines, watch !== undefined ? watches[watch].bar : []);
     const different = [...mine.keys()].filter((i) => {
       const [r, g, b] = png.data.subarray(i * 4, i * 4 + 3);
       return r !== 0 || b !== 0 || g !== mine[i] * 255;

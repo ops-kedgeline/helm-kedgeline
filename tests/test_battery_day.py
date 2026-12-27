@@ -3,6 +3,7 @@ everything that costs charge and fails when a total goes over its limit.
 
 The day comes from the real server (server/test/day.test.ts). These are counts,
 not milliamps: what each one costs has to be measured on real glasses."""
+import itertools
 import json
 
 import pytest
@@ -14,53 +15,60 @@ from bridge.messages import encode, encode_watch
 DAY = json.loads((ROOT / "shared/fixtures/day.json").read_text(encoding="utf-8"))
 MINUTE = 60
 REPLY_S = 0.6  # from the glasses asking for news to the answer arriving
+TURN_S = 10  # the bridge sends a card only when the one before is done
+MORNING = 1768460400  # 07:00 on 15 January 2026, in UTC
 READ_S = 2.0  # from the screen lighting up to the first press
 NEXT_S = 1.5  # between presses
 
 # A little above today's totals. Lower a limit when a change saves something.
 # Raise one only on purpose.
 LIMITS = {
-    "screen on, seconds": 206,
-    "light, seconds of an all-white screen": 1.4,
-    "awake, seconds": 221,
-    "packets to the glasses": 64,
-    "packets from the glasses": 102,
+    "screen on, seconds": 780,
+    "light, seconds of an all-white screen": 1.65,
+    "awake, seconds": 780,
+    "packets to the glasses": 185,
+    "packets from the glasses": 340,
     "wake-ups, without motion": 42,
 }
 
 
 def live_through(day, motion_every_s=MINUTE, **constants):
     glasses = SimulatedGlasses(measure_light=True, **constants)
-    waiting = {}  # reply to the coming glance
+    waiting = []  # what the next presses bring up
+    numbers = itertools.count(1)
 
-    def show(number, light):
-        glasses.send(encode(number, light["card"]))
-        kinds = [] if light["wearer"] == "nothing" else light["wearer"].split(", ")
-        if kinds and light["card"]["confirm"] and kinds[-1] == "long":
+    def show(card, wearer):
+        glasses.send(encode(next(numbers) % 255 + 1, card))
+        kinds = [] if wearer == "nothing" else wearer.split(", ")
+        if kinds and card["confirm"] and kinds[-1] == "long":
             kinds.append("long")
         for n, kind in enumerate(kinds):
             glasses.after(READ_S + n * NEXT_S, lambda kind=kind: glasses.press(kind))
 
     def reply(words):
-        """The first press shows the watch. When something waits, the wearer presses again."""
+        """The first press lights the bar. When something waits, the wearer goes through all of it."""
         if words[0] == "watch":
-            something = any(light["card"] for light in waiting.values())
-            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(cards=int(something), date=False, battery=False, waiting=False))))
-            if something:
+            asks = sum(card["kind"] == "ask" for card in waiting)
+            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(asks, len(waiting) - asks, utc=round(MORNING + glasses.now)))))
+            if waiting:
                 glasses.after(READ_S, lambda: glasses.press("single"))
         elif words[0] == "glance":
-            number, light = waiting.popitem()
-            glasses.after(REPLY_S, lambda: show(number, light))
+            card = waiting.pop(0)
+            past = ", ".join(["single"] * max(1, len(card["options"])))
+            glasses.after(REPLY_S, lambda: show(card, past))
 
     glasses.on_say = reply
-    for number, light in enumerate(day, 1):
-        when = light["at"] * MINUTE + 1
+    free = 0
+    for light in day:
+        when = max(light["at"] * MINUTE + 1, free)
+        free = when + TURN_S
         if light["why"] == "glance":
-            glasses.at(when, lambda n=number, light=light: (waiting.clear(), waiting.update({n: light}), glasses.press("single")))
+            glasses.at(when, lambda light=light: (waiting.extend(light["cards"]), glasses.press("single")))
         else:
-            glasses.at(when, lambda n=number, light=light: show(n, light))
+            glasses.at(when, lambda light=light: show(light["cards"][0], light["wearer"]))
     for when in range(30, 960 * MINUTE, motion_every_s):
         glasses.at(when, glasses.move)
+    glasses.at(960 * MINUTE - 1, lambda: None)  # up to the end of the day
     return glasses.run()
 
 
@@ -81,11 +89,14 @@ def glasses():
 
 
 def test_the_day_went_as_planned(glasses):
-    looks = sum(light["why"] == "glance" for light in DAY["lights"])
-    assert len(glasses.lit) == looks + sum(light["card"] is not None for light in DAY["lights"])
+    assert sum(bool(lit.lines) for lit in glasses.lit) == sum(len(light["cards"]) for light in DAY["lights"])
     answers = [words for _, words in glasses.said if words[0] == "answer"]
-    expected = [light for light in DAY["lights"] if "long" in light["wearer"]]
+    expected = [light for light in DAY["lights"] if "long" in light.get("wearer", "")]
     assert [words[2] for words in answers] == [1 if "single" in light["wearer"] else 0 for light in expected]
+
+
+def test_the_time_lights_up_every_half_hour(glasses):
+    assert sum(lit.chimes for lit in glasses.lit) == 31  # from 07:30 to 22:30
 
 
 def test_a_day_stays_within_its_battery_limits(glasses):

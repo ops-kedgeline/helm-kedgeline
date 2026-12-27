@@ -2,14 +2,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { FEATURES, GATE_DEFAULT, PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
-import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Message, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
 import { decide } from "./gate.ts";
 import type { ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto } from "./input.ts";
 import { readLog, writeLog } from "./log.ts";
-import { cardText, digestText, hookText } from "./text.ts";
+import { cardText, hookText } from "./text.ts";
 
 const MINUTE = 60_000;
 const DEDUPE_MS = 10 * MINUTE;
@@ -145,9 +145,34 @@ export function createStore(db: Db, clock: () => Date) {
     }
   }
 
+  /** The oldest message no agent has had yet, or null if none came. */
+  async function nextMessage(waitMs: number, client: AbortSignal): Promise<Message | null> {
+    const deadline = performance.now() + waitMs;
+    while (true) {
+      const seen = changes.count;
+      const message = await locked(async (sql, now, state): Promise<Message | null> => {
+        checkTalk(state);
+        if (client.aborted) return null; // it would be lost
+        const { rows } = await sql.query<{ id: string; text: string; card_id: string | null; created_at: Date }>(
+          "update messages set read_at = $1 where seq = (select min(seq) from messages where read_at is null) returning *",
+          [now.toISOString()],
+        );
+        if (!rows[0]) return null;
+        const { card_id, created_at, id, text } = rows[0];
+        const card = card_id && (await find(sql, card_id));
+        const reply_to = card ? { id: card.id, kind: card.kind, text: card.text, body: card.body, source: card.source } : null;
+        return { id, text, created_at: created_at.toISOString(), reply_to };
+      });
+      const left = deadline - performance.now();
+      if (message || left <= 0 || client.aborted) return message;
+      await changes.after(seen, left, client);
+    }
+  }
+
   return {
     next,
     get,
+    nextMessage,
 
     createCard: (input: z.output<typeof NewCard>) =>
       changing(async (sql, now, state) => {
@@ -220,7 +245,8 @@ export function createStore(db: Db, clock: () => Date) {
 
     /** `drill`: the web app plays the glasses. */
     event: (event: DeviceEvent, drill = false) =>
-      changing(async (sql, now) => {
+      changing(async (sql, now, state) => {
+        if (event.type === "message") checkTalk(state);
         if (!(await isNewEvent(sql, now, "event", event.event_id))) return false;
         const battery = "battery" in event ? (event.battery ?? null) : null;
         await sql.query("update state set last_seen_at = $1, battery = coalesce($2, battery) where id = 1", [
@@ -228,6 +254,14 @@ export function createStore(db: Db, clock: () => Date) {
           battery,
         ]);
         if (event.type === "status") return true;
+        if (event.type === "message") {
+          const card = event.card_id ? await find(sql, event.card_id) : undefined;
+          await sql.query("insert into messages (id, text, card_id, created_at) values ($1, $2, $3, $4)", [
+            randomUUID(), event.text, card?.id ?? null, now.toISOString(),
+          ]);
+          await writeLog(sql, now, { what: "said", card, note: event.text, drill });
+          return true;
+        }
 
         const card = await find(sql, event.card_id);
         if (event.type === "answer") checkOption(card, event.option);
@@ -251,7 +285,7 @@ export function createStore(db: Db, clock: () => Date) {
         return true;
       }),
 
-    glance: (eventId: string, drill = false) =>
+    glance: ({ event_id: eventId, seen }: { event_id: string; seen: string[] }, drill = false) =>
       changing(async (sql, now): Promise<Glance> => {
         if (!(await isNewEvent(sql, now, "glance", eventId))) {
           const { rows } = await sql.query<{ result: Glance }>(
@@ -261,7 +295,7 @@ export function createStore(db: Db, clock: () => Date) {
           return rows[0].result;
         }
         await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
-        const glance = await look(sql, now);
+        const glance = await look(sql, now, seen);
         await sql.query("update device_events set result = $2 where type = 'glance' and event_id = $1", [
           eventId,
           JSON.stringify(glance),
@@ -269,7 +303,6 @@ export function createStore(db: Db, clock: () => Date) {
         await writeLog(sql, now, {
           what: "looked",
           card: glance.kind === "card" ? glance.card : undefined,
-          note: glance.kind === "digest" ? glance.text : null,
           drill,
         });
         return glance;
@@ -285,8 +318,8 @@ export function createStore(db: Db, clock: () => Date) {
             count(*) filter (where kind = 'info')::int as cards
            from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
         );
-        const show = state.watch ?? WATCH_DEFAULT;
-        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery };
+        const show = { ...WATCH_DEFAULT, ...state.watch };
+        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: switches(state).talk };
       }),
 
     status: () =>
@@ -314,7 +347,7 @@ export function createStore(db: Db, clock: () => Date) {
         return gate;
       }),
 
-    watch: async () => (await db.query<State>("select watch from state where id = 1")).rows[0].watch ?? WATCH_DEFAULT,
+    watch: async () => ({ ...WATCH_DEFAULT, ...(await db.query<State>("select watch from state where id = 1")).rows[0].watch }), // a newer setting may be missing
 
     setWatch: (watch: WatchSettings) =>
       locked(async (sql, now) => {
@@ -414,6 +447,10 @@ export function createStore(db: Db, clock: () => Date) {
   };
 }
 
+function checkTalk(state: State): void {
+  if (!switches(state).talk) throw new HTTPException(403, { message: "Talking to agents is switched off in Helm." });
+}
+
 function infoDraft(input: z.output<typeof NewCard>): Draft {
   const { text, cut } = cardText(input.text);
   // Nothing is lost silently: text that was cut goes above the caller's own details
@@ -433,21 +470,23 @@ function infoDraft(input: z.output<typeof NewCard>): Draft {
   };
 }
 
-/** What a press on the dark glasses shows. */
-async function look(sql: Sql, now: Date): Promise<Glance> {
-  const ask = await sql.query<Row>(
-    "select * from cards where kind = 'ask' and status in ('held', 'delivered') order by seq limit 1",
+/** The next one that waits: open questions the wearer has not just `seen`, oldest first, then held
+ *  cards, high urgency first, then newest. A card is used up by it, a question only by its answer. */
+async function look(sql: Sql, now: Date, seen: string[]): Promise<Glance> {
+  const { rows } = await sql.query<Row>(
+    `select * from cards
+     where (kind = 'ask' and status in ('held', 'delivered') and not id = any($1)) or (kind = 'info' and status = 'held')
+     order by kind = 'ask' desc, case when kind = 'ask' then seq end, urgency = 'high' desc, seq desc limit 1`,
+    [seen],
   );
-  if (ask.rows[0]) return { kind: "card", card: toCard(ask.rows[0]) };
-
-  const { rows } = await sql.query<{ id: string; text: string }>(
-    "select id, text from cards where kind = 'info' and status = 'held' order by urgency = 'high' desc, seq desc",
-  );
-  if (rows.length === 0) return { kind: "empty" };
-  await sql.query("update cards set status = 'delivered', delivered_at = $1 where kind = 'info' and status = 'held'", [
+  if (!rows[0]) return { kind: "empty" };
+  const card = toCard(rows[0]);
+  if (card.kind === "ask") return { kind: "card", card };
+  const used = await sql.query<Row>("update cards set status = 'delivered', delivered_at = $2 where id = $1 returning *", [
+    card.id,
     now.toISOString(),
   ]);
-  return { kind: "digest", text: digestText(rows.map((r) => r.text)), card_ids: rows.map((r) => r.id) };
+  return { kind: "card", card: toCard(used.rows[0]) };
 }
 
 async function find(sql: Sql, id: string): Promise<Card> {

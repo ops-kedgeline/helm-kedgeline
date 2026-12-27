@@ -9,7 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import main_lua, wait_for
+from conftest import card_line, main_lua, wait_for
 from stack import Bridge, Server, call, tool
 
 from bridge import relay as relay_module
@@ -78,22 +78,24 @@ class Wearer:
     def __init__(self, emulator, answers=True):
         self.saw = []
         display = emulator._display
-        text, power_save = display.text, display.power_save
+        bitmap, power_save = display.bitmap, display.power_save
         self._lines = []
 
-        def note(line, *rest):
-            self._lines.append(line)
-            return text(line, *rest)
+        def note(x, y, width, form, offset, data):
+            line = card_line(data if isinstance(data, bytes) else data.encode("latin-1"), width)
+            if line is not None:
+                self._lines.append(line)
+                if answers and line.startswith("> "):  # a hold on anything else would begin a message
+                    threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit
+            return bitmap(x, y, width, form, offset, data)
 
         def switch(*args):
             if args and args[0] is True and self._lines:
                 self.saw.append(" ".join(self._lines))
                 self._lines = []
-            elif args and args[0] is False and answers:
-                threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit
             return power_save(*args)
 
-        display.text, display.power_save = note, switch
+        display.bitmap, display.power_save = note, switch
 
 
 @pytest.fixture

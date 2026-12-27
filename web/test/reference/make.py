@@ -29,11 +29,11 @@ CASES = [
     {"name": "ask-confirm", "text": "Delete the old backups?", "options": ["Delete", "Keep"], "press": "long"},
     {"name": "watch-full", "watch": 0},
     {"name": "watch", "watch": 6},
-    {"name": "watch-no-time", "watch": 8},
+    {"name": "watch-12h", "watch": 5},
 ]
 
 
-WATCH_FLAGS = {"time": 1, "date": 2, "battery": 4, "waiting": 8, "hours24": 16}
+WATCH_FLAGS = {"time": 1, "battery": 4, "waiting": 8, "hours24": 16}
 
 
 def wait_for(check, timeout=5.0):

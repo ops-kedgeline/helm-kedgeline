@@ -4,21 +4,23 @@
       "show": {
         "time": true,
         "hours24": true,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 1,
       "cards": 3,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "21:41",
-      "Thu 24 Dec",
-      "\u0004 \u00071 \b3"
+      "\u000185",
+      "\u00071",
+      "\b3"
     ]
   },
   {
@@ -26,21 +28,23 @@
       "show": {
         "time": true,
         "hours24": true,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "21:41",
-      "Thu 24 Dec",
-      "\u0004 \u000b"
+      "\u000185",
+      "\u000b",
+      ""
     ]
   },
   {
@@ -48,21 +52,23 @@
       "show": {
         "time": true,
         "hours24": false,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": -300,
       "questions": 2,
       "cards": 0,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "4:41",
-      "Thu 24 Dec",
-      "\u0004 \u00072"
+      "\u000185",
+      "\u00072",
+      ""
     ]
   },
   {
@@ -70,21 +76,23 @@
       "show": {
         "time": true,
         "hours24": false,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1798762050,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
-      "battery": 7
+      "battery": 7,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "12:07",
-      "Fri 1 Jan",
-      "\u0002 \u000b"
+      "\u00017",
+      "\u000b",
+      ""
     ]
   },
   {
@@ -92,21 +100,23 @@
       "show": {
         "time": true,
         "hours24": true,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1835461230,
       "offset_min": 345,
       "questions": 0,
       "cards": 1,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "00:05",
-      "Wed 1 Mar",
-      "\u0004 \b1"
+      "\u000185",
+      "",
+      "\b1"
     ]
   },
   {
@@ -114,41 +124,47 @@
       "show": {
         "time": true,
         "hours24": true,
-        "date": true,
         "battery": true,
         "waiting": true,
+        "chime": true,
         "timezone": "UTC"
       },
       "utc": 1772341170,
       "offset_min": -300,
       "questions": 100,
       "cards": 250,
-      "battery": 100
+      "battery": 100,
+      "talk": true
     },
-    "lines": [
+    "bar": [
       "23:59",
-      "Sat 28 Feb",
-      "\u0004 \u000799+ \b99+"
+      "\u0001100",
+      "\u00079+",
+      "\b9+"
     ]
   },
   {
     "watch": {
       "show": {
         "time": true,
-        "hours24": true,
-        "date": false,
+        "hours24": false,
         "battery": false,
         "waiting": false,
+        "chime": false,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
-      "21:41"
+    "bar": [
+      "9:41",
+      "",
+      "",
+      ""
     ]
   },
   {
@@ -156,19 +172,23 @@
       "show": {
         "time": false,
         "hours24": false,
-        "date": false,
         "battery": false,
         "waiting": true,
+        "chime": false,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 99,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
-      "\b99"
+    "bar": [
+      "",
+      "",
+      "",
+      "\b9+"
     ]
   },
   {
@@ -176,20 +196,23 @@
       "show": {
         "time": false,
         "hours24": false,
-        "date": true,
         "battery": true,
         "waiting": false,
+        "chime": false,
         "timezone": "UTC"
       },
       "utc": 1798148490,
       "offset_min": 0,
       "questions": 0,
       "cards": 0,
-      "battery": 85
+      "battery": 85,
+      "talk": true
     },
-    "lines": [
-      "Thu 24 Dec",
-      "\u0004"
+    "bar": [
+      "",
+      "\u000185",
+      "",
+      ""
     ]
   }
 ]

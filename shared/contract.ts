@@ -1,10 +1,10 @@
 // The contract every part shares.
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
-export const COLS = 13; // characters per line
+export const COLS = 20; // characters per line
 export const CARD_LINES = 4; // lines on a card
 export const ASK_LINES = 3; // lines for a question; line 4 shows the option
-export const OPTION_MAX = 11; // "> " + option fits in 13
+export const OPTION_MAX = 11; // short, so that it reads at a glance
 export const MAX_LIGHT = 0.02; // share of an all-white screen's light
 
 export type Urgency = "low" | "normal" | "high";
@@ -56,15 +56,15 @@ export const GATE_DEFAULT: GateSettings = { rules: [], quiet: null, max_now_per_
 export interface WatchSettings {
   time: boolean;
   hours24: boolean;
-  date: boolean;
   battery: boolean;
   waiting: boolean; // how many questions and cards wait
+  chime: boolean; // the time lights up by itself at every full and half hour
   timezone: string; // IANA name
 }
-export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, date: false, battery: false, waiting: false, timezone: "UTC" };
+export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC" };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, gate: true, drills: true, studio: true, billing: true };
+export const FEATURES = { agents: true, talk: true, webhooks: true, gate: true, drills: true, studio: true, billing: true };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
@@ -76,6 +76,7 @@ export interface Watch {
   questions: number; // open ones a further press can bring up
   cards: number; // held for the next look
   battery: number | null; // as last reported; the glasses use their own reading
+  talk: boolean; // holding the button starts a message
 }
 
 export type DeviceEvent = { event_id: string } & (
@@ -83,6 +84,7 @@ export type DeviceEvent = { event_id: string } & (
   | { type: "timeout"; card_id: string } // an ask went dark unanswered
   | { type: "later"; card_id: string } // double press on an ask
   | { type: "answer"; card_id: string; option: number }
+  | { type: "message"; text: string; card_id?: string } // what the wearer said, to a card or out of the blue
   | { type: "status"; battery: number }
 );
 
@@ -94,10 +96,11 @@ export interface LogEntry {
     | "arrived" // a card or question came in; note = the gate's reason at that moment
     | "repeated" // the same card came again
     | "shown" // it lit up the glasses
-    | "looked" // button pressed while dark; card = the question it brought up, or note = the digest
+    | "looked" // button pressed while dark; card = what it brought up
     | "answered" // note = the choice
     | "later" // put off on the glasses
     | "timeout" // went dark unanswered on the glasses
+    | "said" // the wearer spoke to the agents; note = the words, card = what they replied to
     | "dismissed"
     | "expired"
     | "photo" // note = what the wearer wrote with it
@@ -111,6 +114,15 @@ export interface LogEntry {
   card: Card | null; // as it is now; its body only when it arrived
   photo_id: string | null; // null once the photo is gone
 }
+
+/** What the wearer said, for the agents. */
+export interface Message {
+  id: string;
+  text: string;
+  created_at: string;
+  reply_to: { id: string; kind: Kind; text: string; body: string | null; source: string } | null; // null = a new conversation
+}
+export const MESSAGE_MAX = 500; // characters
 
 /** A photo for the agents: a JPEG no larger than the ones the glasses' camera takes. */
 export interface Photo {
@@ -163,8 +175,7 @@ export interface Usage {
 }
 
 export type Glance =
-  | { kind: "card"; card: Card } // an open ask comes first
-  | { kind: "digest"; text: string; card_ids: string[] }
+  | { kind: "card"; card: Card } // open asks come first
   | { kind: "empty" };
 
 /** Turn any text into the printable ASCII the glasses' font has. */
@@ -213,54 +224,45 @@ export function fit(text: string, max: number): string[] {
 }
 
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** Pictograms on the watch: 7 rows of 8 dots, each dot 2 by 2 pixels. In a line of text each is one
- *  character, as wide as a letter. device/main.lua holds the same dots. */
-export const ICON = { battery: ["\x01", "\x02", "\x03", "\x04"], question: "\x07", card: "\x08", nothing: "\x0b", noPhone: "\x0c" };
+/** Pictograms in the top bar: 7 rows of 8 dots. In a line of text each is one character, as wide as a
+ *  letter. device/main.lua holds the same dots. */
+export const ICON = { battery: "\x01", question: "\x07", card: "\x08", nothing: "\x0b", noPhone: "\x0c" };
 export const ICONS: Record<string, string> = {
-  "\x01": "FE8283838382FE", // empty
-  "\x02": "FE82A3A3A382FE",
-  "\x03": "FE82B3B3B382FE",
-  "\x04": "FE82BBBBBB82FE", // full
+  [ICON.battery]: "183C24243C3C3C",
   [ICON.question]: "7C82BA827C3020",
   [ICON.card]: "FEC6AA928282FE",
   [ICON.nothing]: "00010284483000",
   [ICON.noPhone]: "F09592959090F0",
 };
 
-/** How full the drawn battery is, from 0 to 3. Any charge at all shows. */
-const batteryIcon = (percent: number) => ICON.battery[Math.ceil(percent / 34)];
+/** The microphone, among the letters of a card. Agents can't send it: it is not ASCII they can write. */
+export const MIC = "\x7f";
 
-/** A line of the watch in words, for those who can't see the picture. */
-export function inWords(line: string): string {
-  if (![...line].some((char) => char in ICONS)) return line;
-  const word = (char: string) =>
-    char === ICON.question ? "questions" : char === ICON.card ? "cards" : char === ICON.nothing ? "nothing waits" : char === ICON.noPhone ? "no phone"
-    : `battery ${ICON.battery.indexOf(char)} of 3`;
-  return line.split(" ").map((part) => `${word(part[0])} ${part.slice(1)}`.trim()).join(", ");
+/** The top bar in words, for those who can't see the pictures. */
+export function inWords(bar: string[]): string {
+  const say = (part: string) => {
+    const [sign, rest] = [part[0], part.slice(1)];
+    if (sign === ICON.battery) return `battery ${rest}%`;
+    if (sign === ICON.question) return `${rest} ${rest === "1" ? "question" : "questions"}`;
+    if (sign === ICON.card) return `${rest} ${rest === "1" ? "card" : "cards"}`;
+    return sign === ICON.nothing ? "nothing waits" : sign === ICON.noPhone ? "no phone" : part;
+  };
+  return bar.filter(Boolean).map(say).join(", ");
 }
 
-/** What the watch says. device/main.lua writes the same lines. */
-export function watchLines({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
+/** What the bar says: the time at the very top, and below it, along the round edge, the battery on
+ *  the left, questions in the middle and cards on the right. "" = nothing there. device/main.lua
+ *  writes the same. */
+export function barParts({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
   const at = new Date((utc + offset_min * 60) * 1000);
-  const lines: string[] = [];
-  if (show.time) {
-    const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
-    lines.push(`${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`);
-  }
-  if (show.date) lines.push(`${DAYS[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`);
-  const signs: string[] = [];
-  if (show.battery && battery !== null) signs.push(batteryIcon(battery));
-  if (show.waiting) {
-    const count = (n: number) => (n > 99 ? "99+" : n);
-    if (questions > 0) signs.push(ICON.question + count(questions));
-    if (cards > 0) signs.push(ICON.card + count(cards));
-    if (questions + cards === 0) signs.push(ICON.nothing);
-  }
-  if (signs.length > 0) lines.push(signs.join(" "));
-  return lines;
+  const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
+  const count = (icon: string, n: number) => (show.waiting && n > 0 ? icon + (n > 9 ? "9+" : n) : "");
+  return [
+    show.time ? `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` : "",
+    show.battery && battery !== null ? ICON.battery + battery : "",
+    show.waiting && questions + cards === 0 ? ICON.nothing : count(ICON.question, questions),
+    count(ICON.card, cards),
+  ];
 }
 
 /** Minutes to add to UTC in this time zone at this moment, summer time included. */

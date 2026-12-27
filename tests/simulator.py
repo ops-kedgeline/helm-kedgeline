@@ -2,7 +2,7 @@
 always give the same result.
 
 frame.sleep() and frame.standby() do not wait here. They move the clock on to
-the next planned event. Everything runs on the script's own thread, so nothing
+the next planned event, and frame.time follows it. Everything runs on the script's own thread, so nothing
 depends on how busy the computer is.
 """
 import heapq
@@ -10,11 +10,13 @@ import itertools
 import logging
 import tempfile
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import numpy as np
-from conftest import main_lua
+from conftest import LETTERS, main_lua
 from halo_emulator import HaloEmulator
 from halo_emulator.event_queue import Event
+from halo_emulator.stubs import time_stubs
 from halo_emulator.stubs.system import _WAKE_SOURCES, EmulatorStopException
 
 from bridge.messages import parse
@@ -24,16 +26,23 @@ PRESS_AFTER_S = {"button_single": 0.3, "button_double": 0.5, "button_long": 1.0}
 
 @dataclass
 class Lit:
-    """One stretch of time with the display on."""
+    """One stretch of time with the display on and the same thing on it. A question and its
+    confirm screen are one thing."""
     start: float
     end: float | None = None
     lines: list = field(default_factory=list)  # every line drawn, in order
     presses: list = field(default_factory=list)  # (time, kind), without the press that woke Halo
+    bar: list = field(default_factory=list)  # every text drawn in the bar, in order
     light: float = 0  # seconds x share of an all-white screen's light
 
     @property
     def seconds(self):
         return self.end - self.start
+
+    @property
+    def chimes(self):
+        """Only the time is there, by itself. When a press ends it, the time is drawn once more."""
+        return not self.lines and bool(self.bar) and (len(self.bar) == 1 or ":" in self.bar[1])
 
 
 class SimulatedGlasses:
@@ -54,6 +63,7 @@ class SimulatedGlasses:
         self._plan, self._order = [], itertools.count()
         self._script = main_lua(**constants)
         self._waking = None  # kind of a press that woke Halo and is still to be reported
+        self._wiped = False  # what was below the bar is gone, and nothing is drawn yet
         self._share = None  # light of the current picture, None = not measured yet
 
     def at(self, when, action):
@@ -76,6 +86,7 @@ class SimulatedGlasses:
         """Until nothing is planned and the glasses are asleep."""
         problems = _Problems()
         log = logging.getLogger("halo_emulator")
+        real, time_stubs._time = time_stubs._time, SimpleNamespace(monotonic=lambda: self.now)
         with tempfile.TemporaryDirectory(prefix="helm_sim_") as folder:
             self.emu = emu = HaloEmulator(folder, print_handler=lambda line: None)
             with open(f"{folder}/main.lua", "w", encoding="utf-8") as file:
@@ -89,6 +100,7 @@ class SimulatedGlasses:
                 assert not emu._lua_thread.is_alive(), f"stuck at {self.now:.1f} s"
             finally:
                 emu.stop()
+                time_stubs._time = real
                 log.removeHandler(problems)
         assert emu.get_error() is None, emu.get_error()
         assert not problems.found, problems.found  # an error in a callback is only logged
@@ -100,7 +112,7 @@ class SimulatedGlasses:
         emu._system._poll = self._sleep
         emu._system._wait_for_wake = self._standby
         display = emu._display
-        power_save, text = display.power_save, display.text
+        power_save, text, bitmap, rect = display.power_save, display.text, display.bitmap, display.rect
 
         def switch(*args):
             if args and args[0] is False and not self.is_lit:
@@ -109,13 +121,30 @@ class SimulatedGlasses:
                 self.lit[-1].end = self.now
             return power_save(*args)
 
-        def note(line, *rest):
+        def note_text(line, *rest):
             assert self.is_lit, f"drew {line!r} on a dark display"
-            self.lit[-1].lines.append(line)
             self._share = None
+            self.lit[-1].bar.append(line)
             return text(line, *rest)
 
-        display.power_save, display.text = switch, note
+        def note_rect(x, y, *rest):
+            if y == 52 and self.is_lit:
+                self._wiped = True
+            self._share = None
+            return rect(x, y, *rest)
+
+        def note_bitmap(x, y, width, form, offset, data):
+            assert self.is_lit, "drew on a dark display"
+            self._share = None
+            dots = data if isinstance(data, bytes) else data.encode("latin-1")
+            cols = width // 8
+            if len(dots) == cols * 13:
+                line = "".join(LETTERS[dots[col::cols]] for col in range(cols))
+                self._begin(line)
+                self.lit[-1].lines.append(line)
+            return bitmap(x, y, width, form, offset, data)
+
+        display.power_save, display.text, display.bitmap, display.rect = switch, note_text, note_bitmap, note_rect
         for kind in ("single", "double", "long"):
             self._watch_button(emu._button, kind)
         emu._bluetooth.add_send_listener(self._said)
@@ -159,11 +188,11 @@ class SimulatedGlasses:
                     self._woken_by(event)
                     self.wakes[source] = self.wakes.get(source, 0) + 1
                     return source
-            if not self._plan or (deadline and self._plan[0][0] > deadline):
-                if deadline is None:
-                    assert not self.is_lit, "asleep with the display on"
-                    self.emu._stop_event.set()
-                    raise EmulatorStopException
+            if not self._plan:
+                assert not self.is_lit, "asleep with the display on"
+                self.emu._stop_event.set()
+                raise EmulatorStopException
+            if deadline and self._plan[0][0] > deadline:
                 self._pass(deadline)
                 return "timeout"
             self._next_event()
@@ -185,7 +214,16 @@ class SimulatedGlasses:
         self._pass(max(when, self.now))
         action()
 
+    def _begin(self, line=None):
+        """Something else is on the display now, or, without a line, only the bar."""
+        if self._wiped and line != "Send?" and self.lit[-1].start < self.now:
+            self.lit[-1].end = self.now
+            self.lit.append(Lit(self.now))
+        self._wiped = False
+
     def _pass(self, until):
+        if self.is_lit and until > self.now:
+            self._begin()
         if self._measure_light and self.is_lit:
             if self._share is None:
                 self._share = float(np.asarray(self.emu.get_framebuffer().convert("RGB")).mean() / 255)

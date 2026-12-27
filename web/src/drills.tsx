@@ -1,10 +1,10 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import type { Card } from "../../shared/contract.ts";
+import { type Card, MESSAGE_MAX } from "../../shared/contract.ts";
 import { type Api, type Hook, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
 import { shrink } from "./photo.ts";
 import { PhotoView } from "./photo-view.tsx";
-import { DARK, type Press, type Report, type Screen, type Step, light, linesOn, press, secondsLit, timeUp } from "./practice.ts";
+import { DARK, type Look, type Press, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 import { GateResult } from "./studio.tsx";
@@ -53,9 +53,10 @@ export function Drills({ api, server, worn, setWorn }: Props) {
 function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
   const [screen, setScreen] = useState<Screen>(DARK);
   const [said, setSaid] = useState("");
+  const [words, setWords] = useState(""); // typed, in place of a voice
   const [problem, setProblem] = useState("");
   const [hidden, setHidden] = useState(document.hidden);
-  const last = useRef<Screen | null>(null); // the last card, which an empty look shows again
+  const last = useRef<Card | null>(null); // the last card, which an empty look shows again
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden);
@@ -68,16 +69,16 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     void onDone();
   }, [api, onDone]);
 
-  const show = useCallback(async (card: Card) => {
+  const show = useCallback(async (card: Card, look?: Look) => {
     await send({ type: "delivered", card_id: card.id });
-    const lit = light(card);
-    if (lit.on === "card") last.current = lit;
+    if (card.kind === "info") last.current = card;
     setSaid("");
-    setScreen(lit);
+    setScreen(light(card, look && past(look, card)));
   }, [send]);
 
   // While dark, wait for the next card, as the bridge does. A hidden page asks for nothing.
-  const waiting = worn && !hidden && screen.on === "nothing";
+  const dark = worn && !hidden && screen.on === "nothing";
+  const waiting = dark || (worn && !hidden && screen.on === "clock");
   useEffect(() => {
     if (!waiting) return;
     let ended = false;
@@ -102,25 +103,50 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     };
   }, [waiting, api, show]);
 
-  const take = useCallback(async ({ screen: next, report, look, glance }: Step) => {
-    setScreen(next);
+  /** Lights the time by itself, unless something else came up. */
+  const strike = useCallback(async (asked: boolean) => {
     try {
-      if (report) await send(report);
-      if (look) return setScreen({ on: "watch", watch: await api.drillWatch() });
-      if (!glance) return;
-      const seen = await api.drillGlance(crypto.randomUUID());
-      void onDone();
-      if (seen.kind === "card") return await show(seen.card);
-      if (seen.kind === "digest") {
-        last.current = { on: "card", text: seen.text };
-        return setScreen(last.current);
+      const watch = await api.drillWatch();
+      if (asked || watch.show.chime) setScreen((now) => (now.on === "nothing" ? { on: "clock", watch } : now));
+    } catch (caught) {
+      setProblem(`The time could not be shown. ${reason(caught)}`);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    if (!dark) return;
+    const timer = setTimeout(() => void strike(false), untilHalfHour(new Date()) + 500);
+    return () => clearTimeout(timer);
+  }, [dark, strike]);
+
+  const take = useCallback(async ({ screen: next, report, look, glance, last: again, said: spoken }: Step) => {
+    setScreen(next);
+    if (next.on === "talk") setWords("");
+    try {
+      if (spoken) {
+        const text = words.trim();
+        if (!text) return setSaid("Nothing was said, so nothing was sent.");
+        await send({ type: "message", text, card_id: spoken.card?.id });
+        setSaid("Sent to your agents.");
       }
+      if (report) await send(report);
+      if (look) {
+        const lit = open(await api.drillWatch());
+        return setScreen((now) => (now.on === "talk" ? { ...now, look: lit.look } : lit));
+      }
+      if (glance) {
+        const found = await api.drillGlance(crypto.randomUUID(), glance.seen);
+        void onDone();
+        if (found.kind === "card") return await show(found.card, glance);
+        setScreen(DARK);
+      }
+      if (!again) return;
       setSaid(last.current ? "Nothing new, so the last card is shown again." : "Nothing is waiting.");
-      if (last.current) setScreen({ ...last.current });
+      if (last.current) setScreen(light(last.current, again));
     } catch (caught) {
       setProblem(`That did not reach the server. ${reason(caught)}`);
     }
-  }, [api, send, show, onDone]);
+  }, [api, send, show, onDone, words]);
 
   useEffect(() => {
     if (screen.on === "nothing") return;
@@ -137,16 +163,24 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
   const hint =
     said ? said
     : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
-    : screen.on === "ask" ? "Press for the next option, hold to answer, press twice for later."
+    : screen.on === "ask" ? "Press for the next answer, and then past the question. Hold to answer."
+    : screen.on === "talk" ? "Listening. Press to send it, or press twice to drop it."
     : screen.on === "confirm" ? "Hold once more to send your answer."
-    : screen.on === "card" ? "Any press puts it out."
-    : screen.on === "watch" ? "Press again to see what is waiting."
-    : "Dark, and waiting. Press for the time.";
+    : screen.on === "card" ? "Press to go past it. Hold to reply."
+    : screen.on === "clock" ? "The time, as at every full and half hour. Press for the rest."
+    : screen.on === "bar" ? "Press again to go through what is waiting. Hold to start a message."
+    : "Dark, and waiting. Press for the time, or hold to start a message.";
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>
-      <Preview lines={worn ? linesOn(screen) : []} place={screen.on === "watch" ? "corner" : "middle"} />
+      <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />
       <p role="status" className="hint">{hint}</p>
+      {worn && screen.on === "talk" && (
+        <label className="field">{screen.card ? `Your reply to “${screen.card.text}”` : "Your message"}
+          <input value={words} maxLength={MESSAGE_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
+          <span className="hint">Type what you would say. The microphone comes with the real glasses.</span>
+        </label>
+      )}
       {worn ? (
         <>
           <div className="actions" role="group" aria-label="Button on the glasses">
@@ -154,6 +188,10 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
             <button onClick={() => push("long")}>Hold</button>
             <button onClick={() => push("double")}>Press twice</button>
           </div>
+          <button className="quiet" disabled={screen.on !== "nothing"} onClick={() => {
+            setSaid("");
+            void strike(true);
+          }}>Show the half-hour clock</button>
           <button className="quiet" onClick={() => {
             setWorn(false);
             setScreen(DARK);

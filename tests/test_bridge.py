@@ -117,7 +117,7 @@ class FakeServer:
             event_id = body["event_id"]
             if request.path == "/v1/device/glance":
                 if event_id not in self.glances:
-                    self.glances[event_id] = self.glance()
+                    self.glances[event_id] = self.glance(body["seen"])
                 return 200, self.glances[event_id]
             new = event_id not in self.applied
             if new:
@@ -134,17 +134,15 @@ class FakeServer:
         elif event["type"] in ("timeout", "later"):
             card["status"] = "held"
 
-    def glance(self):
+    def glance(self, seen):
         for card in self.cards:
-            if card["kind"] == "ask" and card["status"] in ("held", "delivered"):
+            if card["kind"] == "ask" and card["status"] in ("held", "delivered") and card["id"] not in seen:
                 return {"kind": "card", "card": card}
-        held = [c for c in self.cards if c["status"] == "held"]
-        if not held:
-            return {"kind": "empty"}
-        for card in held:
-            card["status"] = "delivered"
-        text = "\n".join([f"{len(held)} new", *(c["text"][:13] for c in held[:3])])
-        return {"kind": "digest", "text": text, "card_ids": [c["id"] for c in held]}
+        for card in self.cards:
+            if card["kind"] == "info" and card["status"] == "held":
+                card["status"] = "delivered"
+                return {"kind": "card", "card": card}
+        return {"kind": "empty"}
 
     def types(self):
         return [e["type"] for e in self.events]
@@ -196,6 +194,7 @@ def run(server, monkeypatch):
             assert wait_for(lambda: hasattr(link, "say")), "the relay did not start the link"
         return link
 
+    start.relay = lambda: running[-1][0]
     yield start
     for relay, thread, link in running:
         relay.stop()
@@ -219,8 +218,9 @@ def test_packets_match_the_contract():
     assert len(encode(1, card)) <= 200
     assert len(encode(1, {"kind": "info", "text": "\u00e9" * 500})) <= 200
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
-    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x14\x1e1798148490 -300 1 3"
+    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x14\x3e1798148490 -300 1 3"
     assert parse(b"\x20glance") == ("glance",)
+    assert parse(b"\x20said 7") == ("said", 7)
     assert parse(b"\x20watch 85") == ("watch", 85)
     for junk in b"", b"ready", b"\x20", b"\x20got 7", b"\x20got x y", b"\x20\xff":
         assert parse(junk) is None
@@ -323,9 +323,9 @@ def test_a_glance_whose_reply_got_lost_is_not_lost(server, run):
     time.sleep(0.5)
     link.say("glance")
     assert wait_for(lambda: len(link.sent) == 4)
-    assert b"1 new\ndeploy ok" in link.sent[3][1]
+    assert b"deploy ok" in link.sent[3][1]
     assert len(server.glance_ids) == 3 and len(set(server.glance_ids)) == 1
-    assert wait_for(lambda: server.types() == ["status"])
+    assert wait_for(lambda: server.types() == ["delivered"])
     time.sleep(0.5)
     link.say("glance")
     assert wait_for(lambda: len(set(server.glance_ids)) == 2), "a new glance has a new id"
@@ -444,16 +444,47 @@ def test_ask_times_out_comes_back_on_a_glance_and_is_answered(server, glasses):
     assert server.types() == ["delivered", "timeout", "delivered", "answer"]
 
 
-def test_a_look_shows_a_digest_and_the_next_one_shows_it_again(server, glasses):
+def test_a_look_goes_through_what_waits_one_by_one(server, glasses):
+    question = server.add("Ship it?", ["yes", "no"], status="held")
     cards = [server.add("deploy ok", status="held"), server.add("rain at 4pm", status="held")]
     look(glasses)
-    assert all(c["status"] == "delivered" for c in cards)
-    digest = glasses.get_framebuffer().tobytes()
-    assert wait_for(lambda: not lit(glasses))
-    time.sleep(1)
-    look(glasses)
-    assert len(server.glances) == 1, "the glasses knew that nothing waits"
-    assert glasses.get_framebuffer().tobytes() == digest
+    time.sleep(0.3)
+    for waiting in cards:  # past both options, then past the first card
+        assert waiting["status"] == "held"
+        for _ in range(2 if waiting is cards[0] else 1):
+            glasses.inject_button_single()
+            time.sleep(0.4)
+        assert wait_for(lambda: waiting["status"] == "delivered")
+        time.sleep(0.4)
+    assert question["status"] == "held"
+    last = glasses.get_framebuffer().tobytes()
+    glasses.inject_button_single()
+    assert wait_for(lambda: not lit(glasses), 1), "nothing is left"
+    assert len(server.glances) == 3
+    assert last != glasses.get_framebuffer().tobytes()
+
+
+def test_what_the_wearer_says_goes_to_the_server(server, run):
+    card = server.add("Build failed")
+    link = run(ScriptedLink(got))
+    assert wait_for(lambda: card["status"] == "delivered")
+    relay, seq = run.relay(), link.sent[0][1][3]
+    link.say(f"talk {seq}")
+    relay.hear("try it")
+    relay.hear("again")
+    link.say(f"said {seq}")
+    assert wait_for(lambda: "message" in server.types())
+    link.say("talk 0")
+    link.say("said 0")  # nothing was said
+    link.say("talk 0")
+    relay.hear("never mind")
+    link.say("hush 0")
+    link.say("talk 0")
+    relay.hear("Hello")
+    link.say("said 0")
+    assert wait_for(lambda: server.types().count("message") == 2)
+    said = [(e["text"], e.get("card_id")) for e in server.events if e["type"] == "message"]
+    assert said == [("try it again", card["id"]), ("Hello", None)]
 
 
 def start_bridge(server, *args, **env):

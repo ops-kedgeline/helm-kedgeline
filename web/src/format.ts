@@ -70,7 +70,7 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", gate: "Gate", drills: "Drills", studio: "Card studio", billing: "Billing" };
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", talk: "Talk", webhooks: "Webhooks", gate: "Gate", drills: "Drills", studio: "Card studio", billing: "Billing" };
 
 export interface Line {
   words: string;
@@ -90,7 +90,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
     case "shown":
       return line("Shown on the glasses");
     case "looked":
-      if (card) return line("You looked, and saw the question");
+      if (card) return line(card.kind === "ask" ? "You looked, and saw the question" : "You looked, and saw");
       return { words: note ? "You looked, and saw" : "You looked. Nothing was waiting.", said: note && note.replaceAll("\n", " / "), remark: null };
     case "answered":
       return line(`You answered “${note}” to`, card && (card.answered_via === "glasses" ? "On the glasses" : "In the web app"));
@@ -98,6 +98,8 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return line("You put off");
     case "timeout":
       return line("No answer on the glasses to", "It waits until you look again");
+    case "said":
+      return card ? line(`You said “${note}” about`) : { words: "You said", said: note, remark: null };
     case "dismissed":
       return line("You dismissed");
     case "expired":

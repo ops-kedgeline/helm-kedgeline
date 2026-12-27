@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { ICON, WATCH_DEFAULT, offsetMinutes, watchLines } from "../../shared/contract.ts";
+import { ICON, WATCH_DEFAULT, barParts, offsetMinutes } from "../../shared/contract.ts";
+import { prepare } from "../src/db.ts";
 import { HOUR, setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -10,7 +11,7 @@ const look = async (t: T, body: object = {}) => (await t.device("POST", "/v1/dev
 test("the watch has the time and counts what waits, without using it up", async () => {
   const t = await setup();
   assert.deepEqual(await look(t, { battery: 64 }), {
-    show: WATCH_DEFAULT, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64,
+    show: WATCH_DEFAULT, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64, talk: true,
   });
   await t.card(); // held
   await t.card({ text: "Other", ttl_s: 60 });
@@ -21,9 +22,7 @@ test("the watch has the time and counts what waits, without using it up", async 
   t.pass(HOUR / 2); // one card is gone by itself
   const watch = await look(t);
   assert.deepEqual([watch.questions, watch.cards, watch.battery], [1, 1, 64]);
-  assert.deepEqual(watchLines(watch), ["12:30"], "only the time, until more is asked for");
-  const all = { ...WATCH_DEFAULT, date: true, battery: true, waiting: true };
-  assert.deepEqual(watchLines({ ...watch, show: all }), ["12:30", "Thu 15 Jan", `${ICON.battery[2]} ${ICON.question}1 ${ICON.card}1`]);
+  assert.deepEqual(barParts(watch), ["12:30", `${ICON.battery}64`, `${ICON.question}1`, `${ICON.card}1`]);
   assert.equal((await t.glance()).card.id, ask.id, "a further press still finds it");
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });
@@ -47,7 +46,7 @@ test("refuses a watch that shows nothing, or makes no sense", async () => {
   const t = await setup();
   const { hours24, ...missing } = WATCH_DEFAULT;
   const wrong: [object, RegExp][] = [
-    [{ ...WATCH_DEFAULT, time: false, date: false, battery: false, waiting: false }, /at least one/],
+    [{ ...WATCH_DEFAULT, time: false, battery: false, waiting: false }, /at least one/],
     [{ ...WATCH_DEFAULT, timezone: "Mars/Base" }, /Europe\/London/],
     [{ ...WATCH_DEFAULT, seconds: true }, /seconds/],
     [missing, /hours24/],
@@ -70,4 +69,23 @@ test("knows each time zone's offset, in summer and winter", () => {
   for (const [zone, inWinter, inSummer] of [["UTC", 0, 0], ["Europe/London", 0, 60], ["America/St_Johns", -210, -150], ["Asia/Kathmandu", 345, 345]] as const) {
     assert.deepEqual([offsetMinutes(zone, winter), offsetMinutes(zone, summer)], [inWinter, inSummer], zone);
   }
+});
+
+test("those who could choose the date get the whole bar, once", async () => {
+  const t = await setup();
+  const settings = async () => (await t.api("GET", "/v1/watch")).body;
+  await t.db.query("update state set watch = $1", [JSON.stringify({ ...WATCH_DEFAULT, hours24: false, battery: false, waiting: false, date: true })]);
+  await prepare(t.db);
+  assert.deepEqual(await settings(), { ...WATCH_DEFAULT, hours24: false });
+  await t.api("PUT", "/v1/watch", { ...WATCH_DEFAULT, battery: false });
+  await prepare(t.db);
+  assert.equal((await settings()).battery, false, "a later choice stays");
+});
+
+test("a setting that is newer than what was saved has its default", async () => {
+  const t = await setup();
+  const { chime, ...saved } = { ...WATCH_DEFAULT, hours24: false };
+  await t.db.query("update state set watch = $1", [JSON.stringify(saved)]);
+  assert.deepEqual((await t.api("GET", "/v1/watch")).body, { ...saved, chime });
+  assert.deepEqual((await t.device("POST", "/v1/device/watch", { battery: 64 })).body.show, { ...saved, chime });
 });

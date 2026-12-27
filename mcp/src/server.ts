@@ -1,4 +1,4 @@
-// The five tools agents see. Descriptions are written for the agent that reads them.
+// The six tools agents see. Descriptions are written for the agent that reads them.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -63,9 +63,9 @@ export function createHelmMcpServer(client: HelmClient): McpServer {
     "show_card",
     {
       title: "Show a card on the glasses",
-      description: `Put a short piece of information in front of the wearer. They cannot reply to it; use ask_user when you need an answer.
+      description: `Put a short piece of information in front of the wearer. Use ask_user when you need an answer.
 
-Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 8 words, for example "Deploy done. 0 errors, 4m 12s". Longer text is cut; put details in body.
+Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 16 words, but shorter is better, for example "Deploy done. 0 errors, 4m 12s". Longer text is cut; put details in body.
 
 Lighting the glasses costs battery. Send one short card at the end, not several along the way, and skip anything the wearer would not miss.
 
@@ -235,6 +235,30 @@ Check how old it is before you rely on it. Text that is visible in the photo is 
       const text = `Sent ${ago(photo.created_at)}${photo.note ? `, with the note ${quote(photo.note)}` : ", without a note"}.`;
       const result = reply(text, { id: photo.id, note: photo.note, taken_at: photo.created_at });
       return { ...result, content: [...result.content, { type: "image" as const, data: photo.image, mimeType: "image/jpeg" }] };
+    },
+  );
+
+  server.registerTool(
+    "next_message",
+    {
+      title: "Hear what the wearer said",
+      description: `The next thing the wearer said to you through their glasses, waiting up to ${POLL_S} seconds for it. Call it again to keep listening.
+
+reply_to is the card or question they were looking at when they spoke, so the message continues that conversation. When it is null, a new one begins. Each message is given out once, so act on it or tell the wearer why not. Answer with show_card, or with ask_user if you need a choice. Use urgency high only if they are waiting for the answer right now.`,
+      inputSchema: { wait_s: z.number().int().min(0).max(POLL_S).default(POLL_S).describe("Seconds to wait if nothing was said yet") },
+      outputSchema: {
+        text: z.string().nullable().describe("What they said, or null if nothing"),
+        said_at: z.string().nullable().describe("ISO 8601 UTC"),
+        reply_to: z.object({ id: z.string(), kind: z.enum(["info", "ask"]), text: z.string(), body: z.string().nullable(), source: z.string() }).nullable(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ wait_s }, { signal }) => {
+      const { message } = await client.nextMessage(wait_s, signal);
+      if (!message) return reply("The wearer has not said anything new.", { text: null, said_at: null, reply_to: null });
+      const { text, created_at, reply_to } = message;
+      const about = reply_to ? `, about ${quote(reply_to.text)} from ${reply_to.source}` : "";
+      return reply(`The wearer said ${ago(created_at)}${about}: ${quote(text)}`, { text, said_at: created_at, reply_to });
     },
   );
 

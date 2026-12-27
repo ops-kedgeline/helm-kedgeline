@@ -73,6 +73,15 @@ const SCHEMA = [
     note text,
     created_at timestamptz not null
   )`,
+  // What the wearer said. An agent gets each one once
+  `create table if not exists messages (
+    seq bigint generated always as identity primary key,
+    id text not null unique,
+    text text not null,
+    card_id text,
+    created_at timestamptz not null,
+    read_at timestamptz
+  )`,
   // One row. Locking it is what makes changes to cards take turns (see store.ts).
   `create table if not exists state (
     id int primary key check (id = 1),
@@ -83,15 +92,21 @@ const SCHEMA = [
   `insert into state (id, gate) values (1, '{"rules": [], "quiet": null, "max_now_per_hour": 12}')
     on conflict (id) do nothing`,
   "alter table state add column if not exists watch jsonb", // null = as in the contract's WATCH_DEFAULT
+  // The top bar has no room for the date. Those who had the choice get the whole bar, once
+  `update state set watch = (watch - 'date') || '{"battery": true, "waiting": true}' where jsonb_exists(watch, 'date')`,
   "alter table state add column if not exists features jsonb", // only those that were ever switched; the rest is as in FEATURES
 ];
+
+/** Makes what is missing, and brings older data up to date. */
+export const prepare = (db: Db): Promise<void> =>
+  db.transaction(async (sql) => {
+    for (const statement of SCHEMA) await sql.query(statement);
+  });
 
 /** Opens Postgres for a URL, or embedded PGlite for a folder ("memory://" keeps nothing). */
 export async function openDatabase(where: { url: string } | { dir: string }): Promise<Db> {
   const db = "url" in where ? openPostgres(where.url) : await openPglite(where.dir);
-  await db.transaction(async (sql) => {
-    for (const statement of SCHEMA) await sql.query(statement);
-  });
+  await prepare(db);
   return db;
 }
 

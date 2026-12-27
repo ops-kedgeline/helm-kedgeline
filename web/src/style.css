@@ -151,9 +151,9 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .entry > time { padding-top: 9px; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .entry > div { padding: 7px 0 7px 16px; border-left: 3px double var(--edge); overflow-wrap: anywhere; }
 .entry button.quiet { min-height: 28px; margin-left: -8px; padding-block: 2px; font-size: 14px; }
-.said { font-weight: 600; }
-.said::before { content: "“"; }
-.said::after { content: "”"; }
+.quoted { font-weight: 600; }
+.quoted::before { content: "“"; }
+.quoted::after { content: "”"; }
 .remark { font: italic 16px/1.35 var(--display); color: var(--soft); }
 .drill { padding: 0 6px 1px; border: 1px solid var(--edge); font-size: 13px; color: var(--soft); }
 .entry.on, .entry.off, .entry.gate { color: var(--soft); }

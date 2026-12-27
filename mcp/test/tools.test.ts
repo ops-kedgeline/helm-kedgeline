@@ -1,4 +1,4 @@
-// The four tools, driven by a real MCP client over stdio and over HTTP.
+// The six tools, driven by a real MCP client over stdio and over HTTP.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -38,9 +38,21 @@ for (const kind of ["stdio", "http"] as const) {
     const ask = (args: Record<string, unknown> = {}, options = {}) =>
       call("ask_user", { question: "Deploy v2.3 to production?", options: ["Deploy", "Wait"], source: "tester", wait_s: 5, ...args }, options);
 
-    test("offers exactly the four tools", async () => {
+    test("offers exactly the six tools", async () => {
       const { tools } = await client.listTools();
-      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "show_card"]);
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "next_message", "show_card"]);
+    });
+
+    test("next_message gives what was said, and what it was about", async () => {
+      const nothing = await call("next_message", { wait_s: 0 });
+      assert.deepEqual([nothing.text.split("\n")[0], nothing.data.text], ["The wearer has not said anything new.", null]);
+      const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
+      const reply_to = { id: "c1", kind: "info" as const, text: "Build failed", body: null, source: "ci" };
+      api.messages.push({ id: "m1", text: "Try again", created_at, reply_to }, { id: "m2", text: "Hello", created_at, reply_to: null });
+      const { text, data } = await call("next_message", { wait_s: 1 });
+      assert.match(text, /^The wearer said 5 minutes ago, about "Build failed" from ci: "Try again"/);
+      assert.deepEqual(data, { text: "Try again", said_at: created_at, reply_to });
+      assert.match((await call("next_message", {})).text, /^The wearer said 5 minutes ago: "Hello"/);
     });
 
     test("latest_photo gives the picture, its age and the note, and says when there is none", async () => {
@@ -74,7 +86,7 @@ for (const kind of ["stdio", "http"] as const) {
 
       api.nextStatus = "held";
       api.gateReason = "held: quiet hours";
-      const held = await call("show_card", { text: "one two three four five six seven eight nine ten eleven twelve thirteen" });
+      const held = await call("show_card", { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" });
       assert.equal(held.isError, false);
       assert.match(held.text, /held until .*quiet hours.*normal/);
       assert.match(held.text, /too long for 4 lines/);
@@ -189,9 +201,9 @@ for (const kind of ["stdio", "http"] as const) {
 
     test("says which text is too long, and asks nothing", async () => {
       const before = api.creates();
-      const result = await ask({ question: "Should I deploy version two point three to production right now?", options: ["Yes", "Definitely not"] });
+      const result = await ask({ question: "Should I deploy version two point three to production right now, or wait for the rest of the team to come back?", options: ["Yes", "Definitely not"] });
       assert.equal(result.isError, true);
-      assert.match(result.text, /question needs 6 lines and the limit is 3 lines of 13/);
+      assert.match(result.text, /question needs 6 lines and the limit is 3 lines of 20/);
       assert.match(result.text, /Option 2, "Definitely not", has 14 characters and the limit is 11/);
       assert.match((await ask({ options: ["Yes", "Yes"] })).text, /must all be different/);
       assert.equal((await ask({ options: ["Yes"] })).isError, true);

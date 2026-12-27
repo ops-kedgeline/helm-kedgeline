@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, FEATURES, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, FEATURES, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -63,8 +63,8 @@ export const Gate = z.strictObject({
 });
 
 export const Watch = z
-  .strictObject({ time: z.boolean(), hours24: z.boolean(), date: z.boolean(), battery: z.boolean(), waiting: z.boolean(), timezone })
-  .refine((show) => show.time || show.date || show.battery || show.waiting, "must show at least one thing");
+  .strictObject({ time: z.boolean(), hours24: z.boolean(), battery: z.boolean(), waiting: z.boolean(), chime: z.boolean(), timezone })
+  .refine((show) => show.time || show.battery || show.waiting, "must show at least one thing");
 
 const features = Object.keys(FEATURES) as [Feature, ...Feature[]];
 export const Switch = z.strictObject({ feature: z.enum(features), on: z.boolean() });
@@ -86,10 +86,11 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("timeout"), event_id: key, card_id: key }),
   z.object({ type: z.literal("later"), event_id: key, card_id: key }),
   z.object({ type: z.literal("answer"), event_id: key, card_id: key, option: z.int().min(0) }),
+  z.object({ type: z.literal("message"), event_id: key, card_id: key.optional(), text: z.string().trim().min(1).max(MESSAGE_MAX) }),
   z.object({ type: z.literal("status"), event_id: key, battery }),
 ]);
 
-export const GlanceRequest = z.object({ event_id: key });
+export const GlanceRequest = z.object({ event_id: key, seen: z.array(z.string().max(100)).max(100).default([]) });
 export const WatchRequest = z.object({ battery: battery.optional() });
 
 export const NewPhoto = z.object({

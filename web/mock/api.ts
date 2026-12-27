@@ -199,13 +199,13 @@ export class MockServer {
       case "POST /v1/drill/events":
         return json({ applied: this.#event(body as DeviceEvent) });
       case "POST /v1/drill/glance":
-        return this.#glance();
+        return this.#glance(body.seen as string[]);
       case "POST /v1/drill/watch": {
         const waiting = this.cards.filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
         const questions = waiting.filter((c) => c.kind === "ask").length;
         return json({
           show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
-          questions, cards: waiting.length - questions, battery: this.device.battery,
+          questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.talk,
         } satisfies Watch);
       }
       case "PUT /v1/features": {
@@ -267,6 +267,10 @@ export class MockServer {
   #event(event: DeviceEvent): boolean {
     this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
     if (event.type === "status") return true;
+    if (event.type === "message") {
+      this.write("said", { card: this.cards.find((c) => c.id === event.card_id), note: event.text, drill: true });
+      return true;
+    }
     const card = this.cards.find((c) => c.id === event.card_id);
     if (!card || !isOpen(card)) return false;
     const note = event.type === "answer" ? card.options[event.option] : null;
@@ -276,17 +280,12 @@ export class MockServer {
     return true;
   }
 
-  #glance(): Response {
-    const card = this.cards.findLast((c) => c.kind === "ask" && ["held", "delivered"].includes(c.status));
-    if (card) {
-      this.write("looked", { card, drill: true });
-      return json({ kind: "card", card });
-    }
-    const held = this.cards.filter((c) => c.status === "held");
-    for (const c of held) c.status = "delivered";
-    const digest = held.length ? [`${held.length} new`, ...held.slice(0, 3).map((c) => c.text.replaceAll("\n", " ").slice(0, 13))].join("\n") : null;
-    this.write("looked", { note: digest, drill: true });
-    return json(digest ? { kind: "digest", text: digest, card_ids: held.map((c) => c.id) } : { kind: "empty" });
+  #glance(seen: string[]): Response {
+    const card = this.cards.findLast((c) => c.kind === "ask" && ["held", "delivered"].includes(c.status) && !seen.includes(c.id))
+      ?? this.cards.find((c) => c.kind === "info" && c.status === "held");
+    if (card?.kind === "info") card.status = "delivered";
+    this.write("looked", { card, drill: true });
+    return json(card ? { kind: "card", card } : { kind: "empty" });
   }
 
   #onePhoto(method: string, id: string): Response {

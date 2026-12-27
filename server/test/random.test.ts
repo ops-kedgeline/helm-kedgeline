@@ -35,7 +35,7 @@ const step = fc.oneof(
 ) as fc.Arbitrary<any>;
 
 const open = (card: Card) => card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
-const seen = { answers: 0, digests: 0, refusedByCap: 0, repeats: 0 };
+const seen = { answers: 0, looks: 0, refusedByCap: 0, repeats: 0 };
 
 async function play(steps: any[]) {
   const t = await setup();
@@ -81,9 +81,9 @@ async function play(steps: any[]) {
       const id = `glance-${glances.length}`;
       const reply = await t.glance(id);
       glances.push({ id, reply });
-      if (reply.kind === "digest") seen.digests++;
+      if (reply.kind === "card" && reply.card.kind === "info") seen.looks++;
       const waiting = cards().filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
-      if (reply.kind === "card") assert.equal(reply.card.kind, "ask");
+      if (reply.kind === "card") assert.ok(reply.card.kind === "ask" || !waiting.some((c) => c.kind === "ask" && c.expires_at === null), "questions come first");
       if (reply.kind === "empty") assert.ok(waiting.every((c) => c.expires_at !== null), "news was kept from the wearer");
     } else if (what === "glance again" && glances.length > 0) {
       const earlier = glances[n % glances.length];
@@ -134,5 +134,5 @@ test("no order of calls breaks the rules", { timeout: 120_000 }, async () => {
     seed: process.env.RANDOM_SEED ? Number(process.env.RANDOM_SEED) : 20261223, // the same every time, so a failure can be repeated
   });
   // Guards against a test that passes because nothing happened
-  assert.ok(seen.answers > 20 && seen.digests > 20 && seen.refusedByCap > 20 && seen.repeats > 20, JSON.stringify(seen));
+  assert.ok(seen.answers > 20 && seen.looks > 20 && seen.refusedByCap > 20 && seen.repeats > 20, JSON.stringify(seen));
 });

@@ -1,25 +1,24 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { WATCH_DEFAULT, type Watch, type WatchSettings, offsetMinutes, watchLines } from "../../shared/contract.ts";
+import { WATCH_DEFAULT, type Watch, type WatchSettings, barParts, offsetMinutes } from "../../shared/contract.ts";
 import { type Api, type ServerStatus, reason } from "./api.ts";
 import { ago, fullTime } from "./format.ts";
 import { Preview } from "./preview.tsx";
 import { HERE, ZoneField } from "./zone-field.tsx";
 
-const ROWS: [keyof WatchSettings & ("time" | "date" | "battery" | "waiting"), string][] = [
+const ROWS: [keyof WatchSettings & ("time" | "battery" | "waiting"), string][] = [
   ["time", "Time"],
-  ["date", "Date"],
   ["battery", "Battery"],
   ["waiting", "Questions and cards waiting"],
 ];
 
-const NOTHING: Watch = { show: { ...WATCH_DEFAULT, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null };
+const NOTHING: Watch = { show: { ...WATCH_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true };
 
 /** The glasses as they would light up right now, and how they are doing. */
 function Stage({ watch, show, now, status }: { watch: Watch; show: WatchSettings; now: number; status: ServerStatus | null }) {
-  const lines = watchLines({ ...watch, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: watch.battery ?? 100 });
+  const bar = barParts({ ...watch, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: watch.battery ?? 100 });
   return (
     <div className="stage">
-      <Preview lines={lines} place="corner" />
+      <Preview lines={[]} bar={bar} />
       {status && <Status device={status.device} now={now} />}
     </div>
   );
@@ -113,7 +112,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
     <div className="studio glasses">
       <Stage watch={current} show={show} now={now} status={status} />
       <form onSubmit={submit} noValidate>
-        <p className="hint">Press the button and this lights up for 4 seconds. The glasses stay dark otherwise, to save the battery.</p>
+        <p className="hint">Press the button and this lights up for 4 seconds. Press again for each question or card that waits.</p>
         <fieldset className="options">
           <legend>Show</legend>
           {ROWS.map(([name, label]) => (
@@ -122,6 +121,14 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
               {label}
             </label>
           ))}
+        </fieldset>
+        <fieldset className="options">
+          <legend>By itself</legend>
+          <label className="check">
+            <input type="checkbox" checked={show.chime} onChange={(e) => change({ chime: e.target.checked })} />
+            The time, for 10 seconds at every full and half hour
+          </label>
+          <p className="hint">That takes about 1% of the battery a day. The glasses stay dark otherwise.</p>
         </fieldset>
         <label className="field">Clock
           <select value={show.hours24 ? "24" : "12"} onChange={(e) => change({ hours24: e.target.value === "24" })}>

@@ -16,8 +16,16 @@ ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
 MAX_LIGHT = 0.02  # a screen may use 2% of the light of an all-white one
 FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
+LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
+LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
 ICONS = {dots: name for name, dots in json.loads((ROOT / "shared/fixtures/icons.json").read_text(encoding="utf-8")).items()}
-ROWS = dict(time=True, date=True, battery=True, waiting=True, hours24=True)
+ROWS = dict(time=True, battery=True, waiting=True, hours24=True, chime=True)
+
+
+def card_line(dots, width):
+    """The text of one line of a card, which is drawn as a picture. None for a pictogram."""
+    cols = width // 8
+    return "".join(LETTERS[dots[col::cols]] for col in range(cols)) if len(dots) == cols * 13 else None
 
 
 def wait_for(check, timeout=5.0):
@@ -46,9 +54,9 @@ def ask(text, *options, confirm=False):
     return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
 
 
-def watch(questions=0, cards=0, utc=1798148490, offset_min=0, **show):
+def watch(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, **show):
     """The server's reply to a press. By default Thu 24 Dec 2026, 21:41:30."""
-    return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards}
+    return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards, "talk": talk}
 
 
 class Glasses:
@@ -59,7 +67,9 @@ class Glasses:
     def __init__(self, folder, press_after=None, **constants):
         (folder / "main.lua").write_text(main_lua(**constants), encoding="utf-8")
         self.printed = []
-        self.drawn = []  # every line of text, in order, with its pictograms
+        self.drawn = []  # every line of text, of a card or question, in order
+        self.bar = []  # the parts of the top bar as it is now
+        self.bars = []  # and as it was before
         self.naps = 0  # frame.sleep() calls
         self.asleep = False  # in frame.standby()
         self.emu = HaloEmulator(folder, print_handler=self.printed.append)
@@ -80,23 +90,40 @@ class Glasses:
                 self.asleep = False
 
         def note_text(txt, x, y, color):
-            self.drawn.append(txt)
-            self.line_x = x
+            if y < 52:  # a part of the bar
+                self.bar.append(txt)
+                self.bar_x = x
+            else:
+                self.drawn.append(txt)
             text(txt, x, y, color)
+
+        rect = display.rect
+
+        def note_rect(x, y, *rest):
+            if y == 1:  # the bar is wiped, to be drawn anew
+                self.bars.append(self.bar)
+                self.bar = []
+            rect(x, y, *rest)
 
         bitmap = display.bitmap
 
-        def note_icon(x, y, width, form, offset, data, options):
+        def note_bitmap(x, y, width, form, offset, data):
             dots = data if isinstance(data, bytes) else data.encode("latin-1")
-            at = (x - self.line_x) // 16
-            line = self.drawn[-1]
-            assert line[at] == " ", "a pictogram is drawn over a letter"
-            self.drawn[-1] = line[:at] + ICONS[dots.hex().upper()] + line[at + 1:]
-            bitmap(x, y, width, form, offset, data, options)
+            if (words := card_line(dots, width)) is not None:
+                self.drawn.append(words)
+            else:  # a pictogram, for a space in the bar
+                line = self.bar[-1]
+                at = (x - self.bar_x) // 8
+                assert line[at] == " ", "a pictogram is drawn over a letter"
+                self.bar[-1] = line[:at] + ICONS[dots.hex().upper()] + line[at + 1:]
+            bitmap(x, y, width, form, offset, data)
 
-        system._poll, system._wait_for_wake, display.text, display.bitmap = count_nap, watch_standby, note_text, note_icon
+        system._poll, system._wait_for_wake, display.text, display.bitmap, display.rect = count_nap, watch_standby, note_text, note_bitmap, note_rect
         self.emu.start("main.lua")
-        assert self.rests(), self.emu.get_error()
+        assert self.rests(10), self.emu.get_error()
+        assert self.said == ["watch 85"], "it asks for the time once"
+        self.emu.clear_bluetooth_sent()
+        self.naps = 0
 
     def _standby_like_hardware(self, press_after):
         events = self.emu._event_queue
@@ -152,7 +179,7 @@ class Glasses:
         self.emu.inject_bluetooth_data(encode_watch(watch(*args, **kwargs)))
 
     def look(self, *args, **kwargs):
-        """Press, see the watch, and press again for what waits. The emulator
+        """Press, see the bar, and press again for what waits. The emulator
         loses the press that wakes, so for WAKE_S a second one is taken for it."""
         self.press()
         assert self.says("watch 85") and self.lit()
@@ -171,6 +198,9 @@ class Glasses:
     def draws(self, line, timeout=5):
         """Wait until this is the last line drawn."""
         return wait_for(lambda: self.drawn and self.drawn[-1] == line, timeout)
+
+    def bar_is(self, *parts, timeout=5):
+        return wait_for(lambda: self.bar == list(parts), timeout)
 
     def save(self, name):
         """Save a picture and check the battery rules. Returns the light used."""

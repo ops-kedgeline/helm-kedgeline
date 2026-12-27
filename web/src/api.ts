@@ -142,8 +142,8 @@ export class Api {
     return this.#call<{ applied: boolean }>("POST", "/v1/drill/events", event);
   }
 
-  drillGlance(event_id: string) {
-    return this.#call<Glance>("POST", "/v1/drill/glance", { event_id });
+  drillGlance(event_id: string, seen: string[]) {
+    return this.#call<Glance>("POST", "/v1/drill/glance", { event_id, seen });
   }
 
   /** What a press on the dark glasses shows. */

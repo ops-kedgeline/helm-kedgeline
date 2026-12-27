@@ -1,4 +1,4 @@
-import { CARD_LINES, COLS, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { CARD_LINES, fit, toAscii, wrap } from "../../shared/contract.ts";
 
 /** ASCII without needless spaces or blank lines, so that four lines always fit one Bluetooth packet. */
 export function tidy(text: string): string {
@@ -14,12 +14,6 @@ export function cardText(input: string): { text: string; cut: boolean } {
   const text = tidy(input);
   if (wrap(text).length <= CARD_LINES) return { text, cut: false };
   return { text: fit(text, CARD_LINES).join("\n"), cut: true };
-}
-
-/** `texts` is already in the order to show. */
-export function digestText(texts: string[]): string {
-  const lines = texts.slice(0, CARD_LINES - 1).map((t) => t.replaceAll("\n", " ").slice(0, COLS).trimEnd());
-  return [`${texts.length} new`, ...lines].join("\n");
 }
 
 /** The text of a webhook's card, from its template or the payload's best guess. */

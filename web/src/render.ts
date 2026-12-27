@@ -1,14 +1,14 @@
 // Draws what the glasses draw, pixel for pixel: the emulator's text routine
-// (dogica at 2x) and the layout in device/main.lua. No DOM in here.
+// (dogica for the bar) and the letters and layout in device/main.lua. No DOM in here.
 import { ASK_LINES, CARD_LINES, ICONS, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
 import font from "../../shared/dogica8.json";
+import text from "../../shared/text13.json";
 
 export const SIZE = 256;
-const LINE_HEIGHT = 22;
+const LINE_HEIGHT = 16;
 const ASCENT = 7; // height of "H"; text is placed by its top
-const SCALE = 2;
-// The watch sits in the upper right. The display is round, so its corners can't be used
-const LEFT = 24, RIGHT = 214, TOP = 56;
+// Where the bar's parts go, from the middle and from the top: along the round edge
+const ARC = [[0, 18], [-54, 42], [0, 34], [54, 42]];
 
 export function cardLines(text: string): string[] {
   return fit(toAscii(text), CARD_LINES);
@@ -22,22 +22,20 @@ export function confirmLines(option: string): string[] {
   return ["Send?", toAscii(option), "hold = yes"];
 }
 
-export type Place = "middle" | "corner"; // cards and questions, or the watch
-
 /** One byte per pixel, 1 where the green channel is lit. */
-export function render(lines: string[], place: Place = "middle"): Uint8Array {
+export function render(lines: string[], bar: string[] = []): Uint8Array {
   const pixels = new Uint8Array(SIZE * SIZE);
-  const first = place === "corner" ? TOP : 128 - Math.floor((lines.length * LINE_HEIGHT) / 2);
-  lines.forEach((line, row) => {
-    const start = place === "corner" ? Math.max(LEFT, RIGHT - line.length * 16) : 128 - line.length * 8;
-    // The glasses count pixels from 1, hence the -1 on both axes.
-    const top = first - 1 + row * LINE_HEIGHT;
-    [...line].forEach((char, i) => {
-      const x = start - 1 + i * 16;
-      if (char in ICONS) drawIcon(pixels, ICONS[char], x, top);
-      else drawGlyph(pixels, char.charCodeAt(0), x, top + ASCENT * SCALE);
-    });
-  });
+  // The glasses count pixels from 1, hence the -1 on both axes.
+  const write = (line: string, middle: number, top: number, letter: (char: string, x: number, y: number) => void) =>
+    [...line].forEach((char, i) => letter(char, middle - 1 - line.length * 4 + i * 8, top - 1));
+  bar.forEach((part, i) =>
+    write(part, 128 + ARC[i][0], ARC[i][1], (char, x, y) => (char in ICONS ? drawRows(pixels, ICONS[char], x, y) : drawGlyph(pixels, char.charCodeAt(0), x, y + ASCENT))));
+  const first = 128 - Math.floor((lines.length * LINE_HEIGHT) / 2);
+  lines.forEach((line, row) =>
+    write(line, 128, first + row * LINE_HEIGHT, (char, x, y) => {
+      const at = (char.charCodeAt(0) - 32) * 26;
+      drawRows(pixels, text.hex.slice(at, at + 26), x, y);
+    }));
   return pixels;
 }
 
@@ -49,23 +47,15 @@ function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number
     const at = (offset + (bit >> 3)) * 2;
     const byte = parseInt(font.bitmaps.slice(at, at + 2), 16);
     if (!(byte & (0x80 >> (bit & 7)))) continue;
-    dot(pixels, x + (xOffset + (bit % width)) * SCALE, baseline + (yOffset + Math.floor(bit / width)) * SCALE);
+    const start = (baseline + yOffset + Math.floor(bit / width)) * SIZE + x + xOffset + (bit % width);
+    pixels[start] = pixels[start + 1] = 1; // the glasses make each stroke of this font a pixel wider
   }
 }
 
-function drawIcon(pixels: Uint8Array, rows: string, x: number, y: number) {
+/** A picture 8 dots wide, two hex digits a row. */
+function drawRows(pixels: Uint8Array, rows: string, x: number, y: number) {
   for (let bit = 0; bit < rows.length * 4; bit++) {
-    if (parseInt(rows[bit >> 2], 16) & (8 >> (bit & 3))) dot(pixels, x + (bit % 8) * SCALE, y + (bit >> 3) * SCALE);
-  }
-}
-
-function dot(pixels: Uint8Array, left: number, upper: number) {
-  for (let dy = 0; dy < SCALE; dy++) {
-    for (let dx = 0; dx < SCALE; dx++) {
-      const px = left + dx;
-      const py = upper + dy;
-      if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) pixels[py * SIZE + px] = 1;
-    }
+    if (parseInt(rows[bit >> 2], 16) & (8 >> (bit & 3))) pixels[(y + (bit >> 3)) * SIZE + x + (bit % 8)] = 1;
   }
 }
 

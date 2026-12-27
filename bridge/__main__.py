@@ -2,6 +2,7 @@
 
 Runs the glasses in Brilliant's emulator and connects them to the server.
 Keys in the window: Space = click, D = double click, L = long press.
+To speak after a long press, type here and press Enter, then click in the window.
 """
 import argparse
 import logging
@@ -37,6 +38,7 @@ def main() -> None:
     # The window needs the main thread, and Ctrl+C only reaches the main thread
     worker = threading.Thread(target=work, name="relay", daemon=True)
     worker.start()
+    threading.Thread(target=lambda: [relay.hear(line.strip()) for line in sys.stdin], name="voice", daemon=True).start()
     logging.getLogger("bridge").info("connected to the emulator, server is %s", url)
     try:
         if headless:

@@ -38,11 +38,17 @@ test("a day of cards: most wait, few light the glasses", async () => {
     t.pass((at - now) * MINUTE);
     now = at;
     if (what === "glance") {
-      const news = await t.glance();
-      const card = news.kind === "card" ? news.card : { kind: "info", text: news.text, options: [], confirm: false };
-      if (news.kind === "card") await t.event({ type: "later", card_id: card.id });
-      const { kind, text, options, confirm } = card;
-      lights.push({ at, why: "glance", card: news.kind === "empty" ? null : { kind, text, options, confirm }, wearer: news.kind === "card" ? "double" : "nothing" });
+      // Goes through everything that waits
+      const cards = [], seen: string[] = [];
+      for (let news = await t.glance(undefined, seen); news.kind === "card"; news = await t.glance(undefined, seen)) {
+        const { id, kind, text, options, confirm } = news.card;
+        cards.push({ kind, text, options, confirm });
+        if (kind === "ask") {
+          seen.push(id);
+          await t.event({ type: "later", card_id: id });
+        }
+      }
+      lights.push({ at, why: "glance", cards });
       continue;
     }
     const made = what === "ask" ? await t.ask(fields) : await t.card(fields);
@@ -52,7 +58,7 @@ test("a day of cards: most wait, few light the glasses", async () => {
     await t.event({ type: "delivered", card_id: sent.id });
     if (what === "ask") await t.event(wearer === "nothing" ? { type: "timeout", card_id: sent.id } : { type: "answer", card_id: sent.id, option: wearer === "long" ? 0 : 1 });
     const { kind, text, options, confirm } = sent;
-    lights.push({ at, why: "sent", card: { kind, text, options, confirm }, wearer: wearer ?? "nothing" });
+    lights.push({ at, why: "sent", cards: [{ kind, text, options, confirm }], wearer: wearer ?? "nothing" });
   }
   const day = { sent_by_services: plan.filter((p) => p.do !== "glance").length, lights };
   const json = JSON.stringify(day, null, 1) + "\n";

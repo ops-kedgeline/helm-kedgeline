@@ -76,6 +76,9 @@ it("writes every kind of log line in plain words", () => {
   expect(line("answered", { card: { ...ask, answered_via: "glasses" }, note: "Yes" })).toBe("You answered “Yes” to “Ship it?” (On the glasses)");
   expect(line("later", { card: ask })).toBe("You put off “Ship it?”");
   expect(line("timeout", { card: ask })).toBe("No answer on the glasses to “Ship it?” (It waits until you look again)");
+  expect(line("looked", { card: info })).toBe("You looked, and saw “Hi”");
+  expect(line("said", { card: info, note: "Try again" })).toBe("You said “Try again” about “Hi”");
+  expect(line("said", { note: "Hello" })).toBe("You said “Hello”");
   expect(line("dismissed", { card: info })).toBe("You dismissed “Hi”");
   expect(line("expired", { card: ask })).toBe("Expired without an answer “Ship it?”");
   expect(line("expired", { card: info })).toBe("Expired “Hi”");

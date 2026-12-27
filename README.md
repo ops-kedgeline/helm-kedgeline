@@ -5,7 +5,7 @@
 <p>
   <img src="web/test/reference/ask-3-lines.png" width="240" alt="On the glasses: Build 42 passed. Ship it? Ship it is selected">
   <img src="web/test/reference/ask-second-option.png" width="240" alt="On the glasses: Delete the old backups? Keep is selected">
-  <img src="web/test/reference/watch.png" width="240" alt="On the glasses: 21:41 in the upper right">
+  <img src="web/test/reference/watch-full.png" width="240" alt="On the glasses: 21:41 at the top, and below it in an arc a battery with 85, a speech bubble with 1 and an envelope with 3">
 </p>
 
 Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? It also runs in an emulator, in a window on your computer.
@@ -15,9 +15,11 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
 - **Anything can send a card.** Point a webhook from GitHub, n8n or your own script at Helm, and choose what the card says.
 - **It knows when to stay quiet.** Quiet hours, an hourly limit and your own rules decide what may light up the glasses. The rest waits until you press the button.
-- **It tells the time.** Press the button and the time lights up in the corner. Press again for what is waiting. You can add the date, the battery and how much is waiting.
+- **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
+- **It keeps the half hours.** The time also lights up by itself for 10 seconds at every full and half hour. You can switch that off.
+- **You can talk back.** Hold the button to start a message to your agent, or hold it on a card to reply to that card. For now you type what you would say; the microphone comes later.
 - **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
-- **Take only what you need.** Every feature has its own switch. Turn off the ones you don't use, and Helm is just the time in the corner.
+- **Take only what you need.** Every feature has its own switch. Turn off the ones you don't use, and Helm is just the time.
 - **You can rehearse everything.** The web app has practice glasses, events to set off, and forms to send a webhook request or a photo your agent can look at. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
@@ -51,9 +53,10 @@ npm run dev --prefix web
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
 2. Under **Drills**, press **Question**.
-3. Answer it in the glasses window. **Space** moves to the next option, **L** answers, and **D** saves it for later.
-4. While the glasses are dark, press **Space** for the time, and again a second later for what is waiting.
-5. Read what happened in the **Log**.
+3. Answer it in the glasses window. **Space** moves to the next option and then past the question, **L** answers, and **D** saves it for later.
+4. While the glasses are dark, press **Space** for the time. Press it again for the first thing that is waiting, and again for the next.
+5. While they are dark, press **L** to start a message. Type it in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it.
+6. Read what happened in the **Log**.
 
 You can skip the bridge: put on the practice glasses under **Drills** and answer right in the browser.
 
@@ -81,7 +84,7 @@ With the server running, add it to Claude Code:
 claude mcp add --transport http helm http://localhost:8787/mcp --header "Authorization: Bearer dev-api"
 ```
 
-Then ask Claude to check something with you on your glasses, or to look at your latest photo. Other MCP clients can use the same address and header.
+Then ask Claude to check something with you on your glasses, to look at your latest photo, or to listen for your messages and answer them. It hears you only while it is listening. Other MCP clients can use the same address and header.
 
 ## Host it
 
@@ -108,4 +111,4 @@ Run every test with `.venv/bin/python check.py`. GitHub runs them on every push,
 
 ## Credits
 
-The type is Old Standard and Source Serif 4, and dogica on the glasses, all under the SIL Open Font License. The ships are from an engraving in *Gleason's Pictorial*, 1851, in the public domain.
+The type is Old Standard and Source Serif 4, and dogica at the top of the glasses, all under the SIL Open Font License. Cards use the 8x13 bold font from the X Window System, in the public domain. The ships are from an engraving in *Gleason's Pictorial*, 1851, in the public domain.

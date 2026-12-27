@@ -423,8 +423,8 @@ describe("card studio", () => {
   it("previews, sends and shows what the gate decided", async () => {
     open("studio");
     await user.type(screen.getByLabelText("Text"), "Build 42 passed. All good");
-    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Build 42 / passed. All / good");
-    expect(screen.getByText("3 lines of 4")).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Build 42 passed. All / good");
+    expect(screen.getByText("2 lines of 4")).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "High" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("On its way to the glasses.")).toBeTruthy();
@@ -434,7 +434,7 @@ describe("card studio", () => {
 
   it("says when text is cut", async () => {
     open("studio");
-    await user.type(screen.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve");
+    await user.type(screen.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen");
     expect(screen.getByText("Cut: this needs 5 lines and 4 fit. The full text stays in the log.")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/\.\.$/);
   });
@@ -442,7 +442,7 @@ describe("card studio", () => {
   it("does not send a question the server would refuse", async () => {
     open("studio");
     await user.click(screen.getByRole("radio", { name: "Question" }));
-    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Shall we ship build 42 to everyone right now?");
+    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Shall we ship build 42 to everyone right now, or wait for Ana?");
     expect(screen.getByText("Will be refused: the question needs 4 lines and 3 fit.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
     await user.clear(screen.getByLabelText("Question", { selector: "textarea" }));
@@ -496,17 +496,16 @@ describe("glasses", () => {
     mock.device.battery = 64;
     open("glasses");
     await screen.findByRole("checkbox", { name: "Time" });
-    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d$/); // only the time, until you ask for more
-    for (const name of ["Battery", "Questions and cards waiting"]) await user.click(screen.getByRole("checkbox", { name }));
-    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d \/ battery 2 of 3, cards 1$/);
+    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d, battery 64%, 1 card$/);
     await user.click(screen.getByRole("checkbox", { name: "Battery" }));
+    await user.click(screen.getByRole("checkbox", { name: /every full and half hour/ }));
     await user.selectOptions(screen.getByLabelText("Clock"), "12");
     await user.selectOptions(screen.getByLabelText("Timezone"), "Asia/Tokyo");
     const there = new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
-    expect(preview()).toBe(`Glasses show: ${there} / cards 1`);
+    expect(preview()).toBe(`Glasses show: ${there}, 1 card`);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toEqual({ time: true, hours24: false, date: false, battery: false, waiting: true, timezone: "Asia/Tokyo" });
+    expect(mock.watch).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo" });
     expect(mock.log.at(-1)!.what).toBe("watch");
   });
 
@@ -521,6 +520,7 @@ describe("glasses", () => {
   });
 
   it("wants at least one thing to show, and says when loading or saving fails", async () => {
+    mock.watch = { ...mock.watch, battery: false, waiting: false };
     mock.failNext = { match: "/v1/drill/watch", status: 500 };
     open("glasses");
     expect((await screen.findByRole("alert")).textContent).toContain("The settings could not be loaded. Made to fail.");
@@ -529,13 +529,13 @@ describe("glasses", () => {
     expect(preview()).toBe("Glasses are dark");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Choose at least one thing to show.");
-    await user.click(screen.getByRole("checkbox", { name: "Date" }));
+    await user.click(screen.getByRole("checkbox", { name: "Battery" }));
     mock.failNext = { match: "PUT /v1/watch", status: 500 };
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Not saved. Made to fail.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toMatchObject({ time: false, date: true });
+    expect(mock.watch).toMatchObject({ time: false, battery: true });
   });
 });
 

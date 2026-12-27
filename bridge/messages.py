@@ -1,9 +1,9 @@
 """The bytes exchanged with the glasses."""
 
 CARD, ASK, WATCH, EVENT = 0x0A, 0x0B, 0x0C, 0x20
-WATCH_FLAGS = {"time": 1, "date": 2, "battery": 4, "waiting": 8, "hours24": 16}
+WATCH_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
 SEPARATOR = b"\x1f"
-ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1}
+ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
 
 def encode(seq: int, card: dict) -> bytes:
@@ -17,8 +17,9 @@ def encode(seq: int, card: dict) -> bytes:
 
 
 def encode_watch(watch: dict) -> bytes:
-    """What the glasses need to show the time and what waits."""
-    flags = sum(bit for name, bit in WATCH_FLAGS.items() if watch["show"][name])
+    """What the glasses need for their top bar."""
+    settings = watch["show"] | {"talk": watch["talk"]}
+    flags = sum(bit for name, bit in WATCH_FLAGS.items() if settings[name])
     numbers = (watch["utc"], watch["offset_min"], watch["questions"], watch["cards"])
     return _packet(WATCH, bytes([flags]) + " ".join(map(str, numbers)).encode())
 

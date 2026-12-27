@@ -77,6 +77,9 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
     async getPhoto() {
       throw new Error("The wearer has not sent a photo.");
     },
+    async nextMessage() {
+      return { message: null };
+    },
   };
 
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

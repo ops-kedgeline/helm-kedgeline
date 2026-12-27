@@ -10,7 +10,7 @@ test("card text is made to fit, and the full text is kept", async () => {
   const short = await t.card({ text: "  Caf\u00e9   is open \n\n now " });
   assert.deepEqual([short.text, short.body], ["Cafe is open\nnow", null]);
 
-  const long = "one two three four five six seven eight nine ten eleven twelve thirteen";
+  const long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
   const cut = await t.card({ text: long });
   assert.equal(wrap(cut.text).length, 4);
   assert.match(cut.text, /\.\.$/);
@@ -36,7 +36,7 @@ test("bad input gets a plain error", async () => {
   const ask = (fields: object) =>
     t.api("POST", "/v1/asks", { question: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
   for (const bad of [
-    { question: "This question is far too long for three lines of thirteen" },
+    { question: "This question is far too long for the glasses, which have room for only three lines of twenty" },
     { options: ["Yes"] },
     { options: ["1", "2", "3", "4"] },
     { options: ["Yes", "Yes"] },

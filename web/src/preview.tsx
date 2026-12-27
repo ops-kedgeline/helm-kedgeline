@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MAX_LIGHT, inWords } from "../../shared/contract.ts";
-import { type Place, SIZE, lightScore, render } from "./render.ts";
+import { MAX_LIGHT, MIC, inWords } from "../../shared/contract.ts";
+import { SIZE, lightScore, render } from "./render.ts";
 
-/** The glasses' round display with these lines on it, and what they cost in light. */
-export function Preview({ lines, place = "middle" }: { lines: string[]; place?: Place }) {
-  const key = JSON.stringify(lines);
-  const pixels = useMemo(() => render(JSON.parse(key), place), [key, place]);
+/** The glasses' round display with these lines and the bar on it, and what they cost in light. */
+export function Preview({ lines, bar = [] }: { lines: string[]; bar?: string[] }) {
+  const key = JSON.stringify([lines, bar]);
+  const pixels = useMemo(() => render(...(JSON.parse(key) as [string[], string[]])), [key]);
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -20,10 +20,11 @@ export function Preview({ lines, place = "middle" }: { lines: string[]; place?: 
   }, [pixels]);
 
   const light = lightScore(pixels);
+  const words = [inWords(bar), ...lines].filter(Boolean).join(" / ").replace(MIC, "microphone");
   const over = light > MAX_LIGHT;
   return (
     <figure className="preview">
-      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={lines.length ? `Glasses show: ${lines.map(inWords).join(" / ")}` : "Glasses are dark"} />
+      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={words ? `Glasses show: ${words}` : "Glasses are dark"} />
       <figcaption>
         <span className={over ? "problem" : undefined}>
           Light {(light * 100).toFixed(2)}% of {MAX_LIGHT * 100}% allowed{over && ". Too bright, use fewer or thinner letters."}

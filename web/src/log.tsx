@@ -112,7 +112,7 @@ function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: Serv
       <time dateTime={entry.at} title={fullTime(entry.at)}>{clockTime(entry.at)}</time>
       <div>
         <p>
-          {words}{said && <> <span className="said" dir="auto">{said}</span></>}
+          {words}{said && <> <span className="quoted" dir="auto">{said}</span></>}
           {entry.drill && <> <span className="drill">drill</span></>}
         </p>
         {remark && <p className="remark">{remark}</p>}

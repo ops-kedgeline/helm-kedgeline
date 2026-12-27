@@ -31,6 +31,7 @@ export function useFeatures(status: ServerStatus | null): [Features, (features: 
 
 const ABOUT: Record<Feature, string> = {
   agents: "Claude and other agents can ask you questions and send cards. Off: they are turned away.",
+  talk: "Hold the button to say something to your agents, or to reply to a card. Off: a hold does nothing.",
   webhooks: "Other services can send cards. Off: their requests are refused, and nothing is kept.",
   gate: "Your own rules, quiet hours and hourly limit. Off: questions and urgent cards light up, at most 12 an hour, and the rest waits.",
   drills: "Practise with glasses in the browser, and set off events.",

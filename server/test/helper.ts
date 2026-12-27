@@ -35,6 +35,7 @@ export async function setup(start = "2026-01-15T12:00:00Z") {
   await db.query("delete from hooks");
   await db.query("delete from log");
   await db.query("delete from photos");
+  await db.query("delete from messages");
   await db.query("delete from device_events");
   await db.query(
     `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', watch = null, features = null, last_seen_at = null, battery = null`,
@@ -71,7 +72,7 @@ export async function setup(start = "2026-01-15T12:00:00Z") {
     read: async (id: string): Promise<Card> => (await api("GET", `/v1/cards/${id}`)).body,
     next: async (): Promise<Card | undefined> => (await device("GET", "/v1/device/next")).body?.card,
     event: async (fields: object) => device("POST", "/v1/device/events", { event_id: randomUUID(), ...fields }),
-    glance: async (event_id: string = randomUUID()) => (await device("POST", "/v1/device/glance", { event_id })).body,
+    glance: async (event_id: string = randomUUID(), seen: string[] = []) => (await device("POST", "/v1/device/glance", { event_id, seen })).body,
     gate: (fields: object) => api("PUT", "/v1/gate", { rules: [], quiet: null, max_now_per_hour: 12, ...fields }),
   };
 }

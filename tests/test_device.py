@@ -8,11 +8,11 @@ from conftest import ROOT, ask, info, main_lua, wait_for
 
 from bridge.messages import encode_watch
 
-# The pictograms in a line of the watch, as in shared/contract.ts
-FULL, QUESTION, CARD, NOTHING, NO_PHONE = "\x04", "\x07", "\x08", "\x0b", "\x0c"
+# The pictograms in the bar, as in shared/contract.ts
+FULL, QUESTION, CARD, NOTHING, NO_PHONE, MIC = "\x01", "\x07", "\x08", "\x0b", "\x0c", "\x7f"
 
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
-W = "W" * 13
+W = "W" * 20
 
 
 # Battery ---------------------------------------------------------------------
@@ -46,7 +46,7 @@ def test_real_times(glasses):
     [
         ("card", info("Meeting moved to 3pm, room 4")),
         ("card_fullest", info(f"{W} " * 6)),
-        ("digest", info("3 new\ndeploy ok\nPR 12 merged\nrain at 4pm")),
+        ("card_four_lines", info("3 new\ndeploy ok\nPR 12 merged\nrain at 4pm")),
         ("ask", ask("Build 42 passed. Ship it?", "yes", "no")),
         ("ask_fullest", ask(f"{W} {W} {W}", "W" * 11, "no")),
     ],
@@ -95,8 +95,8 @@ def test_text_wraps_like_the_contract(glasses):
 # Cards -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("kind", ["single", "double", "long"])
-def test_any_press_darkens_a_card(glasses, kind):
+@pytest.mark.parametrize("kind", ["single", "double"])
+def test_a_press_goes_past_a_card(glasses, kind):
     g = glasses(CARD_S=5)
     g.show(1, info("Hi"))
     time.sleep(0.4)
@@ -161,17 +161,21 @@ def test_malformed_packets_are_ignored(glasses):
 
 
 @pytest.mark.parametrize("options", [("yes", "no"), ("a", "b", "c")])
-def test_single_switches_and_long_answers(glasses, options):
+def test_single_goes_through_the_options_and_long_answers(glasses, options):
     g = glasses()
-    for chosen in range(len(options) + 1):  # one too many: back to the first
+    for chosen in range(len(options) + 1):  # one too many: past the question
         g.show(chosen + 1, ask("Which?", *options))
         for i in range(chosen):
             g.press()
-            assert g.draws(f"> {options[(i + 1) % len(options)]}")
-        g.hold()
-        assert g.says(f"answer {chosen + 1} {chosen % len(options)}")
+            if i + 1 < len(options):
+                assert g.draws(f"> {options[i + 1]}")
+        if chosen < len(options):
+            g.hold()
+            assert g.says(f"answer {chosen + 1} {chosen}")
+        else:
+            assert g.says(f"later {chosen + 1}")
         assert g.rests()
-        assert len(g.said) == 3  # awake, got, answer
+        assert len(g.said) == 3  # awake, got, and how it ended
 
 
 def test_double_is_later(glasses):
@@ -184,8 +188,8 @@ def test_double_is_later(glasses):
 
 def test_each_press_restarts_the_time_then_timeout(glasses):
     g = glasses()
-    g.show(1, ask("Ship it?", "yes", "no"))
-    for option in "no", "yes", "no":  # 3 s in total, twice ASK_S
+    g.show(1, ask("Ship it?", "yes", "no", "wait"))
+    for option in "no", "wait":  # 2 s in total, more than ASK_S
         time.sleep(1)
         g.press()
         assert g.draws(f"> {option}", timeout=1)
@@ -238,108 +242,131 @@ def test_a_new_message_replaces_an_ask(glasses):
     assert not g.dark
 
 
-# The watch -------------------------------------------------------------------
+# The bar ---------------------------------------------------------------------
 
 WATCHES = json.loads((ROOT / "shared" / "fixtures" / "watch.json").read_text(encoding="utf-8"))
 
 
-def test_the_watch_says_what_the_contract_says(glasses):
+def test_the_bar_says_what_the_contract_says(glasses):
     g = glasses(WATCH_S=0.7)
     for case in WATCHES:
         g.emu.set_battery_level(case["watch"]["battery"])
         g.emu.clear_bluetooth_sent()
         g.press()
         assert g.says(f"watch {case['watch']['battery']}")
-        g.drawn.clear()
         g.emu.inject_bluetooth_data(encode_watch(case["watch"]))
-        lines = case["lines"]
-        assert wait_for(lambda: g.drawn[-len(lines):] == lines, 1), (g.drawn, lines)
+        parts = [part for part in case["bar"] if part]
+        assert wait_for(lambda: g.bar == parts, 1), (g.bar, parts)
         assert g.rests()
 
 
 def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
     g = glasses()
     g.press()
-    assert g.lit()
-    assert g.draws("--:--"), "the time is not known before the first message"
+    assert g.bar_is("--:--", f"{FULL}85"), "the time is not known before the first message"
     g.send_watch(cards=3)
-    assert g.draws(f"{FULL} {CARD}3")
-    assert g.drawn == ["--:--", "21:41", "Thu 24 Dec", f"{FULL} {CARD}3"]
+    assert g.bar_is("21:41", f"{FULL}85", f"{CARD}3")
     assert g.rests()
-    g.drawn.clear()
     g.press()
-    assert g.draws(FULL)
-    assert g.drawn == ["21:41", "Thu 24 Dec", FULL], "its own clock, but no old counts"
-    g.send_watch(hours24=False, date=False, battery=False, offset_min=-330)
-    assert g.draws(NOTHING)
-    assert g.drawn[3:] == ["4:11", NOTHING]
+    assert g.bar_is("21:41", f"{FULL}85"), "its own clock, but no old counts"
+    g.send_watch(hours24=False, battery=False, offset_min=-330)
+    assert g.bar_is("4:11", NOTHING)
     assert g.rests()
+    assert g.drawn == [], "no words below the bar"
     assert g.said == ["watch 85", "watch 85"], "looking at the time asks for nothing else"
 
 
-def test_the_watch_without_a_phone(glasses):
+def test_the_bar_without_a_phone(glasses):
     g = glasses()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.draws(NO_PHONE)
-    assert g.drawn == ["--:--", NO_PHONE]
+    assert g.bar_is("--:--", f"{FULL}85", NO_PHONE)
     time.sleep(1.6)
     g.press()
     assert g.rests(timeout=0.5), "no last card, and nobody to ask"
     assert g.said == []
 
 
-def test_light_budget_of_the_watch(glasses):
-    g = glasses()
+def test_light_budget_of_the_bar(glasses):
+    g = glasses(CARD_S=5)
     g.emu.set_battery_level(100)
     g.press()
     assert g.says("watch 100")
     g.send_watch(questions=100, cards=100, utc=1798189710)  # 09:08
-    assert g.draws(f"{FULL} {QUESTION}99+ {CARD}99+")
-    time.sleep(0.05)
-    g.save("watch_fullest")
-    g.send_watch(questions=1)
-    assert g.draws(f"{FULL} {QUESTION}1")
-    time.sleep(0.05)
-    g.save("watch")
+    assert g.bar_is("09:08", f"{FULL}100", f"{QUESTION}9+", f"{CARD}9+")
+    g.send(1, info("Build 4218 failed: 37 of 904 checks went wrong, most of them in checkout"))
+    assert g.says("got 1 100")
+    time.sleep(0.2)
+    g.save("bar_and_card_fullest")
 
 
-@pytest.mark.parametrize("kind", ["double", "long"])
-def test_only_a_short_press_goes_on_from_the_watch(glasses, kind):
-    g = glasses(press_after=0)
-    g.press()
-    assert g.lit()
-    g.send_watch(questions=1)
-    time.sleep(0.5)
-    g.press(kind)
-    assert g.rests(timeout=1)
-    assert g.said == ["watch 85"]
-
-
-def test_a_card_replaces_the_watch(glasses):
+def test_a_card_that_comes_while_the_bar_is_lit_goes_below_it(glasses):
     g = glasses()
     g.press()
     assert g.says("watch 85")
+    g.send_watch(cards=1)
+    assert g.bar_is("21:41", f"{FULL}85", f"{CARD}1")
     g.send(1, info("Hi"))
     assert g.draws("Hi")
+    assert g.bar == ["21:41", f"{FULL}85", f"{CARD}1"], "the bar stays, and that card was not one of those that wait"
     assert g.rests()
     assert g.said == ["watch 85", "got 1 85"]
 
 
-def test_junk_does_not_set_the_watch(glasses):
+def test_a_card_by_itself_has_no_bar(glasses):
+    g = glasses()
+    g.show(1, info("Hi"))
+    assert g.rests()
+    assert g.bar == [] and g.bars == []
+
+
+def test_junk_does_not_set_the_bar(glasses):
     g = glasses()
     g.press()
     assert g.says("watch 85")
     for payload in b"\x1f", b"\x1f1 2 3", b"\x1fa b c d", b"\x1f-5 0 0 0", b"\x1f1 0 0 0 0":
         g.emu.inject_bluetooth_data(b"\x0c" + len(payload).to_bytes(2, "big") + payload)
     assert g.rests()
-    assert g.drawn == ["--:--"]
+    assert g.bar == ["--:--", f"{FULL}85"]
 
 
-# Glance ----------------------------------------------------------------------
+# Going through what waits ----------------------------------------------------
 
 
-def test_a_second_press_asks_and_without_a_reply_shows_the_last_info_card(glasses):
+def test_each_press_brings_the_next_one_until_none_is_left(glasses):
+    g = glasses(CARD_S=5, ASK_S=5)
+    g.look(questions=1, cards=2)
+    assert g.says("glance")
+    assert not g.dark, "the bar stays lit, so the press was felt"
+    g.send(1, ask("Ship it?", "yes", "no"))
+    assert g.draws("> yes")
+    g.press()
+    assert g.draws("> no")
+    g.press()
+    assert g.says("later 1")
+    for seq, text, left in (2, "One", f"{CARD}1"), (3, "Two", None):
+        assert wait_for(lambda: g.said.count("glance") == seq)
+        g.send(seq, info(text))
+        assert g.draws(text)
+        assert g.bar == ["21:41", f"{FULL}85", f"{QUESTION}1"] + ([left] if left else [])
+        g.press()
+    assert g.rests(timeout=1), "dark at once: all were shown"
+    assert g.said.count("glance") == 3
+
+
+def test_answering_ends_the_look(glasses):
+    g = glasses(ASK_S=5)
+    g.look(questions=1, cards=1)
+    assert g.says("glance")
+    g.send(1, ask("Ship it?", "yes", "no"))
+    assert g.draws("> yes")
+    g.hold()
+    assert g.says("answer 1 0")
+    assert g.rests(timeout=1)
+    assert g.said.count("glance") == 1
+
+
+def test_no_reply_to_a_glance_shows_the_last_card(glasses):
     g = glasses()
     g.show(1, info("Hi"))
     g.show(2, ask("Ship it?", "yes", "no"))
@@ -348,27 +375,29 @@ def test_a_second_press_asks_and_without_a_reply_shows_the_last_info_card(glasse
     g.drawn.clear()
     g.look(questions=1)
     assert g.says("glance")
-    assert g.dark
     assert g.draws("Hi")
     assert g.rests()
     assert g.said == ["watch 85", "glance"]
 
 
-def test_nothing_to_show_stays_dark(glasses):
+def test_nothing_to_show_goes_dark(glasses):
     g = glasses()
     g.look(cards=1)
     assert g.says("glance")
     assert g.rests()
-    assert g.drawn[-1].endswith(f"{CARD}1")
+    assert g.drawn == []
 
 
-def test_a_second_press_when_nothing_waits_shows_the_last_card_without_asking(glasses):
+def test_when_nothing_waits_a_press_shows_the_last_card_without_asking(glasses):
     g = glasses(GLANCE_S=5)
     g.show(1, info("Hi"))
     assert g.rests()
     g.emu.clear_bluetooth_sent()
+    g.drawn.clear()
     g.look()
     assert g.draws("Hi", timeout=1)
+    g.press()
+    assert g.rests(timeout=0.5), "and it is shown once"
     assert g.said == ["watch 85"]
 
 
@@ -376,12 +405,83 @@ def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     g = glasses(GLANCE_S=5)
     g.show(1, info("Hi"))
     assert g.rests()
+    g.drawn.clear()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.draws(NO_PHONE)
+    assert g.bar_is("--:--", f"{FULL}85", NO_PHONE)
     time.sleep(1.6)
     g.press()
     assert g.draws("Hi", timeout=1)
+
+
+def test_a_double_press_puts_the_bar_out(glasses):
+    g = glasses(press_after=0)
+    g.press()
+    assert g.lit()
+    g.send_watch(questions=1)
+    time.sleep(0.5)
+    g.press("double")
+    assert g.rests(timeout=1)
+    assert g.said == ["watch 85"]
+
+
+# Talking ---------------------------------------------------------------------
+
+
+def test_hold_on_the_bar_starts_a_message_and_a_press_sends_it(glasses):
+    g = glasses(TALK_S=5)
+    g.press()
+    assert g.says("watch 85")
+    g.send_watch()
+    time.sleep(1.6)
+    g.hold()
+    assert g.draws("press = send")
+    assert g.drawn == [MIC, "press = send"]
+    time.sleep(0.05)
+    g.save("talk")
+    g.send(1, info("Hi"))  # does not cut the wearer short
+    time.sleep(0.3)
+    assert g.drawn[-1] == "press = send"
+    g.press()
+    assert g.says("said 0")
+    assert g.draws("Hi")
+    assert g.rests()
+    assert g.said == ["watch 85", "talk 0", "got 1 85", "said 0"]
+
+
+def test_hold_in_the_dark_starts_a_message(glasses):
+    """As on the glasses: the hold wakes them, and is reported when the button is released."""
+    g = glasses(press_after=0.6, TALK_S=0.5)
+    g.press("long")
+    assert g.says("talk 0")
+    assert g.says("said 0"), "also when the time is up"
+    assert g.rests()
+
+
+@pytest.mark.parametrize("end, words", [("single", "said 7"), ("double", "hush 7")])
+def test_hold_on_a_card_replies_to_it(glasses, end, words):
+    g = glasses(CARD_S=5, TALK_S=5)
+    g.show(7, info("Build failed"))
+    g.hold()
+    assert g.says("talk 7")
+    g.press(end)
+    assert g.says(words)
+    assert g.rests()
+
+
+def test_hold_does_nothing_when_talking_is_switched_off(glasses):
+    g = glasses(CARD_S=5)
+    g.press()
+    assert g.says("watch 85")
+    g.send_watch(talk=False)
+    time.sleep(1.6)
+    g.hold()
+    assert g.rests(timeout=1)
+    g.emu.clear_bluetooth_sent()
+    g.show(1, info("Hi"))
+    g.hold()
+    assert g.rests(timeout=1)
+    assert not any(words.startswith("talk") for words in g.said)
 
 
 # How long after waking the glasses report the press that woke them. None is
@@ -398,7 +498,7 @@ def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_aft
     g.send(1, ask("Ship it?", "yes", "no"))
     assert g.draws("> yes")
     time.sleep(2)
-    assert g.drawn == ["--:--", "Ship it?", "> yes"]
+    assert g.drawn == ["Ship it?", "> yes"]
     assert g.said == ["watch 85", "got 1 85"]
     g.press()  # and the next press counts
     assert g.draws("> no")
@@ -422,7 +522,7 @@ def test_presses_while_waiting_for_the_reply_are_not_more_glances(glasses):
     assert g.said == ["watch 85", "glance"]
 
 
-def test_press_reported_while_awake_and_dark_shows_the_watch(glasses):
+def test_press_reported_while_awake_and_dark_lights_the_bar(glasses):
     """Pressing the button shakes the glasses, so motion may wake them first."""
     g = glasses(press_after=0)
     g.emu.inject_imu_tap()
@@ -440,7 +540,7 @@ def test_iphone_notifications_when_on(glasses):
     assert g.lit()
     assert g.draws("passed")
     time.sleep(0.05)
-    assert g.drawn == ["Deploy bot", "Caf? 42", "passed"]
+    assert g.drawn == ["Deploy bot Caf? 42", "passed"]
     g.save("notification")
     assert g.rests()
 

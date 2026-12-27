@@ -8,7 +8,7 @@ from simulator import SimulatedGlasses
 
 from bridge.messages import encode, encode_watch
 
-CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S = 4, 8, 4, 3, 1  # as in device/main.lua
+CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S, TALK_S, CHIME_S = 4, 8, 4, 3, 1, 30, 10  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
@@ -58,7 +58,7 @@ def play(sequence, loses_wake):
             elif what == "card":
                 last = encode(number, info(rest[0]))
             elif what == "watch":
-                last = encode_watch(watch(*rest))
+                last = encode_watch(watch(*rest, utc=1798149585))  # 15 seconds before ten
             if last:
                 glasses.at(when, lambda packet=last: glasses.send(packet))
     return glasses.run(), asks
@@ -86,23 +86,25 @@ def test_any_order_of_events(sequence, loses_wake):
 
     for (when, words), lit in zip(outcomes, ask_screens):
         _, options, confirm = asks[words[1]]
-        assert when >= lit.end  # dark first, then the radio
+        assert abs(when - lit.end) <= SLACK
         longs = [at for at, kind in lit.presses if kind == "long" and at - lit.start >= HOLD_S - 0.01]
         if words[0] == "answer":  # only by long presses, and only for what the wearer saw
             chosen = options[words[2]]
             assert len(longs) >= (2 if confirm else 1)
             assert lit.lines[-3:] == ["Send?", chosen, "hold = yes"] if confirm else lit.lines[-1] == f"> {chosen}"
         elif words[0] == "later":
-            assert any(kind == "double" for _, kind in lit.presses) or confirm and longs
+            assert any(kind != "long" for _, kind in lit.presses) or confirm and longs
 
     # Nothing stays lit for longer than its time after the last press. Nor for less,
     # unless a press or a new message ends it. The press that woke Halo ends nothing
-    for lit in glasses.lit:
+    for lit, after in zip(glasses.lit, [*glasses.lit[1:], None]):
         last_press = max([lit.start, *(at for at, _ in lit.presses)])
-        time_lit = ASK_S if shows_ask(lit) else CARD_S
+        talks = "press = send" in lit.lines
+        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) else CHIME_S if lit.chimes else CARD_S
         assert lit.end - last_press <= time_lit + SLACK
-        if not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):
-            assert lit.seconds >= time_lit - SLACK
+        held = not lit.lines and after and "press = send" in after.lines  # the press that woke Halo began a message
+        if not talks and not held and not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):
+            assert lit.seconds >= (time_lit if lit.lines or lit.chimes else GLANCE_S) - SLACK
     # run() itself checks that it ends dark and asleep, and that no callback failed
 
 
@@ -111,8 +113,8 @@ def test_any_order_of_events(sequence, loses_wake):
 def test_motion_and_junk_cost_next_to_nothing(sequence, loses_wake):
     glasses, _ = play(sequence, loses_wake)
     assert glasses.lit == []
-    assert {words[0] for _, words in glasses.said} <= {"awake"}
-    assert glasses.awake_s <= len(glasses.arrivals) * (1 + SLACK)  # motion costs no time at all
+    assert [words[0] for _, words in glasses.said if words[0] != "awake"] == ["watch"]  # asks for the time once
+    assert glasses.awake_s <= GLANCE_S + len(glasses.arrivals) * (1 + SLACK) + SLACK  # motion costs no time at all
 
 
 @many
@@ -122,5 +124,5 @@ def test_awake_only_for_a_reason(sequence):
     glasses, _ = play(sequence, loses_wake=False)
     presses = sum(action[0] == "press" for _, action in sequence)
     packets = len(glasses.arrivals)
-    allowed = sum(lit.seconds for lit in glasses.lit) + presses * (GLANCE_S + SLACK) + packets * (1 + SLACK)
+    allowed = GLANCE_S + sum(lit.seconds for lit in glasses.lit) + presses * (GLANCE_S + SLACK) + packets * (1 + SLACK)
     assert glasses.awake_s <= allowed + SLACK

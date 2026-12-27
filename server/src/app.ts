@@ -32,7 +32,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     return card ? c.json({ card }) : c.body(null, 204);
   });
   device.post("/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event)) }));
-  device.post("/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id)));
+  device.post("/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest))));
   device.post("/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   device.all("*", (c) => c.notFound()); // so that unknown device paths never reach the API token below
 
@@ -70,6 +70,10 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     await store.deleteHook(id(c.req.param("id")));
     return c.body(null, 204);
   });
+  api.get("/messages/next", async (c) => {
+    const { wait } = readQuery(c, WaitQuery);
+    return c.json({ message: await store.nextMessage(wait * 1000, c.req.raw.signal) });
+  });
   api.get("/log", async (c) => c.json({ entries: await store.log(readQuery(c, LogQuery)) }));
 
   api.post("/photos", async (c) => c.json(await store.addPhoto(await readBody(c, NewPhoto)), 201));
@@ -87,7 +91,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     return card ? c.json({ card }) : c.body(null, 204);
   });
   api.post("/drill/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event), true) }));
-  api.post("/drill/glance", async (c) => c.json(await store.glance((await readBody(c, GlanceRequest)).event_id, true)));
+  api.post("/drill/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest), true)));
   api.post("/drill/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   api.post("/drill/hooks/:id", async (c) => {
     const hook = await store.findHook(id(c.req.param("id")), null);
