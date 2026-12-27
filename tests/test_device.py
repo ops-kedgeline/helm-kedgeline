@@ -10,7 +10,7 @@ from conftest import ROOT, ask, info, main_lua, page, wait_for
 from bridge.messages import encode_watch
 
 # The pictograms in the bar, as in shared/contract.ts
-FULL, QUESTION, CARD, NOTHING, NO_PHONE, MIC = "\x01", "\x07", "\x08", "\x0b", "\x0c", "\x7f"
+FULL, MAIL, NO_PHONE, MIC = "\x01", "\x08", "\x0c", "\x7f"
 
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 20
@@ -56,13 +56,13 @@ def test_real_times(glasses):
         ("ask_fullest", ask(f"{W} {W} {W}", "W" * 11, "no")),
     ],
 )
-def test_light_budget(glasses, name, card):
+def test_picture_of_a_card(glasses, name, card):
     g = glasses()
     g.show(1, card)
     g.save(name)
 
 
-def test_light_budget_of_an_option_and_the_confirm_screen(glasses):
+def test_picture_of_an_option_and_the_confirm_screen(glasses):
     g = glasses()
     g.show(1, ask("Delete the old backups?", "no", "delete them", confirm=True))
     g.press()
@@ -287,12 +287,12 @@ def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
     g.press()
     assert g.bar_is("--:--", f"{FULL}85"), "the time is not known before the first message"
     g.send_watch(cards=3)
-    assert g.bar_is("21:41", f"{FULL}85", f"{CARD}3")
+    assert g.bar_is("21:41", f"{FULL}85  {MAIL}3")
     assert g.rests()
     g.press()
     assert g.bar_is("21:41", f"{FULL}85"), "its own clock, but no old counts"
     g.send_watch(hours24=False, battery=False, offset_min=-330)
-    assert g.bar_is("4:11", NOTHING)
+    assert g.bar_is("4:11"), "nothing waits"
     assert g.rests()
     assert g.drawn == [], "no words below the bar"
     assert g.said == ["watch 85", "watch 85"], "looking at the time asks for nothing else"
@@ -302,20 +302,20 @@ def test_the_bar_without_a_phone(glasses):
     g = glasses()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.bar_is("--:--", f"{FULL}85", NO_PHONE)
+    assert g.bar_is("--:--", f"{FULL}85  {NO_PHONE}")
     time.sleep(1.6)
     g.press()
     assert g.rests(timeout=0.5), "no last card, and nobody to ask"
     assert g.said == []
 
 
-def test_light_budget_of_the_bar(glasses):
+def test_picture_of_the_bar(glasses):
     g = glasses(CARD_S=5)
     g.emu.set_battery_level(100)
     g.press()
     assert g.says("watch 100")
     g.send_watch(questions=100, cards=100, utc=1798189710)  # 09:08
-    assert g.bar_is("09:08", f"{FULL}100", f"{QUESTION}9+", f"{CARD}9+")
+    assert g.bar_is("09:08", f"{FULL}100  {MAIL}9+")
     g.send(1, info("Build 4218 failed: 37 of 904 checks went wrong, most of them in checkout"))
     assert g.says("got 1 100")
     time.sleep(0.2)
@@ -327,10 +327,10 @@ def test_a_card_that_comes_while_the_bar_is_lit_goes_below_it(glasses):
     g.press()
     assert g.says("watch 85")
     g.send_watch(cards=1)
-    assert g.bar_is("21:41", f"{FULL}85", f"{CARD}1")
+    assert g.bar_is("21:41", f"{FULL}85  {MAIL}1")
     g.send(1, info("Hi"))
     assert g.draws("Hi")
-    assert g.bar == ["21:41", f"{FULL}85", f"{CARD}1"], "the bar stays, and that card was not one of those that wait"
+    assert g.bar == ["21:41", f"{FULL}85  {MAIL}1"], "the bar stays, and that card was not one of those that wait"
     assert g.rests()
     assert g.said == ["watch 85", "got 1 85"]
 
@@ -366,11 +366,11 @@ def test_each_press_brings_the_next_one_until_none_is_left(glasses):
     assert g.draws("> no")
     g.press()
     assert g.says("later 1")
-    for seq, text, left in (2, "One", f"{CARD}1"), (3, "Two", None):
+    for seq, text, left in (2, "One", 2), (3, "Two", 1):
         assert wait_for(lambda: g.said.count("glance") == seq)
         g.send(seq, info(text))
         assert g.draws(text)
-        assert g.bar == ["21:41", f"{FULL}85", f"{QUESTION}1"] + ([left] if left else [])
+        assert g.bar == ["21:41", f"{FULL}85  {MAIL}{left}"], "the question still waits"
         g.press()
     assert g.rests(timeout=1), "dark at once: all were shown"
     assert g.said.count("glance") == 3
@@ -430,7 +430,7 @@ def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     g.drawn.clear()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.bar_is("--:--", f"{FULL}85", NO_PHONE)
+    assert g.bar_is("--:--", f"{FULL}85  {NO_PHONE}")
     time.sleep(1.6)
     g.press()
     assert g.draws("Hi", timeout=1)
@@ -484,7 +484,7 @@ def test_a_press_always_asks_for_the_next_page(glasses):
     g.send(2, page("- Mend the sail", "2/2"))
     assert g.draws("2/2")
     g.send_watch()  # nothing waits
-    assert g.bar_is("21:41", f"{FULL}85", NOTHING)
+    assert g.bar_is("21:41", f"{FULL}85")
     g.press()
     assert wait_for(lambda: g.said.count("glance") == 2)
     assert not g.dark
@@ -501,7 +501,7 @@ def test_pages_are_not_counted_among_the_cards_that_wait(glasses):
         assert g.draws(f"{seq}/2")
         g.press()
     assert wait_for(lambda: g.said.count("glance") == 3)
-    assert g.bar == ["21:41", f"{FULL}85", f"{CARD}2"]
+    assert g.bar == ["21:41", f"{FULL}85  {MAIL}2"]
 
 
 def test_a_double_press_puts_a_page_out(glasses):

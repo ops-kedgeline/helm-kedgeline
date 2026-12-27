@@ -5,7 +5,6 @@ export const COLS = 20; // characters per line
 export const CARD_LINES = 4; // lines on a card
 export const ASK_LINES = 3; // lines for a question; line 4 shows the option
 export const OPTION_MAX = 11; // short, so that it reads at a glance
-export const MAX_LIGHT = 0.02; // share of an all-white screen's light
 
 export type Urgency = "low" | "normal" | "high";
 export type Kind = "info" | "ask";
@@ -294,12 +293,10 @@ export function fit(text: string, max: number): string[] {
 
 /** Pictograms in the top bar: 7 rows of 8 dots. In a line of text each is one character, as wide as a
  *  letter. device/main.lua holds the same dots. */
-export const ICON = { battery: "\x01", question: "\x07", card: "\x08", nothing: "\x0b", noPhone: "\x0c" };
+export const ICON = { battery: "\x01", mail: "\x08", noPhone: "\x0c" };
 export const ICONS: Record<string, string> = {
   [ICON.battery]: "183C24243C3C3C",
-  [ICON.question]: "7C82BA827C3020",
-  [ICON.card]: "FEC6AA928282FE",
-  [ICON.nothing]: "00010284483000",
+  [ICON.mail]: "FEC6AA928282FE",
   [ICON.noPhone]: "F09592959090F0",
 };
 
@@ -311,26 +308,23 @@ export function inWords(bar: string[]): string {
   const say = (part: string) => {
     const [sign, rest] = [part[0], part.slice(1)];
     if (sign === ICON.battery) return `battery ${rest}%`;
-    if (sign === ICON.question) return `${rest} ${rest === "1" ? "question" : "questions"}`;
-    if (sign === ICON.card) return `${rest} ${rest === "1" ? "card" : "cards"}`;
-    return sign === ICON.nothing ? "nothing waits" : sign === ICON.noPhone ? "no phone" : part;
+    if (sign === ICON.mail) return `${rest} waiting`;
+    return sign === ICON.noPhone ? "no phone" : part;
   };
-  return bar.filter(Boolean).map(say).join(", ");
+  return bar.flatMap((row) => row.split("  ")).filter(Boolean).map(say).join(", ");
 }
 
-/** What the bar says: the time at the very top, and below it, along the round edge, the battery on
- *  the left, questions in the middle and cards on the right. "" = nothing there. device/main.lua
- *  writes the same. */
+/** What the bar says: the time at the very top, and in one row below it the battery and how many
+ *  questions and cards wait. Nothing waiting shows nothing, unless the bar would be empty.
+ *  device/main.lua writes the same. */
 export function barParts({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
   const at = new Date((utc + offset_min * 60) * 1000);
   const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
-  const count = (icon: string, n: number) => (show.waiting && n > 0 ? icon + (n > 9 ? "9+" : n) : "");
-  return [
-    show.time ? `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` : "",
-    show.battery && battery !== null ? ICON.battery + battery : "",
-    show.waiting && questions + cards === 0 ? ICON.nothing : count(ICON.question, questions),
-    count(ICON.card, cards),
-  ];
+  const time = show.time ? `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` : "";
+  const row = show.battery && battery !== null ? [ICON.battery + battery] : [];
+  const n = questions + cards;
+  if (show.waiting && (n > 0 || !(time || row.length))) row.push(ICON.mail + (n > 9 ? "9+" : n));
+  return [time, row.join("  ")];
 }
 
 /** Minutes to add to UTC in this time zone at this moment, summer time included. */

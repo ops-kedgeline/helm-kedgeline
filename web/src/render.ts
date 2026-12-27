@@ -7,8 +7,7 @@ import text from "../../shared/text13.json";
 export const SIZE = 256;
 const LINE_HEIGHT = 16;
 const ASCENT = 7; // height of "H"; text is placed by its top
-// Where the bar's parts go, from the middle and from the top: along the round edge
-const ARC = [[0, 18], [-54, 42], [0, 34], [54, 42]];
+const ROWS = [18, 32]; // where the bar's two rows go, from the top
 
 export function cardLines(text: string): string[] {
   return fit(toAscii(text), CARD_LINES);
@@ -29,7 +28,7 @@ export function render(lines: string[], bar: string[] = []): Uint8Array {
   const write = (line: string, middle: number, top: number, letter: (char: string, x: number, y: number) => void) =>
     [...line].forEach((char, i) => letter(char, middle - 1 - line.length * 4 + i * 8, top - 1));
   bar.forEach((part, i) =>
-    write(part, 128 + ARC[i][0], ARC[i][1], (char, x, y) => (char in ICONS ? drawRows(pixels, ICONS[char], x, y) : drawGlyph(pixels, char.charCodeAt(0), x, y + ASCENT))));
+    write(part, 128, ROWS[i], (char, x, y) => (char in ICONS ? drawRows(pixels, ICONS[char], x, y) : drawGlyph(pixels, char.charCodeAt(0), x, y + ASCENT))));
   const first = 128 - Math.floor((lines.length * LINE_HEIGHT) / 2);
   lines.forEach((line, row) =>
     write(line, 128, first + row * LINE_HEIGHT, (char, x, y) => {

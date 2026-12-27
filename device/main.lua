@@ -27,16 +27,16 @@ local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone deci
 local GREEN = 0x00FF00  -- one lit colour channel instead of white's three
 local INK = 9           -- the same for pictures: 1 bit a dot, in palette colour 9 + 1
 local COLS, LINE_H, CARD_LINES, ASK_LINES = 20, 16, 4, 3
--- The bar follows the round edge: the time at the very top, then the battery, questions and
--- cards. From the middle, and from the top. Cards never reach up to where it ends
-local ARC, BAR_END = { { 0, 18 }, { -54, 42 }, { 0, 34 }, { 54, 42 } }, 52
+-- The bar: the time at the very top, and in one row below it the battery and what waits. Their
+-- places from the top. Cards never reach up to where it ends
+local ROWS, BAR_END = { 18, 32 }, 42
 -- Pictograms, one character each in a line. The same dots as ICONS in shared/contract.ts
-local FULL, QUESTION, HELD, NOTHING, NO_PHONE = '\x01', '\x07', '\x08', '\x0b', '\x0c'
+local FULL, MAIL, NO_PHONE = '\x01', '\x08', '\x0c'
 local MIC = '\x7f' -- among the letters of cards
 local ICONS = {
     [FULL] = '\x18\x3C\x24\x24\x3C\x3C\x3C',
-    [QUESTION] = '\x7C\x82\xBA\x82\x7C\x30\x20', [HELD] = '\xFE\xC6\xAA\x92\x82\x82\xFE',
-    [NOTHING] = '\x00\x01\x02\x84\x48\x30\x00', [NO_PHONE] = '\xF0\x95\x92\x95\x90\x90\xF0',
+    [MAIL] = '\xFE\xC6\xAA\x92\x82\x82\xFE',
+    [NO_PHONE] = '\xF0\x95\x92\x95\x90\x90\xF0',
 }
 
 -- The letters of cards, as in shared/text13.json: the built-in ones are either too small or too large.
@@ -141,13 +141,9 @@ local function draw(lines, first)
     end
 end
 
-local function count(n)
-    return n > 9 and '9+' or n
-end
-
 -- Same result as barParts() in shared/contract.ts, for what is known so far
 local function bar_parts()
-    local time, battery, middle, right = '', '', '', ''
+    local time, row = '', {}
     if chiming or show & TIME > 0 then
         time = '--:--' -- until the phone sets the clock, a press still lights something
         if offset then
@@ -157,27 +153,26 @@ local function bar_parts()
         end
     end
     if chiming then return { time } end
-    if show & BATTERY > 0 then battery = FULL .. ('%d'):format(charge) end
+    if show & BATTERY > 0 then row[1] = FULL .. ('%d'):format(charge) end
     if not frame.bluetooth.is_connected() then
-        middle = NO_PHONE
+        row[#row + 1] = NO_PHONE
     elseif show & WAITING > 0 and questions then
-        if questions > 0 then middle = QUESTION .. count(questions) end
-        if cards > 0 then right = HELD .. count(cards) end
-        if questions + cards == 0 then middle = NOTHING end
+        local n = questions + cards
+        if n > 0 or time == '' and #row == 0 then row[#row + 1] = MAIL .. (n > 9 and '9+' or n) end
     end
-    return { time, battery, middle, right }
+    return { time, table.concat(row, '  ') }
 end
 
 -- Draws the bar if it should be up and it changed
 local function draw_bar()
     if not looking and not chiming then return end
     local parts = bar_parts()
-    local all = table.concat(parts, ' ')
+    local all = table.concat(parts, '\n')
     if all == bar then return end
     bar = all
     frame.display.rect(1, 1, 256, BAR_END - 1, 0, true)
     for i, part in ipairs(parts) do
-        local x, y = 128 + ARC[i][1] - #part * 4, ARC[i][2]
+        local x, y = 128 - #part * 4, ROWS[i]
         if part ~= '' then frame.display.text((part:gsub('%c', ' ')), x, y, GREEN) end
         for at, icon in part:gmatch('()(%c)') do
             frame.display.bitmap(x + (at - 1) * 8, y, 8, 2, INK, ICONS[icon])

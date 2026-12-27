@@ -131,7 +131,7 @@ class SimulatedGlasses:
             return text(line, *rest)
 
         def note_rect(x, y, *rest):
-            if y == 52 and self.is_lit:
+            if y == 42 and self.is_lit:
                 self._wiped = True
             self._share = None
             return rect(x, y, *rest)

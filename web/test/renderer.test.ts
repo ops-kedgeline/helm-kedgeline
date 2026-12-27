@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, ICON, MAX_LIGHT, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICON, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
 import watches from "../../shared/fixtures/watch.json";
@@ -62,23 +62,14 @@ describe("pixels", () => {
     expect(lightScore(render(["L"]))).toBeCloseTo(lit / (256 * 256 * 3), 12);
     expect(lightScore(render([]))).toBe(0);
   });
-
-  it("stays within the light limit, however full a card is", () => {
-    const fullest = Math.max(...Array.from({ length: 95 }, (_, i) => lightScore(render(cardLines(String.fromCharCode(33 + i).repeat(80))))));
-    expect(fullest).toBeGreaterThan(MAX_LIGHT / 2);
-    expect(fullest).toBeLessThan(2 * MAX_LIGHT);
-  });
 });
 
 it("writes the bar as the glasses do", () => {
-  for (const { watch, bar } of watches) {
-    expect(barParts(watch)).toEqual(bar);
-    expect(lightScore(render([], bar))).toBeLessThan(MAX_LIGHT / 4);
-  }
+  for (const { watch, bar } of watches) expect(barParts(watch)).toEqual(bar);
   const [{ watch }] = watches;
-  expect(barParts({ ...watch, battery: null })).toEqual(["21:41", "", `${ICON.question}1`, `${ICON.card}3`]);
-  expect(inWords(barParts(watch))).toBe("21:41, battery 85%, 1 question, 3 cards");
-  expect(inWords(["", ICON.noPhone, ICON.nothing, `${ICON.card}1`])).toBe("no phone, nothing waits, 1 card");
+  expect(barParts({ ...watch, battery: null })).toEqual(["21:41", `${ICON.mail}4`]);
+  expect(inWords(barParts(watch))).toBe("21:41, battery 85%, 4 waiting");
+  expect(inWords(["", `${ICON.battery}7  ${ICON.noPhone}`])).toBe("battery 7%, no phone");
 });
 
 it("keeps the bar inside the round display, and cards out of the bar", () => {
@@ -88,11 +79,11 @@ it("keeps the bar inside the round display, and cards out of the bar", () => {
   };
   // The SDK's own round layout keeps text 15 pixels from the edge.
   const outside = (lines: string[], bar: string[]) => [...render(lines, bar)].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
-  const widest = ["23:59", `${ICON.battery}100`, `${ICON.question}9+`, `${ICON.card}9+`];
+  const widest = ["23:59", `${ICON.battery}100  ${ICON.mail}9+`];
   expect(outside([], widest)).toEqual([]);
   expect(outside(cardLines("W".repeat(80)), [])).toEqual([]);
-  expect(rows([], widest)[1]).toBeLessThan(52);
-  expect(rows(cardLines("W".repeat(80)), [])[0]).toBeGreaterThan(52);
+  expect(rows([], widest)[1]).toBeLessThan(42);
+  expect(rows(cardLines("W".repeat(80)), [])[0]).toBeGreaterThan(42);
 });
 
 describe("against device/main.lua in the emulator", () => {

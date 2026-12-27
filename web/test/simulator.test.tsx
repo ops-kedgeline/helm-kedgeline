@@ -93,7 +93,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Press");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, 1 question$/); // the bar first
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, 1 waiting$/); // the bar first
   await tap("Press");
   expect(shows()).toContain("> Ship it");
   await tap("Press twice");
@@ -104,7 +104,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
 it("goes through what is held, then shows the last card again, and says when there is nothing", async () => {
   await wear();
   await tap("Press");
-  expect(shows()).toContain("nothing waits");
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   expect(lens().getByText(/^Press again to go through what is waiting/)).toBeTruthy();
   await tap("Press");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
@@ -114,12 +114,12 @@ it("goes through what is held, then shows the last card again, and says when the
   await later(500);
   expect(shows()).toBe("Glasses are dark");
   await tap("Press");
-  expect(shows()).toContain("2 cards");
+  expect(shows()).toContain("2 waiting");
   expect(mock.cards.map((card) => card.status)).toEqual(["held", "held"]); // counted, not shown
   await tap("Press");
-  expect(shows()).toMatch(/, 1 card \/ /);
+  expect(shows()).toMatch(/, 1 waiting \/ /);
   await tap("Press");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits \/ /);
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ /);
   expect(mock.cards.map((card) => card.status)).toEqual(["delivered", "delivered"]);
   const shown = shows();
   await tap("Press");
@@ -136,7 +136,7 @@ it("goes through what is held, then shows the last card again, and says when the
 it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
   await wear();
   await tap("Hold");
-  expect(shows()).toMatch(/nothing waits \/ microphone \/ press = send$/);
+  expect(shows()).toMatch(/\d \/ microphone \/ press = send$/);
   expect(lens().getByText(/^Type “helm” and then your message\. The/)).toBeTruthy(); // the to-do list is off
   say("Helm, what is next today?");
   await tap("Press");
@@ -166,14 +166,14 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(lens().getByText(/^Type “helm” and then your message, or “todo” for your list\./)).toBeTruthy();
   say("todo");
   await tap("Press");
-  expect(shows()).toMatch(/nothing waits \/ Nothing to do$/);
+  expect(shows()).toMatch(/\d \/ Nothing to do$/);
   expect(lens().getByText(/^Press twice to leave\. Hold/)).toBeTruthy();
   await tap("Hold");
   expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
   say("What was on it yesterday?");
   await tap("Press");
   await tap("Press"); // nothing to go on to yet
-  expect(shows()).toMatch(/nothing waits$/);
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(3_000);
   mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 6 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
   await tap("Hold");
@@ -181,7 +181,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   await tap("Press");
   expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 1\/2$/);
   await tap("Press");
-  expect(shows()).toMatch(/waits \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
+  expect(shows()).toMatch(/\d \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
   await tap("Hold");
   expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
   await tap("Press twice");
@@ -216,7 +216,7 @@ it("says why nothing happened, and hints only at what is on", async () => {
   await later(4_000);
   mock.features = { ...mock.features, todo: false };
   await tap("Hold"); // the page doesn't know yet, but the reply says so
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits$/);
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(POLL_MS);
   expect(lens().getByText("Dark, and waiting. Press for the time.")).toBeTruthy();
 });
@@ -227,7 +227,7 @@ it("shows a quick answer, with the bar still up, and goes dark without one", asy
   await tap("Hold");
   say("helm hello");
   await tap("Press");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits$/);
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(3_000);
   expect(shows()).toBe("Glasses are dark"); // there is no key for Helm's own agent
   mock.helper.ready = true;
@@ -235,7 +235,7 @@ it("shows a quick answer, with the bar still up, and goes dark without one", asy
   say("helm hello");
   await tap("Press");
   await later(500);
-  expect(shows()).toMatch(/nothing waits \/ Aye, captain\.$/);
+  expect(shows()).toMatch(/\d \/ Aye, captain\.$/);
   await tap("Hold");
   say("Thanks");
   mock.failNext = { match: "/drill/events", status: 500 };

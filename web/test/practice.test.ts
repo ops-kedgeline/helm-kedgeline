@@ -120,7 +120,7 @@ it("shows a note from the server, and a hold on it says something new", () => {
 
 it("shows only the time at a half hour, and a press goes on from there", () => {
   const clock: Screen = { on: "clock", watch: { ...watch, show: { ...watch.show, time: false } } };
-  expect(barOn(clock)).toEqual(["21:41", "", "", ""]);
+  expect(barOn(clock)).toEqual(["21:41", ""]);
   expect(linesOn(clock)).toEqual([]);
   expect(secondsLit(clock)).toBe(10);
   expect(timeUp(clock)).toEqual({ screen: DARK });

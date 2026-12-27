@@ -35,6 +35,7 @@ const watches: Partial<Watch>[] = [
   { show: { ...none, time: true } },
   { show: { ...none, waiting: true }, cards: 99 },
   { show: { ...none, battery: true } },
+  { show: { ...none, waiting: true } }, // the bar is never empty
 ];
 const drawn = watches.map((given) => {
   const watch: Watch = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, talk: true, ...given };

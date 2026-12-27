@@ -22,7 +22,7 @@ test("the watch has the time and counts what waits, without using it up", async 
   t.pass(HOUR / 2); // one card is gone by itself
   const watch = await look(t);
   assert.deepEqual([watch.questions, watch.cards, watch.battery], [1, 1, 64]);
-  assert.deepEqual(barParts(watch), ["12:30", `${ICON.battery}64`, `${ICON.question}1`, `${ICON.card}1`]);
+  assert.deepEqual(barParts(watch), ["12:30", `${ICON.battery}64  ${ICON.mail}2`]);
   assert.equal((await t.glance()).card.id, ask.id, "a further press still finds it");
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });

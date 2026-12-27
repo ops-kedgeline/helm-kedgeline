@@ -202,9 +202,6 @@ figure.photo figcaption { display: flex; justify-content: space-between; align-i
 figure.photo figcaption span { overflow-wrap: anywhere; }
 .preview canvas { display: block; width: 256px; height: 256px; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #1b1712, 0 0 0 8px #a5834a, 0 0 0 9px #1b1712; image-rendering: pixelated; }
 figcaption { display: grid; gap: 6px; width: 256px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.meter { height: 4px; background: var(--line); overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--ink); }
-.meter .over { background: var(--bad); }
 
 /* Simulator */
 .simulator { display: grid; gap: 8px 48px; }

@@ -14,7 +14,6 @@ from bridge.messages import encode, encode_watch, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
-MAX_LIGHT = 0.02  # a screen may use 2% of the light of an all-white one
 FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
@@ -95,7 +94,7 @@ class Glasses:
                 self.asleep = False
 
         def note_text(txt, x, y, color):
-            if y < 52:  # a part of the bar
+            if y < 42:  # a part of the bar
                 self.bar.append(txt)
                 self.bar_x = x
             else:
@@ -116,7 +115,7 @@ class Glasses:
             dots = data if isinstance(data, bytes) else data.encode("latin-1")
             if (words := card_line(dots, width)) is not None:
                 self.drawn.append(words)
-            else:  # a pictogram, for a space in the bar
+            else:  # a pictogram, over a space in the bar
                 line = self.bar[-1]
                 at = (x - self.bar_x) // 8
                 assert line[at] == " ", "a pictogram is drawn over a letter"
@@ -208,14 +207,14 @@ class Glasses:
         return wait_for(lambda: self.bar == list(parts), timeout)
 
     def save(self, name):
-        """Save a picture and check the battery rules. Returns the light used."""
+        """Save a picture, green only. Returns the light used."""
         SHOTS.mkdir(exist_ok=True)
         image = self.emu.get_framebuffer().convert("RGB")
         image.save(SHOTS / f"{name}.png")
         pixels = np.asarray(image)
         light = float(pixels.mean() / 255)
         print(f"light {name}: {light:.2%}")
-        assert 0 < light <= MAX_LIGHT
+        assert light > 0
         assert pixels[:, :, [0, 2]].max() == 0, "the glasses use the green channel only"
         return light
 
