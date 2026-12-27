@@ -82,6 +82,21 @@ const SCHEMA = [
     created_at timestamptz not null,
     read_at timestamptz
   )`,
+  "alter table messages add column if not exists todo_ids text[]", // said in the to-do list, at these items. Some may be gone
+  `create table if not exists todos (
+    seq bigint generated always as identity primary key,
+    id text not null unique,
+    text text not null,
+    created_at timestamptz not null
+  )`,
+  // What Helm's own agent used, one row for each day in UTC
+  `create table if not exists usage (
+    day date primary key,
+    calls int not null,
+    input int not null,
+    cached int not null,
+    output int not null
+  )`,
   // One row. Locking it is what makes changes to cards take turns (see store.ts).
   `create table if not exists state (
     id int primary key check (id = 1),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FEATURES, type Feature } from "../../shared/contract.ts";
+import { FEATURES, type Feature, WAKE_WORD } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { FEATURE_NAMES } from "./format.ts";
 import { Hooks, type NewHookUrl } from "./hooks.tsx";
@@ -7,8 +7,10 @@ import { Limits, type LimitsDraft } from "./limits.tsx";
 import type { ServerState } from "./server-state.ts";
 
 const ABOUT: Record<Feature, string> = {
-  agents: "Claude and other agents can ask you questions, send cards, and hear what you say when you hold the button. Off: they are turned away, and a hold does nothing.",
+  agents: `Claude and other agents can ask you questions, send cards, and hear you: hold the button and start with “${WAKE_WORD}”, or hold on a card to reply. Off: they are turned away, and nobody hears you.`,
   webhooks: "Other services can send cards. Off: their requests are refused, and nothing is kept.",
+  todo: "Hold the button and say “todo” to go through your list on the glasses. Agents can add to it and mark things done. Off: the list is kept, but out of reach.",
+  helper: "Answers what you say, in place of other agents. Works only while Agents is on. Your words, and the card or list you were at, are sent to DeepSeek. It uses only their cheapest model, and stops for the day at a set limit.",
 };
 
 interface Props {

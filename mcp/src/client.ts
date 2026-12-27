@@ -1,5 +1,5 @@
 // A thin client of the Helm HTTP API.
-import type { Card, Message, Photo, Urgency } from "../../shared/contract.ts";
+import type { Card, Message, Photo, Todo, Urgency } from "../../shared/contract.ts";
 
 export interface NewCard {
   text: string;
@@ -37,6 +37,8 @@ export interface HelmClient {
   getPhoto(signal?: AbortSignal): Promise<Photo>;
   /** What the wearer said next, waiting up to 25 seconds for it. Each message is given out once. */
   nextMessage(wait: number, signal?: AbortSignal): Promise<{ message: Message | null }>;
+  /** The to-do list, after this change if there is one. */
+  todos(change?: { add?: string[]; remove?: string[] }, signal?: AbortSignal): Promise<{ todos: Todo[] }>;
 }
 
 /** `status` is the HTTP status, or 0 when no usable reply came back. Messages never hold the token. */
@@ -108,5 +110,6 @@ export function createHelmClient(config: { baseUrl: string; token: string }): He
     getStatus: (signal) => call("GET", "/v1/status", { signal }),
     getPhoto: (signal) => call("GET", "/v1/photos/latest", { signal }),
     nextMessage: (wait, signal) => call("GET", `/v1/messages/next?wait=${wait}`, { wait, signal }),
+    todos: (change, signal) => call(change ? "POST" : "GET", "/v1/todos", { body: change, signal }),
   };
 }

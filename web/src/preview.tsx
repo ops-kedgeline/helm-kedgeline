@@ -20,7 +20,7 @@ export function Preview({ lines, bar = [] }: { lines: string[]; bar?: string[] }
   }, [pixels]);
 
   const light = lightScore(pixels);
-  const words = [inWords(bar), ...lines].filter(Boolean).join(" / ").replace(MIC, "microphone");
+  const words = [inWords(bar), ...lines.map((line) => line.trim())].filter(Boolean).join(" / ").replace(MIC, "microphone");
   const over = light > MAX_LIGHT;
   return (
     <figure className="preview">

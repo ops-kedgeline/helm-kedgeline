@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { after } from "node:test";
 import pg from "pg";
-import type { Card } from "../../shared/contract.ts";
-import { createApp } from "../src/app.ts";
+import type { Card, Todo } from "../../shared/contract.ts";
+import { createApp, type AppOptions } from "../src/app.ts";
 import { openDatabase } from "../src/db.ts";
 
 export const API = "api-token";
 export const DEVICE = "device-token";
+export const KEY = "deepseek-key";
 export const WEB = "https://web.example";
 
 /** One database per test file: PGlite in memory, or a throwaway schema on TEST_DATABASE_URL. */
@@ -29,13 +30,15 @@ async function testDatabase() {
 const db = await testDatabase();
 after(() => db.close());
 
-/** A fresh app with an empty database and a clock that only moves when told to. */
-export async function setup(start = "2026-01-15T12:00:00Z") {
+/** A fresh app with an empty database and a clock that only moves when told to. `makeHelper` comes with a key. */
+export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOptions["makeHelper"]) {
   await db.query("delete from cards");
   await db.query("delete from hooks");
   await db.query("delete from log");
   await db.query("delete from photos");
   await db.query("delete from messages");
+  await db.query("delete from todos");
+  await db.query("delete from usage");
   await db.query("delete from device_events");
   await db.query(
     `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', watch = null, features = null, last_seen_at = null, battery = null`,
@@ -43,8 +46,9 @@ export async function setup(start = "2026-01-15T12:00:00Z") {
   let now = new Date(start).getTime();
   const app = createApp({
     db,
-    config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB] },
+    config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB], deepseekKey: makeHelper && KEY },
     clock: () => new Date(now),
+    makeHelper,
   });
 
   const call = (token: string) => async (method: string, path: string, body?: unknown) => {
@@ -73,6 +77,9 @@ export async function setup(start = "2026-01-15T12:00:00Z") {
     next: async (): Promise<Card | undefined> => (await device("GET", "/v1/device/next")).body?.card,
     event: async (fields: object) => device("POST", "/v1/device/events", { event_id: randomUUID(), ...fields }),
     glance: async (event_id: string = randomUUID(), seen: string[] = []) => (await device("POST", "/v1/device/glance", { event_id, seen })).body,
+    say: async (text: string, fields: object = {}) => device("POST", "/v1/device/events", { event_id: randomUUID(), type: "message", text, ...fields }),
+    flip: (feature: string, on: boolean) => api("PUT", "/v1/features", { feature, on }),
+    todos: async (change?: object) => (await api(change ? "POST" : "GET", "/v1/todos", change)).body.todos as Todo[],
     gate: (fields: object) => api("PUT", "/v1/gate", { rules: [], quiet: null, max_now_per_hour: 12, ...fields }),
   };
 }

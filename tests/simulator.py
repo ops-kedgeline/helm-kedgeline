@@ -62,7 +62,9 @@ class SimulatedGlasses:
         self._measure_light = measure_light
         self._plan, self._order = [], itertools.count()
         self._script = main_lua(**constants)
+        self._down = False  # the button is still held from the press that woke Halo
         self._waking = None  # kind of a press that woke Halo and is still to be reported
+        self._confirms = False  # a question was at its confirm screen, and has not ended since
         self._wiped = False  # what was below the bar is gone, and nothing is drawn yet
         self._share = None  # light of the current picture, None = not measured yet
 
@@ -77,7 +79,8 @@ class SimulatedGlasses:
         self._events.put(Event("ble", packet))
 
     def press(self, kind):
-        self._events.put(Event(f"button_{kind}"))
+        if not self._down:
+            self._events.put(Event(f"button_{kind}"))
 
     def move(self):
         self._events.put(Event("imu_tap", "single"))
@@ -170,6 +173,8 @@ class SimulatedGlasses:
         words = parse(data)
         assert words, data
         self.said.append((self.now, words))
+        if words[0] in ("answer", "later", "timeout"):
+            self._confirms = False
         if self.on_say:
             self.on_say(words)
 
@@ -201,11 +206,13 @@ class SimulatedGlasses:
         if self._loses_wake:
             return
         if event.type in PRESS_AFTER_S:
+            self._down = True
             self.after(PRESS_AFTER_S[event.type], lambda: self._released(event))
         else:
             self._events.put(event)
 
     def _released(self, event):
+        self._down = False
         self._waking = event.type.removeprefix("button_")
         self._events.put(event)
 
@@ -216,7 +223,8 @@ class SimulatedGlasses:
 
     def _begin(self, line=None):
         """Something else is on the display now, or, without a line, only the bar."""
-        if self._wiped and line != "Send?" and self.lit[-1].start < self.now:
+        self._confirms = self._confirms or line == "Send?"
+        if self._wiped and not self._confirms and self.lit[-1].start < self.now:
             self.lit[-1].end = self.now
             self.lit.append(Lit(self.now))
         self._wiped = False

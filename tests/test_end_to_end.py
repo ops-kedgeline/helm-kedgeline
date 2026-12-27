@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import wait_for
-from stack import Bridge, Server, call, tool
+from stack import Bridge, Server, Wearer, call, switch_on, tool
 
 
 @pytest.fixture
@@ -15,10 +15,17 @@ def server(tmp_path):
 
 
 @pytest.fixture
-def halo(server):
+def bridge(server):
     """The glasses in the emulator, connected to the server through the bridge."""
-    with Bridge(server) as bridge:
-        yield bridge.emulator
+    bridge = Bridge(server)
+    bridge.wearer = Wearer(bridge.emulator, answers=False)
+    with bridge:
+        yield bridge
+
+
+@pytest.fixture
+def halo(bridge):
+    return bridge.emulator
 
 
 def dark(emu):
@@ -72,3 +79,74 @@ def test_an_answer_on_the_web_reaches_the_agent(server, halo):
     halo.inject_button_long()  # too late: the first answer stands
     time.sleep(1.5)
     assert call(f"{server}/v1/cards/{ask['id']}")["answered_via"] == "web"
+
+
+def say(bridge, words):
+    """Hold, speak and press. The screen must have been lit for a second."""
+    time.sleep(1.5)
+    bridge.emulator.inject_button_long()
+    assert wait_for(lambda: bridge.wearer.lines[-1:] == ["press = send"])
+    time.sleep(0.2)
+    bridge.hear(words)
+    bridge.emulator.inject_button_single()
+
+
+def shows(bridge, *lines):
+    """Without the spaces that fill the lines up."""
+    return wait_for(lambda: [line.rstrip() for line in bridge.wearer.lines[-len(lines):]] == list(lines))
+
+
+def test_say_todo_scroll_and_reply_to_a_page(server, bridge):
+    switch_on(server, "todo")
+    halo = bridge.emulator
+    texts = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in"]
+    todos = call(f"{server}/v1/todos", {"add": texts})["todos"]
+    first = ["- Ask the harbour", "  master about our", "  berth", "- Buy rope for the", "  anchor and a new", "  lantern", "1/2"]
+    second = ["- Mend the sail", "  before the storm", "  comes in", "2/2"]
+    halo.inject_button_single()
+    say(bridge, "Todo.")
+    for page in first, second, first:
+        assert shows(bridge, *page), bridge.wearer.lines
+        time.sleep(0.3)
+        halo.inject_button_single()
+    assert shows(bridge, *second)
+    time.sleep(1.5)
+    halo.inject_button_long()
+    assert shows(bridge, "press = send")
+    time.sleep(0.2)
+    halo.inject_button_double()  # never mind
+    assert shows(bridge, *second), "back to the page"
+    say(bridge, "This one is done")
+    message = call(f"{server}/v1/messages/next?wait=5")["message"]
+    assert (message["text"], message["reply_to"]) == ("This one is done", None)
+    assert message["todo"] == {"list": todos, "on": [todos[2]["id"]]}
+    assert wait_for(lambda: dark(halo))
+    entries = call(f"{server}/v1/log")["entries"]
+    assert [e["note"] for e in entries if e["what"] in ("command", "said")] == ["This one is done", "Todo."]
+
+
+def test_the_wake_word_reaches_the_agents_and_other_words_get_a_hint(server, bridge):
+    bridge.emulator.inject_button_single()
+    say(bridge, "helm, is the build done?")
+    message = call(f"{server}/v1/messages/next?wait=5")["message"]
+    assert (message["text"], message["reply_to"], message["todo"]) == ("is the build done?", None, None)
+    assert wait_for(lambda: dark(bridge.emulator))
+    bridge.emulator.inject_button_single()
+    say(bridge, "is the build done?")
+    assert wait_for(lambda: "helm" in " ".join(bridge.wearer.lines)), bridge.wearer.lines
+    assert call(f"{server}/v1/messages/next")["message"] is None
+    assert wait_for(lambda: dark(bridge.emulator), 10)
+    assert call(f"{server}/v1/log")["entries"][0]["what"] == "unheard"
+
+
+def test_an_empty_list_and_a_list_that_is_off(server, bridge):
+    bridge.emulator.inject_button_single()
+    say(bridge, "todo")
+    assert shows(bridge, "To-dos are off")
+    assert wait_for(lambda: dark(bridge.emulator), 10)
+    switch_on(server, "todo")
+    bridge.emulator.inject_button_single()
+    say(bridge, "to do")
+    assert shows(bridge, "Nothing to do")
+    say(bridge, "Add rope")
+    assert call(f"{server}/v1/messages/next?wait=5")["message"]["todo"] == {"list": [], "on": []}

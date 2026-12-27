@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from conftest import FAST, ROOT, main_lua, wait_for, watch
+from conftest import FAST, ROOT, main_lua, page, wait_for, watch
 
 from bridge import relay as relay_module
 from bridge.api import Api
@@ -32,6 +32,7 @@ class FakeServer:
         self.glances = {}  # event_id -> reply
         self.glance_ids = []
         self.watches = []  # the body of each request
+        self.replies = {}  # what the wearer says -> what the server makes of it: `show` or `todos`
         self.problems = []  # one per coming POST: "503", "409", "drop" or "applied, then drop"
         fake = self
 
@@ -123,7 +124,7 @@ class FakeServer:
             if new:
                 self.applied.add(event_id)
                 self.apply(body)
-            return 200, {"applied": new}
+            return 200, {"applied": new} | self.replies.get(body.get("text"), {})
 
     def apply(self, event):
         card = next((c for c in self.cards if c["id"] == event.get("card_id")), None)
@@ -180,7 +181,7 @@ def server():
 def run(server, monkeypatch):
     """Runs the relay on a link, with short waits."""
     for name, value in dict(
-        POLL_WAIT_S=1, RESEND_S=0.3, CARD_LIT_S=0.4, RETRY_S=0.05, AWAY_S=0.5
+        POLL_WAIT_S=1, RESEND_S=0.3, CARD_LIT_S=0.4, PAGE_LIT_S=0.4, RETRY_S=0.05, AWAY_S=0.5
     ).items():
         monkeypatch.setattr(relay_module, name, value)
     running = []
@@ -207,6 +208,23 @@ def got(_, seq):
     return [f"got {seq} 85"]
 
 
+def say(run, link, words, seq=0):
+    """The wearer holds the button, speaks and presses."""
+    link.say(f"talk {seq}")
+    run.relay().hear(words)
+    link.say(f"said {seq}")
+
+
+def pages(*texts):
+    """A to-do list with one item on each page."""
+    return {"todos": [{"text": text, "ids": [f"todo-{n}"]} for n, text in enumerate(texts, 1)]}
+
+
+def texts(link):
+    """What was sent, without the numbers: (code, text)."""
+    return [(p[0], p[4:].decode()) for _, p in link.sent]
+
+
 # Bytes -----------------------------------------------------------------------
 
 
@@ -217,6 +235,10 @@ def test_packets_match_the_contract():
     card.update(text="x" * 500, options=["y" * 50] * 3)
     assert len(encode(1, card)) <= 200
     assert len(encode(1, {"kind": "info", "text": "\u00e9" * 500})) <= 200
+    assert encode(7, page("- Buy ", "  rope")) == b"\x0d\x00\x0e\x07- Buy \n  rope"
+    full = page(*["x" * 20] * 8)
+    assert encode(7, full)[4:].decode() == full["text"], "eight full lines are not cut"
+    assert len(encode(7, page("x" * 500))) <= 200
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
     assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x14\x3e1798148490 -300 1 3"
     assert parse(b"\x20glance") == ("glance",)
@@ -388,12 +410,188 @@ def test_a_press_cuts_the_wait_for_a_card_short(server, run, monkeypatch):
     assert b"rain at 4pm" in link.sent[2][1]
 
 
+# What the wearer says ------------------------------------------------------------
+
+
+def test_todo_brings_up_the_list_to_go_round(server, run):
+    server.replies["todo"] = pages("Buy rope", "Mend the sail")
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    for sent in 1, 2, 3:
+        assert wait_for(lambda: len(link.sent) == sent)
+        link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 4)
+    rope, sail = (0x0D, "Buy rope"), (0x0D, "Mend the sail")
+    assert texts(link) == [rope, sail, rope, sail]
+    assert len({p[3] for _, p in link.sent}) == 4, "a new seq each time, or the glasses would not show it"
+    assert server.types() == ["message"] and server.glance_ids == [], "the server is asked once"
+
+
+@pytest.mark.parametrize("end", ["watch", "card"])
+def test_the_list_ends_at_a_look_or_another_card(server, run, end):
+    server.replies["todo"] = pages("Buy rope", "Mend the sail")
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: len(link.sent) == 1)
+    if end == "watch":
+        link.say("watch 85")
+    else:
+        server.add("Site is down")
+    assert wait_for(lambda: len(link.sent) == 2)
+    link.say("glance")
+    assert wait_for(lambda: len(server.glance_ids) == 1)
+    assert len(link.sent) == 2
+
+
+def test_an_empty_list(server, run):
+    server.replies["todo"] = {"todos": [{"text": "Nothing to do", "ids": []}]}
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: len(link.sent) == 1)
+    link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert texts(link) == [(0x0D, "Nothing to do")] * 2
+    say(run, link, "add rope", link.sent[1][1][3])
+    assert wait_for(lambda: len(server.events) == 2)
+    assert server.events[1]["todo_ids"] == [] and "card_id" not in server.events[1]
+
+
+def test_what_a_message_is_about(server, run):
+    server.replies = {"todo": pages("Buy rope", "Mend the sail"), "ahoy": {"show": "Agents are off"}}
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: len(link.sent) == 1)
+    link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 2)
+    say(run, link, "ahoy", link.sent[1][1][3])  # about the second page
+    assert wait_for(lambda: len(link.sent) == 3)
+    assert texts(link)[2] == (0x0D, "Agents are off")
+    say(run, link, "helm hello", link.sent[2][1][3])  # about a note is about nothing
+    assert wait_for(lambda: len(server.events) == 3)
+    about = [{name: e[name] for name in ("card_id", "todo_ids") if name in e} for e in server.events]
+    assert about == [{}, {"todo_ids": ["todo-2"]}, {}]
+    assert server.types() == ["message"] * 3, "a page is not reported as delivered"
+    link.say("glance")
+    assert wait_for(lambda: len(server.glance_ids) == 1), "a note ends the list"
+
+
+def test_the_same_note_is_shown_each_time(server, run):
+    server.replies["ahoy"] = {"show": "Agents are off"}
+    link = ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) > 3 else [])
+    run(link)
+    say(run, link, "ahoy")
+    assert wait_for(lambda: len(link.sent) == 3)
+    assert len({p for _, p in link.sent}) == 1, "tried three times"
+    time.sleep(1)
+    assert len(link.sent) == 3, "and then never by itself"
+    say(run, link, "ahoy")
+    assert wait_for(lambda: len(link.sent) == 4)
+    assert link.sent[3][1][3] != link.sent[0][1][3], "a new seq, or the glasses would stay dark"
+
+
+@pytest.mark.parametrize("problem", ["503", "drop", "applied, then drop"])
+def test_a_command_is_tried_again_and_its_reply_shown_once(server, run, problem):
+    server.problems = [problem, problem]
+    server.replies["todo"] = pages("Buy rope")
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: len(link.sent) == 1)
+    time.sleep(0.3)
+    assert len(link.sent) == 1
+    assert len(server.events) == 3 and len({e["event_id"] for e in server.events}) == 1
+
+
+def test_a_refused_command_shows_nothing_and_blocks_nothing(server, run):
+    server.problems = ["409"]
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: server.types() == ["message"])
+    server.add("Hi")
+    assert wait_for(lambda: server.types() == ["message", "delivered"])
+    assert texts(link) == [(0x0A, "Hi")]
+
+
+def test_an_old_reply_does_not_light_the_glasses(server, run, monkeypatch, caplog):
+    monkeypatch.setattr(relay_module, "GLANCE_MAX_AGE_S", -1)
+    server.replies["todo"] = pages("Buy rope")
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: "too late" in caplog.text), "but it is written down"
+    assert link.sent == []
+
+
+@pytest.mark.parametrize("options", [(), ("yes", "no")])
+def test_a_reply_waits_for_what_is_lit(server, run, options):
+    server.replies["todo"] = pages("Buy rope")
+    card = server.add("Site is down", options)
+    link = run(ScriptedLink(got))
+    assert wait_for(lambda: server.types() == ["delivered"])
+    run.relay()._inbox.put((time.monotonic(), ("reply", server.replies["todo"])))
+    time.sleep(0.2)
+    assert len(link.sent) == 1
+    if options:
+        link.say(f"answer {link.sent[0][1][3]} 0")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert texts(link)[1] == (0x0D, "Buy rope")
+    assert card["status"] == ("answered" if options else "delivered")
+
+
+def test_a_card_waits_until_the_page_was_read(server, run, monkeypatch):
+    monkeypatch.setattr(relay_module, "PAGE_LIT_S", 1)
+    server.replies["todo"] = pages("Buy rope")
+    link = run(ScriptedLink(got))
+    say(run, link, "todo")
+    assert wait_for(lambda: len(link.sent) == 1)
+    server.add("Site is down")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert link.sent[1][0] - link.sent[0][0] >= 1
+
+
+def test_a_reply_about_the_card_that_is_lit_comes_at_once(server, run, monkeypatch):
+    monkeypatch.setattr(relay_module, "CARD_LIT_S", 30)
+    server.replies["fix it"] = {"show": "Agents are off"}
+    server.add("Build failed")
+    link = run(ScriptedLink(got))
+    assert wait_for(lambda: server.types() == ["delivered"])
+    say(run, link, "fix it", link.sent[0][1][3])
+    assert wait_for(lambda: len(link.sent) == 2), "the card is not lit any more"
+
+
+@pytest.mark.parametrize("end", ["said 0", "hush 0", None])
+def test_cards_wait_while_the_wearer_speaks(server, run, monkeypatch, end):
+    """The glasses keep only one until then, so a second would push the first one out."""
+    monkeypatch.setattr(relay_module, "TALK_S", 30 if end else 1)
+    link = run(ScriptedLink(got))
+    link.say("talk 0")
+    cards = [server.add("One"), server.add("Two")]
+    time.sleep(0.7)
+    assert link.sent == []
+    if end:
+        link.say(end)
+    assert wait_for(lambda: all(c["status"] == "delivered" for c in cards)), "also if the glasses went away"
+    assert [text for _, text in texts(link)] == ["One", "Two"]
+
+
+def test_a_card_that_crossed_with_the_wearers_hold_gets_its_time_after_it(server, run):
+    link = ScriptedLink(lambda p, seq: ["talk 0", *got(p, seq)] if len(link.sent) == 1 else got(p, seq))
+    run(link)
+    cards = [server.add("One"), server.add("Two")]
+    assert wait_for(lambda: len(link.sent) == 1)
+    time.sleep(0.7)
+    assert len(link.sent) == 1
+    done = time.monotonic()
+    link.say("hush 0")
+    assert wait_for(lambda: cards[1]["status"] == "delivered")
+    assert link.sent[1][0] - done >= 0.4  # CARD_LIT_S
+
+
 # The whole way: server, bridge, emulator ---------------------------------------
 
 
 @pytest.fixture
 def glasses(run, tmp_path, monkeypatch):
     monkeypatch.setattr(relay_module, "CARD_LIT_S", 1.5)
+    monkeypatch.setattr(relay_module, "PAGE_LIT_S", 2.5)
     monkeypatch.setattr(relay_module, "RESEND_S", 2)
     script = tmp_path / "main.lua"
     script.write_text(main_lua(**{**FAST, "ASK_S": 2, "GLANCE_S": 3}), encoding="utf-8")
@@ -485,6 +683,29 @@ def test_what_the_wearer_says_goes_to_the_server(server, run):
     assert wait_for(lambda: server.types().count("message") == 2)
     said = [(e["text"], e.get("card_id")) for e in server.events if e["type"] == "message"]
     assert said == [("try it again", card["id"]), ("Hello", None)]
+
+
+def test_todo_on_the_glasses(server, run, glasses):
+    server.replies["todo"] = pages("Buy rope", "Mend the sail")
+    look = lambda: glasses.get_framebuffer().tobytes()
+    glasses.inject_button_single()
+    assert wait_for(lambda: lit(glasses))
+    time.sleep(1.6)
+    glasses.inject_button_long()
+    time.sleep(0.3)
+    run.relay().hear("todo")
+    glasses.inject_button_single()
+    seen = []
+    for _ in range(3):  # the first, the second, and the first again
+        time.sleep(0.5)
+        assert lit(glasses)
+        seen.append(look())
+        glasses.inject_button_single()
+    assert seen[0] == seen[2] != seen[1]
+    time.sleep(0.5)
+    glasses.inject_button_double()
+    assert wait_for(lambda: not lit(glasses), 1)
+    assert server.types() == ["message"] and server.glance_ids == []
 
 
 def start_bridge(server, *args, **env):

@@ -3,8 +3,9 @@ asleep whenever there is nothing to show."""
 import json
 import time
 
+import numpy as np
 import pytest
-from conftest import ROOT, ask, info, main_lua, wait_for
+from conftest import ROOT, ask, info, main_lua, page, wait_for
 
 from bridge.messages import encode_watch
 
@@ -13,6 +14,9 @@ FULL, QUESTION, CARD, NOTHING, NO_PHONE, MIC = "\x01", "\x07", "\x08", "\x0b", "
 
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 20
+# A full page as the server makes it: 8 lines, filled up with spaces to the longest
+FULL_PAGE = ["- Ask the harbour ", "  master about our", "  berth           ", "- Buy rope for the", "  anchor and a new",
+             "  lantern         ", "- Mend the sail   ", "1/3"]
 
 
 # Battery ---------------------------------------------------------------------
@@ -47,6 +51,7 @@ def test_real_times(glasses):
         ("card", info("Meeting moved to 3pm, room 4")),
         ("card_fullest", info(f"{W} " * 6)),
         ("card_four_lines", info("3 new\ndeploy ok\nPR 12 merged\nrain at 4pm")),
+        ("page_full", page(*FULL_PAGE)),
         ("ask", ask("Build 42 passed. Ship it?", "yes", "no")),
         ("ask_fullest", ask(f"{W} {W} {W}", "W" * 11, "no")),
     ],
@@ -149,7 +154,7 @@ def test_repeated_seq_is_shown_once(glasses):
 
 def test_malformed_packets_are_ignored(glasses):
     g = glasses(press_after=0)  # so that each one reaches the script
-    for packet in b"\x0a", b"\x0a\x00\x05\x01Hi", b"\x0a\x00\x00", b"\x0b\x00\x01\x01", b"\x0b\x00\x04\x01\x00Hi", b"\x99\x00\x01\x01":
+    for packet in b"\x0a", b"\x0a\x00\x05\x01Hi", b"\x0a\x00\x00", b"\x0b\x00\x01\x01", b"\x0b\x00\x04\x01\x00Hi", b"\x0d\x00\x03\x01Hi", b"\x99\x00\x01\x01":
         g.emu.inject_bluetooth_data(packet)
         assert g.rests()
     assert not any(words.startswith("got") for words in g.said)
@@ -220,14 +225,31 @@ def test_confirm(glasses):
     assert g.rests()
 
 
-@pytest.mark.parametrize("cancel", ["single", "double", None])
-def test_confirm_cancelled(glasses, cancel):
+@pytest.mark.parametrize("back", ["single", "double"])
+def test_back_from_the_confirm_screen_to_the_same_choice(glasses, back):
+    g = glasses(ASK_S=5)
+    g.show(1, ask("Delete it?", "yes", "no", confirm=True))
+    g.press()
+    assert g.draws("> no")
+    g.hold()
+    assert g.draws("hold = yes")
+    g.press(back)
+    assert g.draws("> no")
+    assert g.drawn[-2:] == ["Delete it?", "> no"]
+    assert len(g.said) == 2, "nothing is decided yet"
+    g.hold()
+    assert g.draws("hold = yes")
+    g.hold()
+    assert g.says("answer 1 1")
+    assert g.rests()
+    assert len(g.said) == 3
+
+
+def test_no_press_on_the_confirm_screen_is_later(glasses):
     g = glasses()
     g.show(1, ask("Delete it?", "yes", "no", confirm=True))
     g.hold()
     assert g.draws("hold = yes")
-    if cancel:
-        g.press(cancel)
     assert g.says("later 1")
     assert g.rests()
     assert len(g.said) == 3
@@ -425,6 +447,82 @@ def test_a_double_press_puts_the_bar_out(glasses):
     assert g.said == ["watch 85"]
 
 
+# The to-do list and notes ------------------------------------------------------
+
+
+def test_a_full_page_as_it_comes_and_inside_the_round_display(glasses):
+    g = glasses(ASK_S=5)
+    g.press()
+    assert g.says("watch 85")
+    g.send(1, page(*FULL_PAGE))
+    assert g.draws("1/3")
+    assert g.drawn == FULL_PAGE, "not wrapped, trimmed or cut"
+    time.sleep(0.05)
+    g.save("page_full_and_bar")
+    ys, xs = np.nonzero(np.asarray(g.emu.get_framebuffer().convert("L")))
+    assert np.hypot(xs - 127.5, ys - 127.5).max() < 128
+    assert g.bar == ["--:--", f"{FULL}85"], "and the bar stays free"
+
+
+def test_a_page_stays_as_long_as_a_question(glasses):
+    g = glasses(CARD_S=1, ASK_S=3)
+    g.show(1, page("- Buy rope"))
+    time.sleep(2)
+    assert not g.dark
+    assert g.rests(timeout=2)
+    assert g.said == ["awake", "got 1 85"]
+
+
+def test_a_press_always_asks_for_the_next_page(glasses):
+    """Also when nothing else waits, and when the page lit up by itself."""
+    g = glasses(ASK_S=5, GLANCE_S=2)
+    g.show(1, page("- Buy rope", "1/2"))
+    assert g.bar == [], "it came by itself"
+    g.press()
+    assert g.says("glance")
+    assert g.bar_is("--:--", f"{FULL}85"), "the press was felt"
+    g.send(2, page("- Mend the sail", "2/2"))
+    assert g.draws("2/2")
+    g.send_watch()  # nothing waits
+    assert g.bar_is("21:41", f"{FULL}85", NOTHING)
+    g.press()
+    assert wait_for(lambda: g.said.count("glance") == 2)
+    assert not g.dark
+    assert g.rests(), "no reply: dark"
+    assert g.drawn == ["- Buy rope", "1/2", "- Mend the sail", "2/2"]
+
+
+def test_pages_are_not_counted_among_the_cards_that_wait(glasses):
+    g = glasses(ASK_S=5, GLANCE_S=2)
+    g.look(cards=2)
+    for seq in 1, 2:
+        assert wait_for(lambda: g.said.count("glance") == seq)
+        g.send(seq, page("- Buy rope", f"{seq}/2"))
+        assert g.draws(f"{seq}/2")
+        g.press()
+    assert wait_for(lambda: g.said.count("glance") == 3)
+    assert g.bar == ["21:41", f"{FULL}85", f"{CARD}2"]
+
+
+def test_a_double_press_puts_a_page_out(glasses):
+    g = glasses(ASK_S=5)
+    g.show(1, page("- Buy rope"))
+    g.press("double")
+    assert g.rests(timeout=1)
+    assert g.said == ["awake", "got 1 85"]
+
+
+def test_an_empty_look_after_a_note_shows_the_last_real_card(glasses):
+    g = glasses()
+    g.show(1, info("Hi"))
+    g.show(2, page("Agents are off"))
+    assert g.drawn == ["Hi", "Agents are off"]
+    assert g.rests()
+    g.emu.clear_bluetooth_sent()
+    g.look()
+    assert g.draws("Hi")
+
+
 # Talking ---------------------------------------------------------------------
 
 
@@ -466,7 +564,57 @@ def test_hold_on_a_card_replies_to_it(glasses, end, words):
     assert g.says("talk 7")
     g.press(end)
     assert g.says(words)
+    if end == "double":
+        assert g.draws("Build failed"), "back to the card"
+        g.press("double")
+        assert g.rests(timeout=1), "and out"
     assert g.rests()
+    assert g.drawn.count("Build failed") == (2 if end == "double" else 1)
+
+
+def test_hold_on_a_page_and_back_to_it(glasses):
+    g = glasses(ASK_S=5, TALK_S=5)
+    g.show(3, page("- Buy rope", "1/2"))
+    for _ in range(2):
+        g.hold()
+        assert g.draws("press = send")
+        time.sleep(0.1)
+        g.press("double")
+        assert g.draws("1/2")
+    g.press()
+    assert g.says("glance"), "and on from there"
+    assert g.said == ["awake", "got 3 85", "talk 3", "hush 3", "talk 3", "hush 3", "glance"]
+
+
+def test_dropped_on_the_bar_is_dark(glasses):
+    g = glasses(TALK_S=5, WATCH_S=5, CARD_S=5)
+    g.press()
+    assert g.says("watch 85")
+    time.sleep(1.6)
+    g.hold()
+    assert g.says("talk 0")
+    g.press("double")
+    assert g.rests(timeout=1)
+    assert g.said == ["watch 85", "talk 0", "hush 0"]
+
+
+def test_after_sending_the_bar_waits_a_moment_for_a_quick_answer(glasses):
+    g = glasses(CARD_S=5, ASK_S=5, TALK_S=5, GLANCE_S=2)
+    g.show(7, info("Build failed"))
+    g.hold()
+    assert g.says("talk 7")
+    g.press()
+    assert g.says("said 7")
+    assert g.bar_is("--:--", f"{FULL}85")
+    g.send(8, page("Agents are off"))
+    assert g.draws("Agents are off")
+    g.hold()
+    assert g.says("talk 8")
+    start = time.monotonic()
+    g.press()
+    assert g.rests()
+    assert 1.5 < time.monotonic() - start < 3.5, "dark when none comes"
+    assert g.drawn[-2:] == [MIC, "press = send"], "and not the last card"
 
 
 def test_hold_does_nothing_when_talking_is_switched_off(glasses):

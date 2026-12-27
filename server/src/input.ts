@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, FEATURES, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, COLS, FEATURES, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, TODO_LINES, TODO_MAX, TODOS_MAX, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -35,6 +35,18 @@ export const NewAsk = z.object({
   confirm: z.boolean().default(false),
   ttl_s: seconds.default(3600),
   idempotency_key: key.nullish(),
+});
+
+export const TodoChange = z.object({
+  add: z
+    .array(
+      shown
+        .transform((text) => tidy(text).replaceAll("\n", " "))
+        .refine((text) => text.length <= TODO_MAX, `must be at most ${TODO_MAX} characters`)
+        .refine((text) => wrap(text, COLS - 2).length <= TODO_LINES, `needs more than ${TODO_LINES} lines on the glasses, make it shorter`),
+    )
+    .default([]),
+  remove: z.array(key).default([]),
 });
 
 export const Answer = z.object({ option: z.int().min(0) });
@@ -86,7 +98,7 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("timeout"), event_id: key, card_id: key }),
   z.object({ type: z.literal("later"), event_id: key, card_id: key }),
   z.object({ type: z.literal("answer"), event_id: key, card_id: key, option: z.int().min(0) }),
-  z.object({ type: z.literal("message"), event_id: key, card_id: key.optional(), text: z.string().trim().min(1).max(MESSAGE_MAX) }),
+  z.object({ type: z.literal("message"), event_id: key, card_id: key.optional(), todo_ids: z.array(key).max(TODOS_MAX).optional(), text: z.string().trim().min(1).max(MESSAGE_MAX) }),
   z.object({ type: z.literal("status"), event_id: key, battery }),
 ]);
 
@@ -116,12 +128,14 @@ export const LogQuery = z.object({
   before: z.string().regex(/^\d{1,18}$/, "must be the id of a log entry").optional(),
 });
 
+/** Postgres cannot store NUL characters or half emoji, so take them out where text comes in. */
+export const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();
+
 /** 400 when the body is not JSON. */
 export async function readJson(c: Context): Promise<unknown> {
   const raw = await c.req.text();
   try {
-    // Postgres cannot store NUL characters or half emoji, so take them out here, once.
-    return JSON.parse(raw, (_, v) => (typeof v === "string" ? v.replaceAll("\0", "").toWellFormed() : v));
+    return JSON.parse(raw, (_, v) => (typeof v === "string" ? storable(v) : v));
   } catch {
     throw new HTTPException(400, { message: "The body must be JSON." });
   }
@@ -137,7 +151,7 @@ export const readQuery = <T extends z.ZodType>(c: Context, schema: T): z.output<
   return check(schema, Object.fromEntries(given), 400);
 };
 
-function check<T extends z.ZodType>(schema: T, value: unknown, status: 400 | 422): z.output<T> {
+export function check<T extends z.ZodType>(schema: T, value: unknown, status: 400 | 422): z.output<T> {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   const issue = result.error.issues[0];

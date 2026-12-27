@@ -1,10 +1,10 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { type Card, MESSAGE_MAX } from "../../shared/contract.ts";
+import { type Card, type Features, MESSAGE_MAX, TODO_MAX, type Todo, WAKE_WORD } from "../../shared/contract.ts";
 import { type Api, type Hook, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
 import { shrink } from "./photo.ts";
 import { PhotoView } from "./photo-view.tsx";
-import { DARK, type Look, type Press, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, type Look, type Press, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 import { Composer, type Draft, GateResult } from "./composer.tsx";
@@ -29,11 +29,13 @@ interface Props {
 /** Plays every part around the server, so that everything can be tried without glasses or agents. */
 export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props) {
   const { refresh, log } = server;
+  const features = server.status?.features;
   return (
     <>
       <div className="simulator">
         <div>
-          <Glasses api={api} worn={worn} setWorn={setWorn} onDone={refresh} />
+          <Glasses api={api} features={features} worn={worn} setWorn={setWorn} onDone={refresh} />
+          {features?.todo && <TodoList api={api} changed={log?.find((entry) => entry.what === "todo")?.id} onDone={refresh} />}
           <PhotoForm api={api} onDone={refresh} />
         </div>
         <div>
@@ -52,7 +54,7 @@ export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props
   );
 }
 
-function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
+function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?: Features; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
   const [screen, setScreen] = useState<Screen>(DARK);
   const [said, setSaid] = useState("");
   const [words, setWords] = useState(""); // typed, in place of a voice
@@ -67,20 +69,21 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
   }, []);
 
   const send = useCallback(async (report: Report) => {
-    await api.drillEvent({ ...report, event_id: crypto.randomUUID() });
+    const reply = await api.drillEvent({ ...report, event_id: crypto.randomUUID() });
     void onDone();
+    return reply;
   }, [api, onDone]);
 
   const show = useCallback(async (card: Card, look?: Look) => {
     await send({ type: "delivered", card_id: card.id });
     if (card.kind === "info") last.current = card;
     setSaid("");
-    setScreen(light(card, look && past(look, card)));
+    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look) : undefined));
   }, [send]);
 
-  // While dark, wait for the next card, as the bridge does. A hidden page asks for nothing.
+  // While dark or waiting for an answer, ask for the next card, as the bridge does. A hidden page asks for nothing.
   const dark = worn && !hidden && screen.on === "nothing";
-  const waiting = dark || (worn && !hidden && screen.on === "clock");
+  const waiting = dark || (worn && !hidden && (screen.on === "clock" || screen.on === "wait"));
   useEffect(() => {
     if (!waiting) return;
     let ended = false;
@@ -127,14 +130,24 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     try {
       if (spoken) {
         const text = words.trim();
-        if (!text) return setSaid("Nothing was said, so nothing was sent.");
-        await send({ type: "message", text, card_id: spoken.card?.id });
+        if (!text) {
+          setScreen(DARK);
+          return setSaid("Nothing was said, so nothing was sent.");
+        }
+        const { show: note, todos } = await send({ type: "message", text, ...spoken });
+        if (note || todos) {
+          return setScreen((now) => {
+            if (now.on !== "wait") return now; // the wearer went on
+            const up = shown(now.look);
+            return todos ? { on: "todo", pages: todos, at: 0, look: up } : { on: "note", text: note!, look: up };
+          });
+        }
         setSaid("Sent to your agents.");
       }
       if (report) await send(report);
       if (look) {
         const lit = open(await api.drillWatch());
-        return setScreen((now) => (now.on === "talk" ? { ...now, look: lit.look } : lit));
+        return setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.watch.talk ? { ...now, look: lit.look } : lit));
       }
       if (glance) {
         const found = await api.drillGlance(crypto.randomUUID(), glance.seen);
@@ -168,28 +181,36 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
   function push(kind: Press) {
     setProblem("");
     setSaid("");
-    void take(press(screen, kind));
+    void take(press(screen, kind, talk));
   }
 
+  const { agents = true, todo = false } = features ?? {};
+  const talk = agents || todo;
+  const also = (words: string, on = agents) => (on ? ` ${words}` : "");
+  const topic = screen.on === "talk" ? screen.from : undefined;
   const hint =
     said ? said
     : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
     : screen.on === "ask" ? "Press for the next answer, and then past the question. Hold to answer."
-    : screen.on === "talk" ? "Listening. Press to send it, or press twice to drop it."
-    : screen.on === "confirm" ? "Hold once more to send your answer."
-    : screen.on === "card" ? "Press to go past it. Hold to reply."
+    : screen.on === "talk" ? "Listening. Press to send it, or press twice to go back."
+    : screen.on === "confirm" ? "Hold once more to send your answer. Press to go back to the question."
+    : screen.on === "wait" ? "Waiting for an answer."
+    : screen.on === "card" ? `Press to go past it.${also("Hold to reply.")}`
+    : screen.on === "note" ? `Press to go past it.${also("Hold to speak again.", talk)}`
+    : screen.on === "todo" ? `${screen.pages.length > 1 ? "Press to scroll, or twice to leave." : "Press twice to leave."}${also("Hold to tell your agents what to change.")}`
     : screen.on === "clock" ? "The time, as at every full and half hour. Press for the rest."
-    : screen.on === "bar" ? "Press again to go through what is waiting. Hold to start a message."
-    : "Dark, and waiting. Press for the time, or hold to start a message.";
+    : screen.on === "bar" ? `Press again to go through what is waiting.${also("Hold to speak.", talk)}`
+    : `Dark, and waiting. Press for the time.${also("Hold to speak.", talk)}`;
+  const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list"].filter(Boolean).join(", or ");
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>
       <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />
       <p role="status" className="hint">{hint}</p>
       {worn && screen.on === "talk" && (
-        <label className="field">{screen.card ? `Your reply to “${screen.card.text}”` : "Your message"}
+        <label className="field">{topic?.on === "card" ? `Your reply to “${topic.card.text}”` : topic?.on === "todo" ? "About your list" : "Your message"}
           <input value={words} maxLength={MESSAGE_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
-          <span className="hint">Type what you would say. The microphone comes with the real glasses.</span>
+          <span className="hint">Type {topic?.on === "card" || topic?.on === "todo" ? "what you would say" : say}. The microphone comes with the real glasses.</span>
         </label>
       )}
       {worn ? (
@@ -216,6 +237,64 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
       ) : (
         <button className="primary" onClick={() => setWorn(true)}>Put on</button>
       )}
+      {problem && <p role="alert" className="problem">{problem}</p>}
+    </section>
+  );
+}
+
+/** `changed` is new whenever the log tells of a change, also by an agent. */
+function TodoList({ api, changed, onDone }: { api: Api; changed?: string; onDone: () => Promise<unknown> }) {
+  const [list, setList] = useState<Todo[] | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    let current = true;
+    api.todos().then(
+      (todos) => current && setList(todos),
+      (caught) => current && setProblem(`The list could not be loaded. ${reason(caught)}`),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, changed]);
+
+  async function change(what: { add: string[] } | { remove: string[] }) {
+    setBusy(true);
+    setProblem("");
+    try {
+      setList(await api.todos(what));
+      if ("add" in what) setText("");
+      else heading.current?.focus(); // the button is gone
+      void onDone();
+    } catch (caught) {
+      setProblem(`Not changed. ${reason(caught)}`);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <section aria-labelledby="todos">
+      <h2 id="todos" ref={heading} tabIndex={-1}>To-do list</h2>
+      {list?.length === 0 && <p className="hint">Nothing to do.</p>}
+      <ul className="list">
+        {list?.map((todo) => (
+          <li key={todo.id} className="row">
+            <span className="row-text">{todo.text}</span>
+            <span className="row-status"><button className="quiet" disabled={busy} aria-label={`Done: ${todo.text}`} onClick={() => void change({ remove: [todo.id] })}>Done</button></span>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        void change({ add: [text] });
+      }}>
+        <label className="field">New item
+          <input value={text} maxLength={TODO_MAX} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <button disabled={busy || !text.trim()}>Add</button>
+      </form>
       {problem && <p role="alert" className="problem">{problem}</p>}
     </section>
   );

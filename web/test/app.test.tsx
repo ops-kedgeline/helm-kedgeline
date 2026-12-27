@@ -847,6 +847,32 @@ describe("every other control", () => {
   });
 });
 
+it("billing: shows what Helm's own agent used, as DeepSeek counts it, and nothing while it isn't set up", async () => {
+  vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) =>
+    new URL(String(input)).pathname === "/api/billing" ? Promise.resolve(Response.json({ checked_at: "2026-12-23T12:00:00Z", bills: [] })) : mock.fetch(input, init));
+  open("billing");
+  await screen.findByText(/^Asked at/);
+  await waitFor(() => expect(count("GET /v1/helper")).toBe(1));
+  const again = () => user.click(screen.getByRole("button", { name: "Ask again" }));
+  mock.failNext = { match: "/v1/helper", status: 0 };
+  await again();
+  expect(screen.queryByRole("region", { name: "DeepSeek" })).toBeNull();
+  mock.helper = { ...mock.helper, ready: true, today: { calls: 2, tokens: 1_200 }, month: { calls: 9, input: 8_000, cached: 6_144, output: 700 }, balance: "4.98 USD" };
+  await again();
+  const bill = await screen.findByRole("region", { name: "DeepSeek" });
+  for (const text of ["4.98 USD left", "Tokens today (UTC)1,200 of 50,000", "Calls this month9", "Tokens sent this month8,000", "Of those, cached6,144", "Tokens received this month700"]) expect(bill.textContent).toContain(text);
+  expect(bill.textContent).not.toContain("$");
+  mock.helper.balance = null;
+  await again();
+  await screen.findByText("Switched off"); // then DeepSeek is not asked
+  mock.features = { ...mock.features, helper: true };
+  await again();
+  await screen.findByText("No balance given");
+  mock.failNext = { match: "/v1/helper", status: 500 };
+  await again();
+  expect((await screen.findByRole("alert")).textContent).toBe("DeepSeek could not be read. Made to fail.");
+});
+
 describe("power switch trouble", () => {
   let answer: (method: string) => Response | Promise<Response>;
   beforeEach(() => {
@@ -907,11 +933,11 @@ describe("menu and switches", () => {
   it("switches at once, and hides the webhooks while they are off", async () => {
     open("events");
     expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
-    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks"]);
+    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks", "To-do list", "Helm's own agent"]);
     await user.click(screen.getByRole("switch", { name: "Webhooks" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Your webhooks" })).toBeNull());
     expect(screen.getByRole("switch", { name: "Webhooks" })).toHaveProperty("checked", false);
-    expect(mock.features).toEqual({ agents: true, webhooks: false });
+    expect(mock.features).toEqual({ agents: true, webhooks: false, todo: false, helper: false });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "webhooks off" });
     await user.click(screen.getByRole("switch", { name: "Webhooks" }));
     expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
@@ -924,5 +950,15 @@ describe("menu and switches", () => {
     await user.click(agents);
     expect((await screen.findByRole("alert")).textContent).toBe("Agents was not switched. Made to fail.");
     expect(screen.getByRole("switch", { name: "Agents" })).toHaveProperty("checked", true);
+  });
+
+  it("says why Helm's own agent can't be switched on", async () => {
+    open("events");
+    await user.click(await screen.findByRole("switch", { name: "Helm's own agent" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Helm's own agent was not switched. Helm's own agent needs a DeepSeek key in the server's settings first.");
+    mock.helper.ready = true;
+    await user.click(screen.getByRole("switch", { name: "Helm's own agent" }));
+    await waitFor(() => expect(mock.features.helper).toBe(true));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { MockServer } from "../mock/api.ts";
 import { App } from "../src/app.tsx";
 import * as pictures from "../src/photo.ts";
 import { untilHalfHour } from "../src/practice.ts";
+import { POLL_MS } from "../src/server-state.ts";
 
 let mock: MockServer;
 let user: ReturnType<typeof userEvent.setup>;
@@ -15,6 +16,7 @@ const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
 };
+const say = (text: string) => fireEvent.change(lens().getByRole("textbox"), { target: { value: text } });
 /** Fills the form with an example and sends it. */
 const sendExample = async (name: string) => {
   await tap(name);
@@ -77,6 +79,9 @@ it("asks to hold again when the question wants it", async () => {
   await tap("Hold");
   expect(shows()).toBe("Glasses show: Send? / Delete / hold = yes");
   expect(mock.cards[0].status).toBe("delivered");
+  await tap("Press twice");
+  expect(shows()).toContain("> Delete"); // back to the question
+  await tap("Hold");
   await tap("Hold");
   expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
 });
@@ -130,10 +135,10 @@ it("goes through what is held, then shows the last card again, and says when the
 
 it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
   await wear();
-  const say = (text: string) => fireEvent.change(lens().getByRole("textbox"), { target: { value: text } });
   await tap("Hold");
   expect(shows()).toMatch(/nothing waits \/ microphone \/ press = send$/);
-  say("What is next today?");
+  expect(lens().getByText(/^Type “helm” and then your message\. The/)).toBeTruthy(); // the to-do list is off
+  say("Helm, what is next today?");
   await tap("Press");
   expect(lens().getByText("Sent to your agents.")).toBeTruthy();
   await sendExample("Urgent card");
@@ -142,14 +147,139 @@ it("holds to talk, about something new or to a card, and drops what is not meant
   expect(lens().getByLabelText(/^Your reply to “Site is down since 9:40”/)).toBeTruthy();
   say("Roll it back");
   await tap("Press");
-  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["What is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
+  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
+  await later(3_500);
   await tap("Hold");
   say("Oh, never mind");
   await tap("Press twice");
+  expect(shows()).toBe("Glasses are dark");
   await tap("Hold");
   await tap("Press");
   expect(lens().getByText("Nothing was said, so nothing was sent.")).toBeTruthy();
   expect(mock.log.filter((entry) => entry.what === "said")).toHaveLength(2);
+});
+
+it("brings up the to-do list, goes round it, and speaks about an item", async () => {
+  mock.features = { ...mock.features, todo: true };
+  await wear();
+  await tap("Hold");
+  expect(lens().getByText(/^Type “helm” and then your message, or “todo” for your list\./)).toBeTruthy();
+  say("todo");
+  await tap("Press");
+  expect(shows()).toMatch(/nothing waits \/ Nothing to do$/);
+  expect(lens().getByText(/^Press twice to leave\. Hold/)).toBeTruthy();
+  await tap("Hold");
+  expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
+  say("What was on it yesterday?");
+  await tap("Press");
+  await tap("Press"); // nothing to go on to yet
+  expect(shows()).toMatch(/nothing waits$/);
+  await later(3_000);
+  mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 6 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
+  await tap("Hold");
+  say("To-do!");
+  await tap("Press");
+  expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 1\/2$/);
+  await tap("Press");
+  expect(shows()).toMatch(/waits \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
+  await tap("Hold");
+  expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
+  await tap("Press twice");
+  expect(shows()).toMatch(/2\/2$/);
+  await tap("Press");
+  expect(shows()).toMatch(/1\/2$/);
+  await tap("Press twice");
+  expect(shows()).toBe("Glasses are dark");
+  expect(mock.log.filter((entry) => entry.drill).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["command", "To-do!"]]);
+});
+
+it("says why nothing happened, and hints only at what is on", async () => {
+  await wear();
+  await tap("Hold");
+  say("Good morning");
+  await tap("Press");
+  expect(shows()).toMatch(/ \/ Say "helm" first, or \/ "todo"$/);
+  expect(lens().getByText("Press to go past it. Hold to speak again.")).toBeTruthy();
+  await tap("Press");
+  expect(shows()).toBe("Glasses are dark");
+  mock.features = { ...mock.features, agents: false, todo: true };
+  await later(POLL_MS);
+  await tap("Hold");
+  expect(lens().getByText(/^Type “todo” for your list\./)).toBeTruthy();
+  say("helm, good morning");
+  await tap("Press");
+  expect(shows()).toMatch(/ \/ Agents are off$/);
+  await later(8_500);
+  await sendExample("Urgent card");
+  await later(500);
+  expect(lens().getByText("Press to go past it.")).toBeTruthy();
+  await later(4_000);
+  mock.features = { ...mock.features, todo: false };
+  await tap("Hold"); // the page doesn't know yet, but the reply says so
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits$/);
+  await later(POLL_MS);
+  expect(lens().getByText("Dark, and waiting. Press for the time.")).toBeTruthy();
+});
+
+it("shows a quick answer, with the bar still up, and goes dark without one", async () => {
+  mock.features = { ...mock.features, helper: true };
+  await wear();
+  await tap("Hold");
+  say("helm hello");
+  await tap("Press");
+  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, nothing waits$/);
+  await later(3_000);
+  expect(shows()).toBe("Glasses are dark"); // there is no key for Helm's own agent
+  mock.helper.ready = true;
+  await tap("Hold");
+  say("helm hello");
+  await tap("Press");
+  await later(500);
+  expect(shows()).toMatch(/nothing waits \/ Aye, captain\.$/);
+  await tap("Hold");
+  say("Thanks");
+  mock.failNext = { match: "/drill/events", status: 500 };
+  await tap("Press");
+  expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
+});
+
+it("keeps the to-do list next to the glasses, only while it is on", async () => {
+  open();
+  await screen.findByRole("button", { name: "Put on" });
+  expect(screen.queryByRole("heading", { name: "To-do list" })).toBeNull();
+  cleanup();
+  mock.features = { ...mock.features, todo: true };
+  mock.failNext = { match: "GET /v1/todos", status: 500 };
+  open();
+  expect((await screen.findByRole("alert")).textContent).toBe("The list could not be loaded. Made to fail.");
+  cleanup();
+  open();
+  const list = within(await screen.findByRole("region", { name: "To-do list" }));
+  expect(await list.findByText("Nothing to do.")).toBeTruthy();
+  const add = list.getByRole("button", { name: "Add" });
+  expect(add).toHaveProperty("disabled", true);
+  await user.type(list.getByLabelText("New item"), "Oil the wheel");
+  mock.failNext = { match: "POST /v1/todos", status: 422 };
+  await user.click(add);
+  expect((await list.findByRole("alert")).textContent).toBe("Not changed. Made to fail.");
+  expect(list.getByLabelText("New item")).toHaveProperty("value", "Oil the wheel"); // to try again
+  await user.click(add);
+  await user.click(await list.findByRole("button", { name: "Done: Oil the wheel" }));
+  expect(await list.findByText("Nothing to do.")).toBeTruthy();
+  expect(document.activeElement).toBe(list.getByRole("heading"));
+  expect(mock.log.map((entry) => entry.note)).toEqual(["added: Oil the wheel", "done: Oil the wheel"]);
+  expect(await screen.findByText("Done, and off the to-do list")).toBeTruthy();
+});
+
+it("shows what an agent changed on the to-do list", async () => {
+  vi.useFakeTimers();
+  mock.features = { ...mock.features, todo: true };
+  open();
+  await later(100);
+  mock.todos = [{ id: "t", text: "Buy rope", created_at: "" }];
+  mock.write("todo", { note: "added: Buy rope" });
+  await later(POLL_MS + 100);
+  expect(screen.getByRole("button", { name: "Done: Buy rope" })).toBeTruthy();
 });
 
 it("receives nothing while off or on a hidden page", async () => {

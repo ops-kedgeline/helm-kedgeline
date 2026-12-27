@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, wrap, type Card, type Message, type Photo, type Status } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, wrap, type Card, type Message, type Photo, type Status, type Todo } from "../../shared/contract.ts";
 
 export const TOKEN = "test-token-3f9a";
 
@@ -20,6 +20,7 @@ export async function startFakeApi() {
     gateReason: "asks go now",
     photo: null as Photo | null,
     messages: [] as Message[],
+    todos: null as Todo[] | null, // null = switched off
     /** Break the next requests that match: reply with a status, or 0 to drop the connection after doing the work. */
     failures: [] as { match: string; status: number }[],
     creates: () => requests.filter((line) => line === "POST /v1/asks" || line === "POST /v1/cards").length,
@@ -75,6 +76,13 @@ export async function startFakeApi() {
       return [200, { device: { last_seen_at: new Date(Date.now() - 5 * 60_000).toISOString(), battery: 81 }, counts: { queued: 0, held: 2, open_asks: 1 }, now_last_hour: 3 }];
     }
     if (url.pathname === "/v1/messages/next") return [200, { message: api.messages.shift() ?? null }];
+    if (url.pathname === "/v1/todos") {
+      if (!api.todos) return [403, { error: "To-dos are switched off in Helm." }];
+      const { add = [], remove = [] } = input;
+      const created_at = new Date().toISOString();
+      api.todos = [...api.todos.filter((todo) => !remove.includes(todo.id)), ...add.map((text: string) => ({ id: `todo-${text}`, text, created_at }))];
+      return [200, { todos: api.todos }];
+    }
     if (url.pathname === "/v1/photos/latest") return api.photo ? [200, api.photo] : [404, { error: "There are no photos." }];
     const card = cards.get(url.pathname.replace("/v1/cards/", ""));
     if (!card) return [404, { error: "No such card." }];

@@ -7,24 +7,28 @@ import threading
 import time
 import urllib.request
 
-from conftest import ROOT, wait_for
+from conftest import ROOT, card_line, wait_for
 
 from bridge.api import Api
 from bridge.link import EmulatorLink
 from bridge.relay import Relay
 
 
-def call(url, body=None, token="dev-api"):
+def call(url, body=None, token="dev-api", method=None):
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = None if body is None else json.dumps(body).encode()
-    with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=60) as reply:
+    with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method), timeout=60) as reply:
         text = reply.read().decode()
     for line in text.splitlines():  # the agent tools answer as an event stream
         if line.startswith("data: ") and '"result"' in line:
             return json.loads(line[6:])
     return json.loads(text)
+
+
+def switch_on(server, feature):
+    assert call(f"{server}/v1/features", {"feature": feature, "on": True}, method="PUT")[feature]
 
 
 def tool(server, name, **arguments):
@@ -46,6 +50,7 @@ class Server:
         self._folder = folder
         self._env = os.environ | {"HELM_DEV": "1", "PORT": str(self.port), "HELM_DATA_DIR": str(folder / "db")}
         self._env.pop("DATABASE_URL", None)
+        self._env.pop("DEEPSEEK_API_KEY", None)  # a test never spends tokens
 
     def start(self):
         with open(self._folder / "server.log", "a") as log:
@@ -80,6 +85,7 @@ class Bridge:
         self._relay = Relay(Api(url, "dev-device"), self._link)
         self._thread = threading.Thread(target=self._relay.run, daemon=True)
         self.emulator = self._link.emulator
+        self.hear = self._relay.hear
 
     def __enter__(self):
         self._thread.start()
@@ -93,3 +99,30 @@ class Bridge:
         error = self.emulator.get_error()
         self._link.close()
         assert error is None
+
+
+class Wearer:
+    """Answers every question with a long press and writes down what was lit:
+    `lines` since the display went on, and `saw` once it is dark. Must be there before the glasses start."""
+
+    def __init__(self, emulator, answers=True):
+        self.saw = []
+        display = emulator._display
+        bitmap, power_save = display.bitmap, display.power_save
+        self.lines = []
+
+        def note(x, y, width, form, offset, data):
+            line = card_line(data if isinstance(data, bytes) else data.encode("latin-1"), width)
+            if line is not None:
+                self.lines.append(line)
+                if answers and line.startswith("> "):  # a hold on anything else would begin a message
+                    threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit
+            return bitmap(x, y, width, form, offset, data)
+
+        def switch(*args):
+            if args and args[0] is True and self.lines:
+                self.saw.append(" ".join(self.lines))
+                self.lines = []
+            return power_save(*args)
+
+        display.bitmap, display.power_save = note, switch

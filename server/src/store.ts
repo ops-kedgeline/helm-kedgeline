@@ -1,13 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { FEATURES, PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
-import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Message, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
+import { FEATURES, PHOTOS_KEPT, TODOS_MAX, WAKE_WORD, WATCH_DEFAULT, command, offsetMinutes, todoPages, wrap } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Message, Photo, Status, Todo, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
 import { decide } from "./gate.ts";
-import type { ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto } from "./input.ts";
+import type { ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, TodoChange } from "./input.ts";
 import { readLog, writeLog } from "./log.ts";
 import { cardText, hookText } from "./text.ts";
 
@@ -50,7 +50,8 @@ interface Draft {
 }
 
 /** What was switched, or else its default. A switch that no longer exists is left out. */
-const switches = ({ features }: Pick<State, "features">): Features => ({ agents: features?.agents ?? FEATURES.agents, webhooks: features?.webhooks ?? FEATURES.webhooks });
+const switches = ({ features }: Pick<State, "features">): Features =>
+  Object.fromEntries(Object.entries(FEATURES).map(([name, first]) => [name, features?.[name as Feature] ?? first])) as Features;
 
 export async function readFeatures(db: Db): Promise<Features> {
   return switches((await db.query<State>("select features from state where id = 1")).rows[0]);
@@ -59,8 +60,13 @@ export async function readFeatures(db: Db): Promise<Features> {
 const isOpen = (card: { kind: Kind; status: Status }) =>
   card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
 
-export function createStore(db: Db, clock: () => Date) {
+/** `helperReady`: there is a key for Helm's own agent. Without it that switch counts as off. */
+export function createStore(db: Db, clock: () => Date, helperReady = false) {
   const changes = new Changes();
+  const switched = (state: Pick<State, "features">): Features => {
+    const on = switches(state);
+    return { ...on, helper: on.helper && helperReady };
+  };
 
   /**
    * Every use of cards takes the lock on the one `state` row, so they happen one at a time:
@@ -145,23 +151,16 @@ export function createStore(db: Db, clock: () => Date) {
     }
   }
 
-  /** The oldest message no agent has had yet, or null if none came. */
+  /** The oldest message no agent has had yet, or null if none came or Helm's own agent gets them. */
   async function nextMessage(waitMs: number, client: AbortSignal): Promise<Message | null> {
     const deadline = performance.now() + waitMs;
     while (true) {
       const seen = changes.count;
       const message = await locked(async (sql, now, state): Promise<Message | null> => {
-        checkTalk(state);
-        if (client.aborted) return null; // it would be lost
-        const { rows } = await sql.query<{ id: string; text: string; card_id: string | null; created_at: Date }>(
-          "update messages set read_at = $1 where seq = (select min(seq) from messages where read_at is null) returning *",
-          [now.toISOString()],
-        );
-        if (!rows[0]) return null;
-        const { card_id, created_at, id, text } = rows[0];
-        const card = card_id && (await find(sql, card_id));
-        const reply_to = card ? { id: card.id, kind: card.kind, text: card.text, body: card.body, source: card.source } : null;
-        return { id, text, created_at: created_at.toISOString(), reply_to };
+        const on = switched(state);
+        if (!on.agents) throw new HTTPException(403, { message: "Agents are switched off in Helm." });
+        if (client.aborted || on.helper) return null; // it would be lost, or is for Helm's own agent
+        return takeMessage(sql, now, on);
       });
       const left = deadline - performance.now();
       if (message || left <= 0 || client.aborted) return message;
@@ -173,6 +172,56 @@ export function createStore(db: Db, clock: () => Date) {
     next,
     get,
     nextMessage,
+
+    /** The next message for Helm's own agent. Old ones stay for other agents: a late answer is a surprise, and costs tokens. */
+    claim: () =>
+      locked(async (sql, now, state) => {
+        const on = switched(state);
+        return on.agents && on.helper ? takeMessage(sql, now, on, new Date(now.getTime() - 10 * MINUTE)) : null;
+      }),
+
+    /** What Helm's own agent used today and this month, in UTC. */
+    async used(): Promise<Pick<Helper, "today" | "month">> {
+      const today = clock().toISOString().slice(0, 10);
+      const { rows } = await db.query<Helper["month"] & { today: number; tokens: number }>(
+        `select coalesce(sum(calls), 0)::int as calls, coalesce(sum(input), 0)::int as input,
+          coalesce(sum(cached), 0)::int as cached, coalesce(sum(output), 0)::int as output,
+          coalesce(sum(calls) filter (where day = $1), 0)::int as today,
+          coalesce(sum(input + output) filter (where day = $1), 0)::int as tokens
+         from usage where day between $2 and $1`,
+        [today, `${today.slice(0, 7)}-01`],
+      );
+      const { today: calls, tokens, ...month } = rows[0];
+      return { today: { calls, tokens }, month };
+    },
+
+    /** One call. */
+    async addUsage({ input, cached, output }: { input: number; cached: number; output: number }): Promise<void> {
+      await db.query(
+        `insert into usage (day, calls, input, cached, output) values ($1, 1, $2, $3, $4)
+         on conflict (day) do update set calls = usage.calls + 1, input = usage.input + excluded.input,
+          cached = usage.cached + excluded.cached, output = usage.output + excluded.output`,
+        [clock().toISOString().slice(0, 10), input, cached, output],
+      );
+    },
+
+    /** The to-do list, after this change. What is there already, or already gone, is skipped, so a retry is safe. */
+    todos: ({ add, remove }: z.output<typeof TodoChange> = { add: [], remove: [] }) =>
+      locked(async (sql, now, state): Promise<Todo[]> => {
+        if (!switches(state).todo) throw new HTTPException(403, { message: "To-dos are switched off in Helm." });
+        const done = await sql.query<{ text: string }>("delete from todos where id = any($1::text[]) returning text", [remove]);
+        const known = new Set((await readTodos(sql)).map(({ text }) => text.toLowerCase()));
+        const added = add.filter((text) => !known.has(text.toLowerCase()) && known.add(text.toLowerCase()));
+        if (added.length && known.size > TODOS_MAX) throw new HTTPException(422, { message: `The list would have more than ${TODOS_MAX} to-dos.` });
+        for (const text of added) {
+          // A short ID, because agents pay for every character
+          await sql.query("insert into todos (id, text, created_at) values ($1, $2, $3)", [randomUUID().slice(0, 8), text, now.toISOString()]);
+        }
+        for (const [word, texts] of [["done", done.rows.map(({ text }) => text)], ["added", added]] as const) {
+          if (texts.length) await writeLog(sql, now, { what: "todo", note: `${word}: ${texts.join(", ")}` });
+        }
+        return readTodos(sql);
+      }),
 
     createCard: (input: z.output<typeof NewCard>) =>
       changing(async (sql, now, state) => {
@@ -245,33 +294,35 @@ export function createStore(db: Db, clock: () => Date) {
 
     /** `drill`: the web app plays the glasses. */
     event: (event: DeviceEvent, drill = false) =>
-      changing(async (sql, now, state) => {
-        if (event.type === "message") checkTalk(state);
-        if (!(await isNewEvent(sql, now, "event", event.event_id))) return false;
+      changing(async (sql, now, state): Promise<EventReply> => {
+        const { agents, todo } = switches(state);
+        if (event.type === "message" && !agents && !todo)
+          throw new HTTPException(403, { message: "Agents and to-dos are switched off in Helm." });
+        if (!(await isNewEvent(sql, now, "event", event.event_id))) {
+          const before = await firstReply<Partial<EventReply> | null>(sql, "event", event.event_id);
+          return { ...before, ...(before?.todos && { todos: todoPages(await readTodos(sql)) }), applied: false };
+        }
         const battery = "battery" in event ? (event.battery ?? null) : null;
         await sql.query("update state set last_seen_at = $1, battery = coalesce($2, battery) where id = 1", [
           now.toISOString(),
           battery,
         ]);
-        if (event.type === "status") return true;
+        if (event.type === "status") return { applied: true };
         if (event.type === "message") {
-          const card = event.card_id ? await find(sql, event.card_id) : undefined;
-          await sql.query("insert into messages (id, text, card_id, created_at) values ($1, $2, $3, $4)", [
-            randomUUID(), event.text, card?.id ?? null, now.toISOString(),
-          ]);
-          await writeLog(sql, now, { what: "said", card, note: event.text, drill });
-          return true;
+          const reply = { applied: true, ...(await hear(sql, now, state, event, drill)) };
+          await keepReply(sql, "event", event.event_id, reply);
+          return reply;
         }
 
         const card = await find(sql, event.card_id);
         if (event.type === "answer") checkOption(card, event.option);
         else if (event.type !== "delivered" && card.kind === "info")
           throw new HTTPException(422, { message: `Only a question can have a ${event.type} event.` });
-        if (!isOpen(card)) return false;
+        if (!isOpen(card)) return { applied: false };
 
         if (event.type === "answer") {
           await setAnswer(sql, now, card.id, event.option, "glasses", drill);
-          return true;
+          return { applied: true };
         } else if (event.type === "delivered") {
           await sql.query(
             "update cards set status = 'delivered', delivered_at = coalesce(delivered_at, $2) where id = $1",
@@ -282,24 +333,15 @@ export function createStore(db: Db, clock: () => Date) {
           await sql.query("update cards set status = 'held', gate_reason = $2 where id = $1", [card.id, `held: ${why}`]);
         }
         await writeLog(sql, now, { what: event.type === "delivered" ? "shown" : event.type, card, drill });
-        return true;
+        return { applied: true };
       }),
 
     glance: ({ event_id: eventId, seen }: { event_id: string; seen: string[] }, drill = false) =>
       changing(async (sql, now): Promise<Glance> => {
-        if (!(await isNewEvent(sql, now, "glance", eventId))) {
-          const { rows } = await sql.query<{ result: Glance }>(
-            "select result from device_events where type = 'glance' and event_id = $1",
-            [eventId],
-          );
-          return rows[0].result;
-        }
+        if (!(await isNewEvent(sql, now, "glance", eventId))) return firstReply(sql, "glance", eventId);
         await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
         const glance = await look(sql, now, seen);
-        await sql.query("update device_events set result = $2 where type = 'glance' and event_id = $1", [
-          eventId,
-          JSON.stringify(glance),
-        ]);
+        await keepReply(sql, "glance", eventId, glance);
         await writeLog(sql, now, {
           what: "looked",
           card: glance.kind === "card" ? glance.card : undefined,
@@ -319,7 +361,8 @@ export function createStore(db: Db, clock: () => Date) {
            from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
         );
         const show = { ...WATCH_DEFAULT, ...state.watch };
-        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: switches(state).agents };
+        const { agents, todo } = switches(state);
+        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: agents || todo };
       }),
 
     status: () =>
@@ -334,7 +377,7 @@ export function createStore(db: Db, clock: () => Date) {
           device: { last_seen_at: state.last_seen_at?.toISOString() ?? null, battery: state.battery },
           counts: rows[0],
           now_last_hour: await countLit(sql, now),
-          features: switches(state),
+          features: switched(state),
         };
       }),
 
@@ -356,15 +399,17 @@ export function createStore(db: Db, clock: () => Date) {
         return watch;
       }),
 
-    /** Pressing a switch that is already there changes nothing. */
+    /** Pressing a switch that is already there changes nothing. It wakes agents that wait for a message. */
     setFeature: (feature: Feature, on: boolean) =>
-      locked(async (sql, now, state): Promise<Features> => {
-        const before = switches(state);
+      changing(async (sql, now, state): Promise<Features> => {
+        if (feature === "helper" && on && !helperReady)
+          throw new HTTPException(409, { message: "Helm's own agent needs a DeepSeek key in the server's settings first." });
+        const before = switched(state);
         if (before[feature] === on) return before;
         const chosen = { ...state.features, [feature]: on };
         await sql.query("update state set features = $1 where id = 1", [JSON.stringify(chosen)]);
         await writeLog(sql, now, { what: "feature", note: `${feature} ${on ? "on" : "off"}` });
-        return switches({ features: chosen });
+        return switched({ features: chosen });
       }),
 
     log: ({ limit, before }: z.output<typeof LogQuery>) =>
@@ -447,8 +492,51 @@ export function createStore(db: Db, clock: () => Date) {
   };
 }
 
-function checkTalk(state: State): void {
-  if (!switches(state).agents) throw new HTTPException(403, { message: "Agents are switched off in Helm." });
+/** Does what the wearer said, and returns what the glasses show for it. */
+async function hear(sql: Sql, now: Date, state: State, event: DeviceEvent & { type: "message" }, drill: boolean): Promise<Omit<EventReply, "applied">> {
+  const on = switches(state);
+  const said = command(event.text);
+  const text = said.to === "agents" ? said.text : event.text; // without the wake word
+  const to = event.card_id || event.todo_ids ? "agents" : said.to;
+  const card = event.card_id ? await find(sql, event.card_id) : undefined;
+  const log = (what: LogEntry["what"], note = event.text) => writeLog(sql, now, { what, card, note, drill });
+
+  if (to === "todo" && on.todo) {
+    await log("command");
+    return { todos: todoPages(await readTodos(sql)) };
+  }
+  if (to === "agents" && on.agents) {
+    await sql.query("insert into messages (id, text, card_id, todo_ids, created_at) values ($1, $2, $3, $4, $5)", [
+      randomUUID(), text, card?.id ?? null, event.todo_ids ?? null, now.toISOString(),
+    ]);
+    await log("said", text);
+    return {};
+  }
+  await log("unheard");
+  const show = to === "todo" ? "To-dos are off" : to === "agents" ? "Agents are off" : hint(on);
+  return { show: wrap(show).join("\n") };
+}
+
+const hint = ({ agents, todo }: Features) => (!agents ? 'Say "todo"' : `Say "${WAKE_WORD}" first${todo ? ', or "todo"' : ""}`);
+
+/** Marks the oldest unread message as read and returns it, with the card or list as it is now. */
+async function takeMessage(sql: Sql, now: Date, on: Features, since = new Date(0)): Promise<Message | null> {
+  const { rows } = await sql.query<{ id: string; text: string; card_id: string | null; todo_ids: string[] | null; created_at: Date }>(
+    "update messages set read_at = $1 where seq = (select min(seq) from messages where read_at is null and created_at >= $2) returning *",
+    [now.toISOString(), since.toISOString()],
+  );
+  if (!rows[0]) return null;
+  const { card_id, todo_ids, created_at, id, text } = rows[0];
+  const card = card_id && (await find(sql, card_id));
+  const reply_to = card ? { id: card.id, kind: card.kind, text: card.text, body: card.body, source: card.source } : null;
+  const list = todo_ids && on.todo ? await readTodos(sql) : null;
+  const todo = list && { list, on: list.map((item) => item.id).filter((item) => todo_ids!.includes(item)) };
+  return { id, text, created_at: created_at.toISOString(), reply_to, todo };
+}
+
+async function readTodos(sql: Sql): Promise<Todo[]> {
+  const { rows } = await sql.query<Omit<Todo, "created_at"> & { created_at: Date }>("select id, text, created_at from todos order by seq");
+  return rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
 }
 
 function infoDraft(input: z.output<typeof NewCard>): Draft {
@@ -525,6 +613,16 @@ async function isNewEvent(sql: Sql, now: Date, type: "event" | "glance", eventId
     [type, eventId, now.toISOString()],
   );
   return rows.length === 1;
+}
+
+/** What was answered the first time to an event that came again. */
+async function firstReply<T>(sql: Sql, type: "event" | "glance", eventId: string): Promise<T> {
+  const { rows } = await sql.query<{ result: T }>("select result from device_events where type = $1 and event_id = $2", [type, eventId]);
+  return rows[0].result;
+}
+
+async function keepReply(sql: Sql, type: "event" | "glance", eventId: string, reply: object): Promise<void> {
+  await sql.query("update device_events set result = $3 where type = $1 and event_id = $2", [type, eventId, JSON.stringify(reply)]);
 }
 
 function toCard(row: Row): Card {

@@ -1,19 +1,19 @@
 """The bytes exchanged with the glasses."""
 
-CARD, ASK, WATCH, EVENT = 0x0A, 0x0B, 0x0C, 0x20
+CARD, ASK, WATCH, PAGE, EVENT = 0x0A, 0x0B, 0x0C, 0x0D, 0x20
 WATCH_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
 SEPARATOR = b"\x1f"
 ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
 
 def encode(seq: int, card: dict) -> bytes:
-    """A card as one packet. The server already fits text to the screen; the cuts
+    """A card, or a page of ready lines, as one packet. The server already fits text to the screen; the cuts
     here only make sure that nothing can go over the 200 bytes of a packet."""
     if card["kind"] == "ask":
         parts = [_ascii(card["text"], 120), *(_ascii(o, 11) for o in card["options"][:3])]
         payload = bytes([seq, 1 if card["confirm"] else 0]) + SEPARATOR.join(parts)
         return _packet(ASK, payload)
-    return _packet(CARD, bytes([seq]) + _ascii(card["text"], 190))
+    return _packet(PAGE if card["kind"] == "page" else CARD, bytes([seq]) + _ascii(card["text"], 190))
 
 
 def encode_watch(watch: dict) -> bytes:

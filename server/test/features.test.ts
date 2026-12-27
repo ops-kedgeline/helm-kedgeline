@@ -49,7 +49,7 @@ test("webhooks that are off are refused, also from the simulator, and work again
 test("a switch from before is forgotten, and the others keep their place", async () => {
   const t = await setup();
   await t.db.query("update state set features = $1", [JSON.stringify({ studio: false, gate: false, talk: false, webhooks: false })]);
-  assert.deepEqual(await now(t), { agents: true, webhooks: false });
+  assert.deepEqual(await now(t), { ...FEATURES, webhooks: false });
   await t.gate({ rules: [{ source: "test", action: "drop" }] });
   assert.equal((await t.card()).gate_reason, "dropped: rule 1", "your rules always count");
 });

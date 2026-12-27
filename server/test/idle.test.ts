@@ -47,6 +47,10 @@ test("is off by default and refuses nonsense", () => {
   const tokens = { API_TOKEN: "a", DEVICE_TOKEN: "b" };
   assert.equal(loadConfig(tokens).idleOffMinutes, undefined);
   assert.equal(loadConfig({ ...tokens, HELM_IDLE_OFF_MIN: "5" }).idleOffMinutes, 5);
+  assert.equal(loadConfig(tokens).deepseekKey, undefined);
+  assert.equal(loadConfig({ ...tokens, DEEPSEEK_API_KEY: "" }).deepseekKey, undefined);
+  assert.equal(loadConfig({ ...tokens, DEEPSEEK_API_KEY: " key\n" }).deepseekKey, "key");
+  assert.throws(() => loadConfig({ ...tokens, DEEPSEEK_API_KEY: "se\ncret" }), (error: Error) => /DEEPSEEK_API_KEY/.test(error.message) && !error.message.includes("cret"));
   for (const bad of ["0", "-1", "five", "99999999"]) assert.throws(() => loadConfig({ ...tokens, HELM_IDLE_OFF_MIN: bad }), /HELM_IDLE_OFF_MIN/);
 });
 

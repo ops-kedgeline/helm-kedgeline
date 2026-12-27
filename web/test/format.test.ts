@@ -79,6 +79,11 @@ it("writes every kind of log line in plain words", () => {
   expect(line("looked", { card: info })).toBe("You looked, and saw “Hi”");
   expect(line("said", { card: info, note: "Try again" })).toBe("You said “Try again” about “Hi”");
   expect(line("said", { note: "Hello" })).toBe("You said “Hello”");
+  expect(line("command", { note: "todo" })).toBe("You said the command “todo”");
+  expect(line("unheard", { note: "Hello" })).toBe("You said “Hello” (Not a command, or switched off)");
+  expect(line("todo", { note: "added: Buy milk: 2 l" })).toBe("Added to the to-do list “Buy milk: 2 l”");
+  expect(line("todo", { note: "done: Buy milk" })).toBe("Done, and off the to-do list “Buy milk”");
+  expect(line("todo", { note: "odd" })).toBe("Added to the to-do list “odd”");
   expect(line("dismissed", { card: info })).toBe("You dismissed “Hi”");
   expect(line("expired", { card: ask })).toBe("Expired without an answer “Ship it?”");
   expect(line("expired", { card: info })).toBe("Expired “Hi”");
@@ -87,6 +92,8 @@ it("writes every kind of log line in plain words", () => {
   expect(line("gate")).toBe("You changed what may light up.");
   expect(line("watch")).toBe("You set the watch.");
   expect(line("feature", { note: "webhooks off" })).toBe("You switched Webhooks off.");
+  expect(line("feature", { note: "todo on" })).toBe("You switched To-do list on.");
+  expect(line("feature", { note: "helper off" })).toBe("You switched Helm's own agent off.");
   expect(line("feature", { note: "sextant on" })).toBe("You switched sextant on."); // removed since
   expect(line("on")).toBe("The server came on.");
   expect(line("off", { note: "not used for 5 minutes" })).toBe("The server went off. (Not used for 5 minutes)");

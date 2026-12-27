@@ -1,14 +1,16 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requireToken } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
+import { createHelper } from "./helper.ts";
 import type { Idle } from "./idle.ts";
-import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, Switch, WaitQuery, Watch, WatchRequest } from "./input.ts";
-import { readBody, readJson, readQuery } from "./input.ts";
-import { createStore } from "./store.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, Switch, TodoChange, WaitQuery, Watch, WatchRequest } from "./input.ts";
+import { check, readBody, readJson, readQuery, storable } from "./input.ts";
+import { createStore, readFeatures } from "./store.ts";
+import { HELPER_TOKENS_A_DAY, type Helper } from "../../shared/contract.ts";
 
 const MAX_BODY = 256 * 1024;
 
@@ -18,11 +20,36 @@ export interface AppOptions {
   clock: () => Date;
   /** Set when the server turns itself off while nobody uses the web app. */
   idle?: Idle;
+  /** Makes Helm's own agent, when there is a key for it. Tests bring a pretend one. */
+  makeHelper?: typeof createHelper;
 }
 
 /** The whole HTTP API, without opening a port. */
-export function createApp({ db, config, clock, idle }: AppOptions): Hono {
-  const store = createStore(db, clock);
+export function createApp({ db, config, clock, idle, makeHelper = createHelper }: AppOptions): Hono {
+  const key = config.deepseekKey;
+  const store = createStore(db, clock, Boolean(key));
+  const { claim, used, addUsage } = store;
+  const helper = key
+    ? makeHelper({
+        key,
+        store: {
+          claim,
+          used,
+          addUsage,
+          say: (text) => store.createCard(check(NewCard, { text: storable(text), source: "Helm", urgency: "high" }, 422)),
+          todos: (change) => store.todos(check(TodoChange, change, 422)),
+          todosOn: async () => (await readFeatures(db)).todo,
+        },
+      })
+    : undefined;
+  helper?.wake(); // something may have been said before the server stopped
+
+  const takeEvent = async (c: Context, drill: boolean) => {
+    const event = await readBody(c, Event);
+    const reply = await store.event(event, drill);
+    if (event.type === "message") helper?.wake();
+    return c.json(reply);
+  };
 
   const device = new Hono();
   device.use(requireToken(config.deviceToken));
@@ -31,7 +58,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     const card = await store.next(wait * 1000, c.req.raw.signal);
     return card ? c.json({ card }) : c.body(null, 204);
   });
-  device.post("/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event)) }));
+  device.post("/events", (c) => takeEvent(c, false));
   device.post("/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest))));
   device.post("/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   device.all("*", (c) => c.notFound()); // so that unknown device paths never reach the API token below
@@ -62,7 +89,9 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   api.put("/watch", async (c) => c.json(await store.setWatch(await readBody(c, Watch))));
   api.put("/features", async (c) => {
     const { feature, on } = await readBody(c, Switch);
-    return c.json(await store.setFeature(feature, on));
+    const features = await store.setFeature(feature, on);
+    if (on) helper?.wake();
+    return c.json(features);
   });
   api.get("/hooks", async (c) => c.json({ hooks: await store.hooks() }));
   api.post("/hooks", async (c) => c.json(await store.createHook(await readBody(c, NewHook)), 201));
@@ -73,6 +102,13 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
   api.get("/messages/next", async (c) => {
     const { wait } = readQuery(c, WaitQuery);
     return c.json({ message: await store.nextMessage(wait * 1000, c.req.raw.signal) });
+  });
+  api.get("/todos", async (c) => c.json({ todos: await store.todos() }));
+  api.post("/todos", async (c) => c.json({ todos: await store.todos(await readBody(c, TodoChange)) }));
+  api.get("/helper", async (c) => {
+    const on = (await store.status()).features.helper;
+    const balance = helper && on ? await helper.balance() : null; // off = nothing is sent to DeepSeek
+    return c.json({ ready: Boolean(helper), on, limit: HELPER_TOKENS_A_DAY, ...(await used()), balance } satisfies Helper);
   });
   api.get("/log", async (c) => c.json({ entries: await store.log(readQuery(c, LogQuery)) }));
 
@@ -90,7 +126,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     const card = await store.next(wait * 1000, c.req.raw.signal);
     return card ? c.json({ card }) : c.body(null, 204);
   });
-  api.post("/drill/events", async (c) => c.json({ applied: await store.event(await readBody(c, Event), true) }));
+  api.post("/drill/events", (c) => takeEvent(c, true));
   api.post("/drill/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest), true)));
   api.post("/drill/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
   api.post("/drill/hooks/:id", async (c) => {

@@ -1,8 +1,8 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, FEATURES, OPTION_MAX, WATCH_DEFAULT, fit, offsetMinutes, toAscii, wrap,
-  type Card, type DeviceEvent, type Feature, type Features, type GateSettings, type LogEntry, type Photo, type Urgency, type Watch, type WatchSettings,
+  ASK_LINES, CARD_LINES, COLS, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, TODOS_MAX, TODO_LINES, TODO_MAX, WAKE_WORD, WATCH_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
+  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type GateSettings, type Helper, type LogEntry, type Photo, type Todo, type Urgency, type Watch, type WatchSettings,
 } from "../../shared/contract.ts";
 
 interface StoredHook {
@@ -31,6 +31,8 @@ export class MockServer {
   gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
   watch: WatchSettings = WATCH_DEFAULT;
   features: Features = { ...FEATURES };
+  todos: Todo[] = [];
+  helper: Omit<Helper, "on"> = { ready: false, limit: HELPER_TOKENS_A_DAY, today: { calls: 0, tokens: 0 }, month: { calls: 0, input: 0, cached: 0, output: 0 }, balance: null };
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
   offInS: number | null = null;
   requests: string[] = []; // "GET /v1/status", for tests
@@ -76,6 +78,9 @@ export class MockServer {
       { id: "h1", name: "github", template: "{{repository.name}}: {{action}}", created_at: new Date(Date.now() - 9e8).toISOString(), last_used_at: new Date(Date.now() - 6e5).toISOString() },
       { id: "h2", name: "uptime", template: null, created_at: new Date(Date.now() - 2e8).toISOString(), last_used_at: null },
     ];
+    this.features = { ...FEATURES, todo: true };
+    this.todos = ["Buy batteries", "Call the harbour master about the berth", "Oil the wheel"].map((item, i) => ({ id: `t${i}`, text: item, created_at: inMinutes(i - 90) }));
+    this.helper = { ...this.helper, ready: true, today: { calls: 3, tokens: 1_260 }, month: { calls: 41, input: 14_300, cached: 9_728, output: 2_105 }, balance: "4.98 USD" };
     const ago = (n: number) => inMinutes(-n);
     this.write("on", { at: ago(425) });
     this.write("photo", { at: ago(40), note: "What is this?", photo_id: null });
@@ -197,7 +202,7 @@ export class MockServer {
         return json(made, 201);
       }
       case "POST /v1/drill/events":
-        return json({ applied: this.#event(body as DeviceEvent) });
+        return this.#event(body as DeviceEvent);
       case "POST /v1/drill/glance":
         return this.#glance(body.seen as string[]);
       case "POST /v1/drill/watch": {
@@ -205,15 +210,22 @@ export class MockServer {
         const questions = waiting.filter((c) => c.kind === "ask").length;
         return json({
           show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
-          questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.agents,
+          questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.agents || this.features.todo,
         } satisfies Watch);
       }
       case "PUT /v1/features": {
         const { feature, on } = body as { feature: Feature; on: boolean };
+        if (feature === "helper" && on && !this.helper.ready) return fail(409, "Helm's own agent needs a DeepSeek key in the server's settings first.");
         this.features = { ...this.features, [feature]: on };
         this.write("feature", { note: `${feature} ${on ? "on" : "off"}` });
         return json(this.features);
       }
+      case "GET /v1/todos":
+        return this.features.todo ? json({ todos: this.todos }) : fail(403, "To-dos are switched off in Helm.");
+      case "POST /v1/todos":
+        return this.features.todo ? this.#changeTodos(body) : fail(403, "To-dos are switched off in Helm.");
+      case "GET /v1/helper":
+        return json({ ...this.helper, on: this.helper.ready && this.features.helper });
       case "PUT /v1/watch":
         this.watch = body as WatchSettings;
         this.write("watch");
@@ -264,20 +276,51 @@ export class MockServer {
     }
   }
 
-  #event(event: DeviceEvent): boolean {
-    this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
-    if (event.type === "status") return true;
-    if (event.type === "message") {
-      this.write("said", { card: this.cards.find((c) => c.id === event.card_id), note: event.text, drill: true });
-      return true;
+  #changeTodos({ add = [], remove = [] }: { add?: string[]; remove?: string[] }): Response {
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    const left = this.todos.filter((t) => !remove.includes(t.id));
+    const list = [...left];
+    for (const item of add.map((one) => toAscii(text(one)).replace(/\s+/g, " ").trim())) {
+      if (!item || item.length > TODO_MAX || wrap(item, COLS - 2).length > TODO_LINES) return fail(422, `A to-do needs 1 to ${TODO_MAX} characters, on at most ${TODO_LINES} lines.`);
+      if (!list.some((t) => same(t.text, item))) list.push({ id: crypto.randomUUID(), text: item, created_at: new Date().toISOString() });
     }
+    if (list.length > TODOS_MAX) return fail(422, `The list holds at most ${TODOS_MAX}.`);
+    const tell = (word: string, some: Todo[]) => some.length && this.write("todo", { note: `${word}: ${some.map((t) => t.text).join(", ")}` });
+    tell("done", this.todos.filter((t) => !left.includes(t)));
+    tell("added", list.slice(left.length));
+    this.todos = list;
+    return json({ todos: list });
+  }
+
+  /** What the wearer said, as the server takes it. */
+  #message({ text: words, card_id, todo_ids }: Extract<DeviceEvent, { type: "message" }>): Response {
+    const { agents, todo, helper } = this.features;
+    if (!agents && !todo) return fail(403, "Agents and to-dos are switched off in Helm.");
+    const said = command(words);
+    const about = card_id !== undefined || todo_ids !== undefined;
+    const reply = (what: "said" | "command" | "unheard", more: Omit<EventReply, "applied"> = {}) => {
+      this.write(what, { card: this.cards.find((c) => c.id === card_id), note: said.to === "agents" ? said.text : words, drill: true });
+      return json({ applied: true, ...more } satisfies EventReply);
+    };
+    if (!about && said.to === "todo") return todo ? reply("command", { todos: todoPages(this.todos) }) : reply("unheard", { show: "To-dos are off" });
+    if (!about && said.to === "nobody") return reply("unheard", { show: wrap(`Say "${WAKE_WORD}" first, or "todo"`).join("\n") });
+    if (!agents) return reply("unheard", { show: "Agents are off" });
+    const answer = reply("said");
+    if (helper && this.helper.ready) this.#create({ text: "Aye, captain.", source: "Helm", urgency: "high" });
+    return answer;
+  }
+
+  #event(event: DeviceEvent): Response {
+    this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
+    if (event.type === "status") return json({ applied: true });
+    if (event.type === "message") return this.#message(event);
     const card = this.cards.find((c) => c.id === event.card_id);
-    if (!card || !isOpen(card)) return false;
+    if (!card || !isOpen(card)) return json({ applied: false });
     const note = event.type === "answer" ? card.options[event.option] : null;
     if (event.type === "answer") Object.assign(card, { status: "answered", answer: event.option, answered_via: "glasses", answered_at: new Date().toISOString() });
     else card.status = event.type === "delivered" ? "delivered" : "held";
     this.write(({ answer: "answered", delivered: "shown", later: "later", timeout: "timeout" } as const)[event.type], { card, note, drill: true });
-    return true;
+    return json({ applied: true });
   }
 
   #glance(seen: string[]): Response {

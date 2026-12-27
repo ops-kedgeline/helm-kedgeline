@@ -22,8 +22,8 @@ class Api:
         reply = self._request("GET", f"/v1/device/next?wait={wait}", timeout=wait + 10)
         return reply and reply["card"]
 
-    def event(self, event: dict) -> None:
-        self._request("POST", "/v1/device/events", event)
+    def event(self, event: dict) -> dict:
+        return self._request("POST", "/v1/device/events", event)
 
     def glance(self, event_id: str, seen: list[str]) -> dict:
         return self._request("POST", "/v1/device/glance", {"event_id": event_id, "seen": seen})

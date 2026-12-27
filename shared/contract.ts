@@ -63,7 +63,7 @@ export interface WatchSettings {
 export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC" };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true };
+export const FEATURES = { agents: true, webhooks: true, todo: false, helper: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
@@ -75,7 +75,7 @@ export interface Watch {
   questions: number; // open ones a further press can bring up
   cards: number; // held for the next look
   battery: number | null; // as last reported; the glasses use their own reading
-  talk: boolean; // holding the button starts a message
+  talk: boolean; // holding the button listens: agents or the to-do list are on
 }
 
 export type DeviceEvent = { event_id: string } & (
@@ -83,9 +83,74 @@ export type DeviceEvent = { event_id: string } & (
   | { type: "timeout"; card_id: string } // an ask went dark unanswered
   | { type: "later"; card_id: string } // double press on an ask
   | { type: "answer"; card_id: string; option: number }
-  | { type: "message"; text: string; card_id?: string } // what the wearer said, to a card or out of the blue
+  // What the wearer said: on the bar (neither of the two), about a card, or in the to-do list, where
+  // `todo_ids` are the items on the page they were at. None when the list is empty
+  | { type: "message"; text: string; card_id?: string; todo_ids?: string[] }
   | { type: "status"; battery: number }
 );
+
+/** The answer to a DeviceEvent. Neither `show` nor `todos` = nothing to show for it now. */
+export interface EventReply {
+  applied: boolean; // false for a repeat
+  show?: string; // a short note for the glasses, already in lines, such as why nothing happened
+  todos?: TodoPage[]; // bring up the to-do list. Never empty: an empty list has a page that says so
+}
+
+export interface Todo {
+  id: string;
+  text: string; // ASCII, no line breaks, fits TODO_LINES
+  created_at: string;
+}
+/** As much of the to-do list as fits on the glasses. */
+export interface TodoPage {
+  text: string; // the lines, as they are shown
+  ids: string[]; // the items on it
+}
+export const LIST_LINES = 8; // what fits between the bar and the lower edge of the round display
+export const TODO_LINES = 4; // for one item, next to its dash
+export const TODO_MAX = 60; // characters
+export const TODOS_MAX = 30;
+
+/** The list as pages with as many whole items as fit. Lines are filled up with spaces, because the glasses centre them. */
+export function todoPages(todos: Todo[]): TodoPage[] {
+  const items = todos.map(({ id, text }) => ({ id, lines: wrap(text, COLS - 2).map((line, i) => (i ? "  " : "- ") + line) }));
+  const all = items.reduce((sum, { lines }) => sum + lines.length, 0) <= LIST_LINES;
+  const pages: { lines: string[]; ids: string[] }[] = [];
+  for (const { id, lines } of items) {
+    let page = pages.at(-1);
+    if (!page || (!all && page.lines.length + lines.length >= LIST_LINES)) pages.push((page = { lines: [], ids: [] })); // the last line is for 1/3
+    page.lines.push(...lines);
+    page.ids.push(id);
+  }
+  if (!pages.length) return [{ text: "Nothing to do", ids: [] }];
+  return pages.map(({ lines, ids }, i) => {
+    const width = Math.max(...lines.map((line) => line.length));
+    return { text: [...lines.map((line) => line.padEnd(width)), ...(all ? [] : [`${i + 1}/${pages.length}`])].join("\n"), ids };
+  });
+}
+
+/** Said first, it sends the rest to the agents. A placeholder until the real one is chosen. */
+export const WAKE_WORD = "helm";
+
+/** What the wearer wants when they speak on the bar. In a card or the list, everything goes to the agents. */
+export function command(text: string): { to: "agents"; text: string } | { to: "todo" } | { to: "nobody" } {
+  const [, first = "", rest = ""] = /^[^\p{L}\p{N}]*([\p{L}\p{N}'-]+)[\s\p{P}]*([^]*)$/u.exec(text.trim()) ?? [];
+  const word = first.toLowerCase();
+  if (word === WAKE_WORD && rest) return { to: "agents", text: rest };
+  if (/^to-?dos?$/.test(word) || (word === "to" && /^dos?\b/i.test(rest))) return { to: "todo" };
+  return { to: "nobody" };
+}
+
+/** Helm's own agent, and what it has used. Counts are as DeepSeek reports them. */
+export interface Helper {
+  ready: boolean; // the server has a key for it
+  on: boolean;
+  limit: number; // tokens a day (UTC); after that it stops until the next
+  today: { calls: number; tokens: number };
+  month: { calls: number; input: number; cached: number; output: number }; // `input` includes `cached`
+  balance: string | null; // such as "4.98 USD"; null = DeepSeek didn't say
+}
+export const HELPER_TOKENS_A_DAY = 50_000;
 
 /** One line in the captain's log. The server writes it and never changes it. */
 export interface LogEntry {
@@ -100,6 +165,9 @@ export interface LogEntry {
     | "later" // put off on the glasses
     | "timeout" // went dark unanswered on the glasses
     | "said" // the wearer spoke to the agents; note = the words, card = what they replied to
+    | "command" // they said a command, such as todo; note = the words
+    | "unheard" // they said something that is no command, or is switched off; note = the words
+    | "todo" // the list changed; note = "added: ..." or "done: ..."
     | "dismissed"
     | "expired"
     | "photo" // note = what the wearer wrote with it
@@ -119,7 +187,8 @@ export interface Message {
   id: string;
   text: string;
   created_at: string;
-  reply_to: { id: string; kind: Kind; text: string; body: string | null; source: string } | null; // null = a new conversation
+  reply_to: { id: string; kind: Kind; text: string; body: string | null; source: string } | null; // a card or question
+  todo: { list: Todo[]; on: string[] } | null; // said in the to-do list; `on` = the items on the page they were at
 }
 export const MESSAGE_MAX = 500; // characters
 
@@ -191,21 +260,21 @@ export function toAscii(input: string): string {
     .replace(/[^\x20-\x7e\n]/gu, "?");
 }
 
-/** Wrap to COLS. A newline always starts a new line. Longer words are cut. */
-export function wrap(text: string): string[] {
+/** Wrap to `width`. A newline always starts a new line. Longer words are cut. */
+export function wrap(text: string, width = COLS): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
     for (const word of paragraph.split(" ").filter(Boolean)) {
       if (line === "") line = word;
-      else if (line.length + 1 + word.length <= COLS) line += " " + word;
+      else if (line.length + 1 + word.length <= width) line += " " + word;
       else {
         lines.push(line);
         line = word;
       }
-      while (line.length > COLS) {
-        lines.push(line.slice(0, COLS));
-        line = line.slice(COLS);
+      while (line.length > width) {
+        lines.push(line.slice(0, width));
+        line = line.slice(width);
       }
     }
     if (line !== "") lines.push(line);

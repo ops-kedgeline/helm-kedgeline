@@ -9,8 +9,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import card_line, main_lua, wait_for
-from stack import Bridge, Server, call, tool
+from conftest import main_lua, wait_for
+from stack import Bridge, Server, Wearer, call, switch_on, tool
 
 from bridge import relay as relay_module
 from bridge.link import EmulatorLink
@@ -71,33 +71,6 @@ class BadNetwork:
         self._listener.close()
 
 
-class Wearer:
-    """Answers every question with a long press and writes down what was lit.
-    Must be there before the glasses start."""
-
-    def __init__(self, emulator, answers=True):
-        self.saw = []
-        display = emulator._display
-        bitmap, power_save = display.bitmap, display.power_save
-        self._lines = []
-
-        def note(x, y, width, form, offset, data):
-            line = card_line(data if isinstance(data, bytes) else data.encode("latin-1"), width)
-            if line is not None:
-                self._lines.append(line)
-                if answers and line.startswith("> "):  # a hold on anything else would begin a message
-                    threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit
-            return bitmap(x, y, width, form, offset, data)
-
-        def switch(*args):
-            if args and args[0] is True and self._lines:
-                self.saw.append(" ".join(self._lines))
-                self._lines = []
-            return power_save(*args)
-
-        display.bitmap, display.power_save = note, switch
-
-
 @pytest.fixture
 def server(tmp_path):
     with Server(tmp_path) as running:
@@ -137,6 +110,53 @@ def test_requests_and_replies_get_lost(server, impatient):
     with bridge:
         send_and_check(server, wearer)
     assert network.happened["refuse"] >= 3 and network.happened["lose the reply"] >= 3, network.happened
+
+
+TODOS = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in"]
+
+
+def say_todo(server, bridge):
+    """Two pages of to-dos on the server, and the wearer asks for them."""
+    switch_on(server.url, "todo")
+    call(f"{server.url}/v1/todos", {"add": TODOS})
+    bridge.emulator.inject_button_single()
+    time.sleep(1.6)
+    bridge.emulator.inject_button_long()
+    time.sleep(0.3)
+    bridge.hear("todo")
+    bridge.emulator.inject_button_single()
+
+
+def test_a_command_gets_lost(server, impatient):
+    """The first try never arrives, and the reply to the second is lost."""
+    faults = []
+    network = BadNetwork(server.port, lambda: faults.pop(0) if faults else None)
+    bridge = Bridge(network.url)
+    wearer = Wearer(bridge.emulator)
+    send = bridge.hear
+    bridge.hear = lambda words: (faults.extend(["refuse", "lose the reply"]), send(words))
+    with bridge:
+        say_todo(server, bridge)
+        assert wait_for(lambda: wearer.lines[-1:] == ["1/2"], 10), wearer.lines
+        assert wait_for(lambda: wearer.saw, 12)
+        time.sleep(1)
+    assert len(wearer.saw) == 1 and wearer.saw[0].count("1/2") == 1, "shown once"
+    assert network.happened["refuse"] == network.happened["lose the reply"] == 1
+    assert [e["what"] for e in call(f"{server.url}/v1/log")["entries"]].count("command") == 1
+
+
+def test_the_list_comes_too_late(server, impatient, monkeypatch):
+    monkeypatch.setattr(relay_module, "GLANCE_MAX_AGE_S", 2)
+    network = BadNetwork(server.port)
+    bridge = Bridge(network.url)
+    wearer = Wearer(bridge.emulator)
+    send = bridge.hear
+    bridge.hear = lambda words: (setattr(network, "fault", lambda: 3), send(words))
+    with bridge:
+        say_todo(server, bridge)
+        time.sleep(5)
+        assert not any("1/2" in screen for screen in [*wearer.saw, *wearer.lines]), "no light out of the blue"
+        assert bridge.emulator._display.power_save()
 
 
 def test_a_slow_connection(server):
@@ -218,3 +238,23 @@ def test_bluetooth_loses_packets(server, impatient, tmp_path, seed):
     with bridge:
         send_and_check(server, wearer, news_may_repeat=True)
     assert link.lost["packets"] >= 2 and link.lost["receipts"] >= 2, link.lost
+
+
+@pytest.mark.parametrize("seed", [3, 4])
+def test_the_list_over_bad_bluetooth(server, impatient, tmp_path, seed):
+    """Every page comes in its turn, and none is left out."""
+    script = tmp_path / "main.lua"
+    script.write_text(main_lua(), encoding="utf-8")
+    link = BadBluetooth(seed, script)
+    bridge = Bridge(server.url, link)
+    wearer = Wearer(bridge.emulator)
+    with bridge:
+        say_todo(server, bridge)
+        turns = ["1/2", "2/2"] * 2
+        for n in range(1, 5):
+            seen = lambda: [line for line in wearer.lines if "/" in line]
+            assert wait_for(lambda: len(seen()) == n, 5), wearer.lines
+            time.sleep(2)  # by then the bridge has a receipt, or gave up
+            assert seen() == turns[:n]
+            bridge.emulator.inject_button_single()
+    assert link.lost["packets"] >= 1 and link.lost["receipts"] >= 1, link.lost

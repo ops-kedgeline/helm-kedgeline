@@ -1,7 +1,7 @@
 """Random presses, messages, motion and junk in any order, on simulated time.
 Whatever happens, a few simple rules must hold. When one breaks, Hypothesis
 looks for the shortest sequence that breaks it and prints that."""
-from conftest import ask, info, watch
+from conftest import ask, info, page, watch
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from simulator import SimulatedGlasses
@@ -20,6 +20,7 @@ actions = st.one_of(
     st.tuples(st.just("press"), kinds),
     questions,
     st.tuples(st.just("card"), words),
+    st.tuples(st.just("page"), st.lists(st.text("klmnop -", min_size=1, max_size=20), min_size=1, max_size=8)),
     st.tuples(st.just("watch"), st.integers(0, 2), st.integers(0, 2)),
     st.tuples(st.just("again")),  # the bridge sends its last packet once more
     st.tuples(st.just("move")),
@@ -36,7 +37,7 @@ many = settings(max_examples=150, deadline=None, derandomize=True, suppress_heal
 
 def is_real(packet):
     """Random bytes can happen to be a valid message."""
-    return len(packet) >= 4 and packet[0] in (0x0A, 0x0B, 0x0C) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
+    return len(packet) >= 4 and packet[0] in (0x0A, 0x0B, 0x0C, 0x0D) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
 
 
 def play(sequence, loses_wake):
@@ -57,6 +58,8 @@ def play(sequence, loses_wake):
                 last = encode(number, ask(rest[0], *rest[1], confirm=rest[2]))
             elif what == "card":
                 last = encode(number, info(rest[0]))
+            elif what == "page":
+                last = encode(number, page(*rest[0]))
             elif what == "watch":
                 last = encode_watch(watch(*rest, utc=1798149585))  # 15 seconds before ten
             if last:
@@ -68,6 +71,10 @@ def shows_ask(lit):
     return any(line.startswith("> ") for line in lit.lines)
 
 
+def shows_page(lit):
+    return bool(lit.lines) and set(lit.lines[-1]) <= set("klmnop -")
+
+
 @many
 @given(sequences, st.booleans())
 # A press that began before the question was lit, and one that wakes the glasses
@@ -75,6 +82,11 @@ def shows_ask(lit):
 @example([(0, ("press", "single")), (0.1, ("card", "a"))], False)
 @example([(0, ("press", "long")), (0.1, ("ask", "a", ["A", "B"], False))], False)
 @example([(0, ("ask", "a", ["A", "B"], True)), (1.05, ("press", "long")), (2, ("press", "long"))], False)
+# Back from the confirm screen, and answered after all
+@example([(0, ("ask", "a", ["A", "B"], True)), *[(2, ("press", kind)) for kind in ("long", "double", "long", "long")]], False)
+# Back to the list, on to a page that never comes, and a card that comes while the wearer speaks
+@example([(0, ("page", ["- k"])), *[(2, ("press", kind)) for kind in ("long", "double", "single")]], False)
+@example([(0, ("page", ["- k"])), (2, ("press", "long")), (2, ("card", "b")), (2, ("press", "single"))], False)
 def test_any_order_of_events(sequence, loses_wake):
     glasses, asks = play(sequence, loses_wake)
 
@@ -95,12 +107,20 @@ def test_any_order_of_events(sequence, loses_wake):
         elif words[0] == "later":
             assert any(kind != "long" for _, kind in lit.presses) or confirm and longs
 
+    # A press on a page always asks for the next one, and everything said is sent or dropped
+    for lit in glasses.lit:
+        if shows_page(lit) and lit.presses and lit.presses[-1][1] == "single":
+            assert any(words[0] == "glance" and abs(when - lit.end) <= SLACK for when, words in glasses.said)
+    spoken = [words for _, words in glasses.said if words[0] in ("talk", "said", "hush")]
+    assert [words[0] == "talk" for words in spoken] == [True, False] * (len(spoken) // 2)
+    assert all(began[1] == ended[1] for began, ended in zip(spoken[::2], spoken[1::2]))
+
     # Nothing stays lit for longer than its time after the last press. Nor for less,
     # unless a press or a new message ends it. The press that woke Halo ends nothing
     for lit, after in zip(glasses.lit, [*glasses.lit[1:], None]):
         last_press = max([lit.start, *(at for at, _ in lit.presses)])
         talks = "press = send" in lit.lines
-        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) else CHIME_S if lit.chimes else CARD_S
+        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) else CHIME_S if lit.chimes else CARD_S
         assert lit.end - last_press <= time_lit + SLACK
         held = not lit.lines and after and "press = send" in after.lines  # the press that woke Halo began a message
         if not talks and not held and not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):

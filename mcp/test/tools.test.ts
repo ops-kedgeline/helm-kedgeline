@@ -1,4 +1,4 @@
-// The six tools, driven by a real MCP client over stdio and over HTTP.
+// The seven tools, driven by a real MCP client over stdio and over HTTP.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -38,9 +38,9 @@ for (const kind of ["stdio", "http"] as const) {
     const ask = (args: Record<string, unknown> = {}, options = {}) =>
       call("ask_user", { question: "Deploy v2.3 to production?", options: ["Deploy", "Wait"], source: "tester", wait_s: 5, ...args }, options);
 
-    test("offers exactly the six tools", async () => {
+    test("offers exactly the seven tools", async () => {
       const { tools } = await client.listTools();
-      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "next_message", "show_card"]);
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "next_message", "show_card", "todo_list"]);
     });
 
     test("next_message gives what was said, and what it was about", async () => {
@@ -48,11 +48,33 @@ for (const kind of ["stdio", "http"] as const) {
       assert.deepEqual([nothing.text.split("\n")[0], nothing.data.text], ["The wearer has not said anything new.", null]);
       const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
       const reply_to = { id: "c1", kind: "info" as const, text: "Build failed", body: null, source: "ci" };
-      api.messages.push({ id: "m1", text: "Try again", created_at, reply_to }, { id: "m2", text: "Hello", created_at, reply_to: null });
+      api.messages.push({ id: "m1", text: "Try again", created_at, reply_to, todo: null }, { id: "m2", text: "Hello", created_at, reply_to: null, todo: null });
       const { text, data } = await call("next_message", { wait_s: 1 });
       assert.match(text, /^The wearer said 5 minutes ago, about "Build failed" from ci: "Try again"/);
-      assert.deepEqual(data, { text: "Try again", said_at: created_at, reply_to });
+      assert.deepEqual(data, { text: "Try again", said_at: created_at, reply_to, todo: null });
       assert.match((await call("next_message", {})).text, /^The wearer said 5 minutes ago: "Hello"/);
+    });
+
+    test("next_message gives the to-do list that was said in, and the items on the page", async () => {
+      const created_at = new Date().toISOString();
+      const list = [{ id: "a", text: "Buy milk", created_at }, { id: "b", text: "Call Ann", created_at }];
+      api.messages.push({ id: "m", text: "This is done", created_at, reply_to: null, todo: { list, on: ["b"] } });
+      const { text, data } = await call("next_message", { wait_s: 0 });
+      assert.match(text, /ago, in the to-do list: "This is done"/);
+      assert.deepEqual(data.todo, { list: [{ id: "a", text: "Buy milk" }, { id: "b", text: "Call Ann" }], on: ["b"] });
+    });
+
+    test("todo_list reads and changes the list, and says when it is switched off", async () => {
+      api.todos = null;
+      const off = await call("todo_list");
+      assert.deepEqual([off.isError, off.text], [true, "To-dos are switched off in Helm."]);
+      api.todos = [];
+      const before = api.requests.length;
+      assert.equal((await call("todo_list")).text, "The list is empty.");
+      assert.equal((await call("todo_list", { add: ["Milk", "Eggs"] })).text, "todo-Milk Milk\ntodo-Eggs Eggs");
+      assert.equal((await call("todo_list", { add: ["Tea"], remove: ["todo-Milk"] })).text, "todo-Eggs Eggs\ntodo-Tea Tea");
+      assert.deepEqual(api.requests.slice(before), ["GET /v1/todos", "POST /v1/todos", "POST /v1/todos"]);
+      assert.equal((await call("todo_list", { add: "Milk" })).isError, true);
     });
 
     test("latest_photo gives the picture, its age and the note, and says when there is none", async () => {

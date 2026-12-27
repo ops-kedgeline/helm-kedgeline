@@ -2,6 +2,7 @@ export interface Config {
   apiToken: string;
   deviceToken: string;
   webOrigins: string[];
+  deepseekKey?: string; // for Helm's own agent, which is off without it
 }
 
 type Env = Record<string, string | undefined>;
@@ -22,7 +23,11 @@ export function loadConfig(env: Env): Config & { dev: boolean; port: number; dat
   if (!apiToken || !deviceToken) throw new Error("Set API_TOKEN and DEVICE_TOKEN, or HELM_DEV=1 to try it locally.");
   if (apiToken === deviceToken) throw new Error("API_TOKEN and DEVICE_TOKEN must be different.");
 
+  const deepseekKey = env.DEEPSEEK_API_KEY?.trim() || undefined;
+  // Checked here because fetch would quote a malformed key in its own error.
+  if (deepseekKey && !/^[\x21-\x7e]+$/.test(deepseekKey)) throw new Error("DEEPSEEK_API_KEY has characters that are not allowed.");
+
   const origins = env.WEB_ORIGINS || (dev ? "http://localhost:5173,http://127.0.0.1:5173" : "");
   const webOrigins = origins.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
-  return { dev, port, databaseUrl: env.DATABASE_URL || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins };
+  return { dev, port, databaseUrl: env.DATABASE_URL || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey };
 }

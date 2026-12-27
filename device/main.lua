@@ -4,8 +4,9 @@
 -- Rest state: display off, script parked in frame.standby(), Bluetooth still up.
 -- A card or an ask lights a few green pixels for some seconds, then it is dark again.
 -- A press in the dark lights the bar across the top. Each further press goes past what is
--- on the screen, to the next question or card that waits. Holding it on the bar starts a
--- message to the agents, and on a card it replies. The phone turns the voice into words.
+-- on the screen, to the next one that waits, or scrolls the to-do list. Holding it on the bar
+-- listens for a command, and on a card or the list it replies. A double press goes back, or out.
+-- The phone turns the voice into words, and the server decides what they mean.
 -- At every full and half hour the time lights up by itself, from the glasses' own clock.
 --
 -- Only Bluetooth data, the button, a tap on the frame and the mic wake Halo. The packet
@@ -13,11 +14,11 @@
 -- emulator, never on the glasses), so both cases are handled.
 
 local CARD_S = 4        -- how long a card stays lit
-local ASK_S = 8         -- how long an ask waits for a press
+local ASK_S = 8         -- how long an ask or a page of the to-do list waits for a press
 local WATCH_S = 4       -- how long the bar stays lit by itself
 local CHIME_S = 10      -- how long the time stays lit at a full or half hour
 local TALK_S = 30       -- how long the wearer can speak
-local GLANCE_S = 3      -- how long to wait for the reply to a glance
+local GLANCE_S = 3      -- how long to wait for the reply to a glance, or to what the wearer said
 local CHECK_S = 0       -- timed wake for iPhone notifications; 0 = off
 local HOLD_S = 1        -- a long press takes at least this long
 local WAKE_S = 1        -- the press that woke Halo is reported this soon after its release
@@ -65,7 +66,7 @@ local FONT = ('0000000000000000000000000000181818181818180018180000006C6C6C6C000
     '00000000C6C66C386CC6C6000000000000C6C6C6C6CE7606C67C00000000FE0C183060C0FE0000001E3030301870183030301E00' ..
     '0018181818181818181818000000780C0C0C180E180C0C0C7800000072FE9C000000000000000000183C3C3CBD99423C187E0000'):gsub('..', function(byte) return string.char(tonumber(byte, 16)) end)
 
-local CARD, ASK, WATCH, EVENT = 0x0a, 0x0b, 0x0c, 0x20 -- message codes
+local CARD, ASK, WATCH, PAGE, EVENT = 0x0a, 0x0b, 0x0c, 0x0d, 0x20 -- message codes
 local TIME, TALK, BATTERY, WAITING, HOURS24, CHIME = 1, 2, 4, 8, 16, 32 -- what the bar shows, and what else is on
 
 local pending, last_seq = nil, nil -- message to show next, newest seq seen
@@ -218,24 +219,55 @@ local function wait_press(seconds, busy)
     return press
 end
 
--- Sends the phone what the wearer says until a press, or drops it after a double press. `seq` is
--- the card they reply to, or 0. A message that comes meanwhile waits
+-- From now on the bar is up. What waits is not known until the phone says so
+local function look()
+    if looking then return end
+    looking, charge = true, frame.battery_level() // 1
+    questions, cards, left = nil, nil, nil
+end
+
+-- Waits for a message with only the bar lit. False if none came
+local function await()
+    light({})
+    for _ = 1, GLANCE_S * 10 do
+        if pending then return true end
+        draw_bar()
+        nap()
+    end
+    return false
+end
+
+-- Sends the phone what the wearer says until a press, then waits for a quick answer. `seq` is the
+-- card or page they reply to, or 0. A message that comes meanwhile waits. True if a double press
+-- dropped it
 local function talk(seq)
     light({ MIC, 'press = send' })
     send('talk ' .. seq)
-    local key = wait_press(TALK_S, true)
-    send((key == 'double' and 'hush ' or 'said ') .. seq)
+    if wait_press(TALK_S, true) == 'double' then
+        send('hush ' .. seq)
+        return true
+    end
+    send('said ' .. seq)
+    look()
+    await()
+    return false
 end
 
 -- These two return 'single' if the wearer wants to go on
 local function show_card(card)
-    local lines = fit(card.text, CARD_LINES)
+    local lines, key = card.lines or fit(card.text, CARD_LINES), nil
     if #lines == 0 then return end
-    last = card
-    light(lines)
-    local key = wait_press(CARD_S)
-    if key == 'long' and show & TALK > 0 then talk(card.seq or 0) end
-    return key == 'single' and key or nil
+    if not card.lines then last = card end
+    repeat
+        light(lines)
+        key = wait_press(card.lines and ASK_S or CARD_S)
+    until key ~= 'long' or show & TALK == 0 or not talk(card.seq or 0)
+    if key ~= 'single' then return end
+    if card.lines then -- the list goes round, whatever else waits
+        look()
+        left = nil
+    end
+    return key
 end
 
 local function show_ask(ask)
@@ -245,14 +277,18 @@ local function show_ask(ask)
     light(lines)
     while true do
         key = wait_press(ASK_S)
-        if key ~= 'single' or choice == #ask.options then break end -- past the last option is past the ask
-        choice = choice + 1
-        lines[row] = '> ' .. ask.options[choice]
-        draw(lines, row)
-    end
-    if key == 'long' and ask.confirm then
-        light({ 'Send?', ask.options[choice], 'hold = yes' })
-        key = wait_press(ASK_S) or 'double'
+        if key == 'single' and choice < #ask.options then
+            choice = choice + 1
+            lines[row] = '> ' .. ask.options[choice]
+            draw(lines, row)
+        elseif key == 'long' and ask.confirm then
+            light({ 'Send?', ask.options[choice], 'hold = yes' })
+            key = wait_press(ASK_S) or 'later'
+            if key == 'long' or key == 'later' then break end
+            light(lines) -- any other press is back
+        else
+            break -- past the last option is past the ask
+        end
     end
     if key == 'long' then send(('answer %d %d'):format(ask.seq, choice - 1))
     elseif key then send('later ' .. ask.seq)
@@ -264,26 +300,18 @@ end
 local function ask_for_next()
     -- When the phone said how many wait and all were shown, there is no need to ask
     if left == 0 or not frame.bluetooth.is_connected() then return false end
-    light({})
     send('glance')
-    for _ = 1, GLANCE_S * 10 do
-        if pending then
-            if left then left = left - 1 end
-            if cards and not pending.options then cards = math.max(0, cards - 1) end
-            return true
-        end
-        draw_bar()
-        nap()
-    end
-    return false
+    if not await() then return false end
+    if left then left = left - 1 end
+    if cards and not pending.options and not pending.lines then cards = math.max(0, cards - 1) end
+    return true
 end
 
 -- Lights the screen, for a message that came or because of a press, until it is dark again
 local function be_lit()
     local key, some
     if pressed and not pending then
-        looking, charge = true, frame.battery_level() // 1
-        questions, cards, left = nil, nil, nil
+        look()
         send(('watch %d'):format(charge))
         key = pressed
         light({}) -- at once, with what the glasses know. The phone's reply fills in the rest
@@ -328,6 +356,9 @@ frame.bluetooth.receive_callback(function(data)
     local message = { seq = data:byte(4) }
     if code == CARD then
         message.text = data:sub(5)
+    elseif code == PAGE then -- of the to-do list, or a note. Its lines are ready
+        message.lines = {}
+        for line in data:sub(5):gmatch('[^\n]+') do table.insert(message.lines, line) end
     elseif code == ASK and size > 1 then
         message.confirm = data:byte(5) & 1 == 1
         message.options = {}

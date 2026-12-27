@@ -1,9 +1,10 @@
 // A pretend wearer behind the real agent tools, so nothing real is lit or sent.
+import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { HelmClient } from "../../mcp/src/client.ts";
 import { createHelmMcpServer } from "../../mcp/src/server.ts";
-import { CARD_LINES, fit, toAscii, type Card, type Status } from "../../shared/contract.ts";
+import { CARD_LINES, fit, toAscii, type Card, type Status, type Todo } from "../../shared/contract.ts";
 import type { Tool } from "../src/agent.ts";
 
 export type Wearer =
@@ -13,7 +14,7 @@ export type Wearer =
 
 export interface World {
   cards: Card[]; // every card and question, in order
-  tools: Tool[]; // the four Helm tools
+  tools: Tool[]; // the Helm tools
   close(): Promise<void>;
 }
 
@@ -21,6 +22,7 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
   const cards: Card[] = [];
   const keys = new Map<string, Card>();
   const checks = new Map<string, number>();
+  let todos: Todo[] = [];
 
   const add = (kind: Card["kind"], text: string, input: any, status: Status): Card => {
     const card: Card = {
@@ -79,6 +81,11 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
     },
     async nextMessage() {
       return { message: null };
+    },
+    async todos({ add = [], remove = [] } = {}) {
+      const created_at = new Date().toISOString();
+      todos = [...todos.filter(({ id }) => !remove.includes(id)), ...add.map((text) => ({ id: randomUUID().slice(0, 8), text, created_at }))];
+      return { todos };
     },
   };
 

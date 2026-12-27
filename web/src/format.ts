@@ -70,7 +70,7 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks" };
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", helper: "Helm's own agent" };
 
 export interface Line {
   words: string;
@@ -100,6 +100,14 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return line("No answer on the glasses to", "It waits until you look again");
     case "said":
       return card ? line(`You said “${note}” about`) : { words: "You said", said: note, remark: null };
+    case "command":
+      return { words: "You said the command", said: note, remark: null };
+    case "unheard":
+      return { words: "You said", said: note, remark: "Not a command, or switched off" };
+    case "todo": {
+      const [, done, item] = /^(?:added|(done)): (.*)$/s.exec(note ?? "") ?? [];
+      return { words: done ? "Done, and off the to-do list" : "Added to the to-do list", said: item ?? note, remark: null };
+    }
     case "dismissed":
       return line("You dismissed");
     case "expired":

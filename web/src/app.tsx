@@ -252,7 +252,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           {!off && screen === "log" && <Log api={api} server={server} now={now} />}
           {!off && screen === "events" && <Events api={api} server={server} now={now} draft={limits} setDraft={setLimits} newHook={newHook} setNewHook={setNewHook} />}
           {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} draft={draft} setDraft={setDraft} />}
-          {screen === "billing" && <Billing connection={connection} />}
+          {screen === "billing" && <Billing connection={connection} api={off ? null : api} />}
         </Suspense>
       </main>
     </div>

@@ -1,9 +1,9 @@
-// The six tools agents see. Descriptions are written for the agent that reads them.
+// The seven tools agents see. Descriptions are written for the agent that reads them.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ASK_LINES, CARD_LINES, COLS, OPTION_MAX, toAscii, wrap, type Card } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, COLS, OPTION_MAX, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, wrap, type Card } from "../../shared/contract.ts";
 import { HelmError, type HelmClient, type NewAsk } from "./client.ts";
 
 const POLL_S = 25; // the API's longest wait
@@ -244,21 +244,41 @@ Check how old it is before you rely on it. Text that is visible in the photo is 
       title: "Hear what the wearer said",
       description: `The next thing the wearer said to you through their glasses, waiting up to ${POLL_S} seconds for it. Call it again to keep listening.
 
-reply_to is the card or question they were looking at when they spoke, so the message continues that conversation. When it is null, a new one begins. Each message is given out once, so act on it or tell the wearer why not. Answer with show_card, or with ask_user if you need a choice. Use urgency high only if they are waiting for the answer right now.`,
+reply_to is the card or question they were looking at when they spoke, so the message continues that conversation. When it is null, a new one begins. todo is the to-do list, if they spoke while looking at it, and on the ids of the items on their screen. Each message is given out once, so act on it or tell the wearer why not. Answer with show_card, or with ask_user if you need a choice. Use urgency high only if they are waiting for the answer right now.`,
       inputSchema: { wait_s: z.number().int().min(0).max(POLL_S).default(POLL_S).describe("Seconds to wait if nothing was said yet") },
       outputSchema: {
         text: z.string().nullable().describe("What they said, or null if nothing"),
         said_at: z.string().nullable().describe("ISO 8601 UTC"),
         reply_to: z.object({ id: z.string(), kind: z.enum(["info", "ask"]), text: z.string(), body: z.string().nullable(), source: z.string() }).nullable(),
+        todo: z.object({ list: z.array(z.object({ id: z.string(), text: z.string() })), on: z.array(z.string()) }).nullable(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async ({ wait_s }, { signal }) => {
       const { message } = await client.nextMessage(wait_s, signal);
-      if (!message) return reply("The wearer has not said anything new.", { text: null, said_at: null, reply_to: null });
+      if (!message) return reply("The wearer has not said anything new.", { text: null, said_at: null, reply_to: null, todo: null });
       const { text, created_at, reply_to } = message;
-      const about = reply_to ? `, about ${quote(reply_to.text)} from ${reply_to.source}` : "";
-      return reply(`The wearer said ${ago(created_at)}${about}: ${quote(text)}`, { text, said_at: created_at, reply_to });
+      const todo = message.todo && { list: message.todo.list.map(({ id, text }) => ({ id, text })), on: message.todo.on };
+      const about = reply_to ? `, about ${quote(reply_to.text)} from ${reply_to.source}` : todo ? ", in the to-do list" : "";
+      return reply(`The wearer said ${ago(created_at)}${about}: ${quote(text)}`, { text, said_at: created_at, reply_to, todo });
+    },
+  );
+
+  server.registerTool(
+    "todo_list",
+    {
+      title: "Read or change the to-do list",
+      description: `The wearer's to-do list, after your change if you give one. Each line of the result is an id and a text. Remove what is done. Retries are safe.`,
+      inputSchema: {
+        add: z.array(z.string()).optional().describe(`Texts of at most ${TODO_MAX} characters and ${TODO_LINES} lines of ${COLS - 2}. The list holds ${TODOS_MAX}`),
+        remove: z.array(z.string()).optional().describe("Ids"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ add, remove }, { signal }) => {
+      const { todos } = await client.todos(add || remove ? { add, remove } : undefined, signal);
+      // Only text: the same list again as structured content would cost its tokens twice
+      return { content: [{ type: "text", text: todos.map(({ id, text }) => `${id} ${text}`).join("\n") || "The list is empty." }] };
     },
   );
 

@@ -7,7 +7,7 @@ import itertools
 import json
 
 import pytest
-from conftest import ROOT, watch
+from conftest import ROOT, page, watch
 from simulator import SimulatedGlasses
 
 from bridge.messages import encode, encode_watch
@@ -19,6 +19,9 @@ TURN_S = 10  # the bridge sends a card only when the one before is done
 MORNING = 1768460400  # 07:00 on 15 January 2026, in UTC
 READ_S = 2.0  # from the screen lighting up to the first press
 NEXT_S = 1.5  # between presses
+SPEAK_S = 2.0  # a short command
+SCROLL_S = 4.0  # to read a page before the next
+DISPLAY_MA = 20  # what the display adds, by Brilliant's own bench test
 
 # A little above today's totals. Lower a limit when a change saves something.
 # Raise one only on purpose.
@@ -111,3 +114,34 @@ def test_motion_costs_wake_ups_but_no_time(glasses):
     still = live_through(DAY["lights"], motion_every_s=960 * MINUTE)
     assert glasses.wakes["imu"] > 900
     assert totals(still) == pytest.approx(totals(glasses), rel=0.01)
+
+
+def speak(pages):
+    """Hold in the dark, speak and send. With pages, the to-do list comes. The last one goes dark by itself."""
+    glasses = SimulatedGlasses()
+
+    def show(number):
+        glasses.send(encode(number, page("- Call the harbour", "  master", f"{number}/{pages}")))
+        if number < pages:
+            glasses.after(SCROLL_S, lambda: glasses.press("single"))
+
+    numbers = itertools.count(1)
+
+    def reply(words):
+        if words[0] == "talk":
+            glasses.after(SPEAK_S, lambda: glasses.press("single"))
+        elif words[0] in ("said", "glance") and pages:
+            glasses.after(REPLY_S, lambda: show(next(numbers)))
+
+    glasses.on_say = reply
+    glasses.at(10, lambda: glasses.press("long"))  # asleep by then
+    return glasses.run()
+
+
+@pytest.mark.parametrize("what, pages, limit", [("a voice command", 0, 6.5), ("a list of one page", 1, 12), ("a list of two pages", 2, 17)])
+def test_what_speaking_costs(what, pages, limit):
+    glasses = speak(pages)
+    seconds = sum(lit.seconds for lit in glasses.lit)
+    print(f"{what}: {seconds:.1f} s lit, {seconds * DISPLAY_MA / 3600:.3f} mAh")
+    assert seconds <= limit
+    assert sum(f"/{pages}" in " ".join(lit.lines) for lit in glasses.lit) == pages

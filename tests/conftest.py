@@ -50,6 +50,11 @@ def info(text):
     return {"kind": "info", "text": text}
 
 
+def page(*lines):
+    """Of the to-do list, or a note."""
+    return {"kind": "page", "text": "\n".join(lines)}
+
+
 def ask(text, *options, confirm=False):
     return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
 

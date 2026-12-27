@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Bill, Billing as BillingData, Usage } from "../../shared/contract.ts";
-import { reason } from "./api.ts";
+import type { Bill, Billing as BillingData, Helper, Usage } from "../../shared/contract.ts";
+import { type Api, ApiError, reason } from "./api.ts";
 import type { Connection } from "./connection.ts";
 
 async function askBilling(connection: Connection): Promise<BillingData> {
@@ -33,7 +33,27 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 /** Neon calls its plans free_v3 and so on. */
 const planName = (plan: string) => (/^free/i.test(plan) ? "Free plan" : plan);
 
-export function Billing({ connection }: { connection: Connection }) {
+/** What Helm's own agent used, in the shape of the other bills. */
+function deepseek({ limit, today, month }: Helper): Bill {
+  const count = (name: string, amount: number, most: number | null = null): Usage => ({ name, amount, unit: null, limit: most, cents: null });
+  return {
+    ...NO_BILL,
+    usage: [
+      count("Tokens today (UTC)", today.tokens, limit),
+      count("Calls this month", month.calls),
+      count("Tokens sent this month", month.input),
+      count("Of those, cached", month.cached),
+      count("Tokens received this month", month.output),
+    ],
+  };
+}
+const NO_BILL: Bill = {
+  name: "DeepSeek", status: "ok", problem: null, plan: null, period: null, project_cents: null, account_due_cents: null, credit: null, usage: [], link: "https://platform.deepseek.com/usage",
+};
+
+/** `api`: null while the server is off, which is then not asked. */
+export function Billing({ connection, api }: { connection: Connection; api: Api | null }) {
+  const [helper, setHelper] = useState<Helper | string | null>(null); // or why it could not be read
   const [data, setData] = useState<BillingData | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,30 +68,40 @@ export function Billing({ connection }: { connection: Connection }) {
     }
     setBusy(false);
   }, [connection]);
+  const loadHelper = useCallback(async () => {
+    // A server that doesn't answer is told of elsewhere
+    setHelper(api && (await api.helper().catch((caught) => (caught instanceof ApiError && caught.status === 0 ? null : reason(caught)))));
+  }, [api]);
   useEffect(() => void load(), [load]);
+  useEffect(() => void loadHelper(), [loadHelper]);
 
   return (
     <>
       <p className="hint">Asked live from each provider, for this month so far. Nothing is estimated. Providers can be a few hours behind.</p>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {data?.bills.map((bill) => <Provider key={bill.name} bill={bill} />)}
+      {typeof helper === "string" ? <Provider bill={{ ...NO_BILL, status: "failed", problem: helper }} />
+        : helper?.ready && <Provider bill={deepseek(helper)} total={helper.balance ? `${helper.balance} left` : helper.on ? "No balance given" : "Switched off"} />}
       {!data && !problem && <p className="empty">Asking the providers.</p>}
       <p className="actions">
-        <button disabled={busy} onClick={() => void load()}>{busy ? "Asking" : "Ask again"}</button>
+        <button disabled={busy} onClick={() => {
+          void load();
+          void loadHelper();
+        }}>{busy ? "Asking" : "Ask again"}</button>
         {data && <span className="hint">Asked at {new Date(data.checked_at).toLocaleTimeString()}</span>}
       </p>
     </>
   );
 }
 
-function Provider({ bill }: { bill: Bill }) {
+function Provider({ bill, total }: { bill: Bill; total?: string }) {
   const free = bill.plan !== null && /^free/i.test(bill.plan);
   return (
     <section className="bill" aria-label={bill.name}>
       <div className="section-head">
         <h2>{bill.name}</h2>
         {bill.status === "ok" && (
-          <strong>{bill.project_cents !== null ? money(bill.project_cents) : free ? "Free plan" : "No amount given"}</strong>
+          <strong>{total ?? (bill.project_cents !== null ? money(bill.project_cents) : free ? "Free plan" : "No amount given")}</strong>
         )}
       </div>
       {bill.status === "failed" && <p role="alert" className="problem">{bill.name} could not be read. {bill.problem}</p>}

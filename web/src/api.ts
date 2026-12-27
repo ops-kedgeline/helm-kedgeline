@@ -1,4 +1,4 @@
-import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Photo, Status, Todo, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface Hook {
@@ -139,7 +139,7 @@ export class Api {
   }
 
   drillEvent(event: DeviceEvent) {
-    return this.#call<{ applied: boolean }>("POST", "/v1/drill/events", event);
+    return this.#call<EventReply>("POST", "/v1/drill/events", event);
   }
 
   drillGlance(event_id: string, seen: string[]) {
@@ -153,6 +153,15 @@ export class Api {
 
   drillHook(id: string, payload: unknown) {
     return this.#call<Card>("POST", `/v1/drill/hooks/${encodeURIComponent(id)}`, payload);
+  }
+
+  async todos(change?: { add?: string[]; remove?: string[] }) {
+    return (await this.#call<{ todos: Todo[] }>(change ? "POST" : "GET", "/v1/todos", change)).todos;
+  }
+
+  /** What Helm's own agent has used. */
+  helper() {
+    return this.#call<Helper>("GET", "/v1/helper");
   }
 
   gate() {
