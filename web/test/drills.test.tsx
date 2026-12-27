@@ -267,14 +267,21 @@ it("says when a photo cannot be loaded or drawn, and forgets a deleted one", asy
 
 it("lights the time by itself at every full and half hour, unless that is off", async () => {
   await wear();
-  await later(untilHalfHour(new Date()) - 1_000);
-  expect(shows()).toBe("Glasses are dark");
+  const almost = () => vi.setSystemTime(Date.now() + untilHalfHour(new Date()) - 3_000); // not every second up to it
+  almost();
+  await tap("Press"); // the wait is worked out anew when they go dark
+  await tap("Press twice");
   await later(2_000);
+  expect(shows()).toBe("Glasses are dark");
+  await later(1_500);
   expect(shows()).toMatch(/^Glasses show: \d\d:[03]0$/);
   await later(10_000);
   expect(shows()).toBe("Glasses are dark");
   mock.watch = { ...mock.watch, chime: false };
-  await later(untilHalfHour(new Date()) + 2_000);
+  almost();
+  await tap("Press");
+  await tap("Press twice");
+  await later(4_000);
   expect(shows()).toBe("Glasses are dark");
   await tap("Show the half-hour clock"); // to try it, it need not be on
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);

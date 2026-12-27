@@ -871,17 +871,14 @@ describe("power switch trouble", () => {
 });
 
 describe("features", () => {
-  const links = (deck: string) => {
-    const group = screen.queryByRole("group", { name: deck });
-    return group && within(group).getAllByRole("link").map((link) => link.textContent);
-  };
+  const links = () => within(screen.getByRole("navigation")).getAllByRole("link").map((link) => link.textContent);
+  const menu = (...extra: string[]) => ["Glasses", "Log", ...extra, "Features"];
   const flip = (name: string) => screen.findByRole("switch", { name }).then((it) => user.click(it));
 
   it("opens everything that is on", async () => {
     open("watch"); // an address from before
     expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
-    expect(links("On deck")).toEqual(["Glasses", "Log", "Features"]);
-    expect(links("Aboard")).toEqual(["Drills", "Studio", "Gate", "Webhooks", "Billing"]);
+    expect(links()).toEqual(menu("Drills", "Studio", "Gate", "Webhooks", "Billing"));
     for (const link of within(screen.getByRole("navigation")).getAllByRole("link")) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
@@ -892,17 +889,17 @@ describe("features", () => {
   it("switches at once, and takes what is off out of the menu", async () => {
     open("features");
     await flip("Card studio");
-    await waitFor(() => expect(links("Aboard")).toEqual(["Drills", "Gate", "Webhooks", "Billing"]));
+    await waitFor(() => expect(links()).toEqual(menu("Drills", "Gate", "Webhooks", "Billing")));
     expect(mock.features).toMatchObject({ studio: false, drills: true });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "studio off" });
     for (const name of ["Drills", "Gate", "Webhooks", "Billing"]) {
       await waitFor(() => expect(screen.getByRole("switch", { name })).toHaveProperty("disabled", false));
       await flip(name);
     }
-    await waitFor(() => expect(links("Aboard")).toBeNull());
+    await waitFor(() => expect(links()).toEqual(menu()));
     await waitFor(() => expect(screen.getByRole("switch", { name: "Drills" })).toHaveProperty("disabled", false));
     await flip("Drills");
-    await waitFor(() => expect(links("Aboard")).toEqual(["Drills"]));
+    await waitFor(() => expect(links()).toEqual(menu("Drills")));
   });
 
   it("leads the address of something that is off to its switch", async () => {
@@ -924,10 +921,10 @@ describe("features", () => {
     localStorage.setItem("helm.features", JSON.stringify({ studio: false }));
     vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });
     open("glasses");
-    expect(links("Aboard")).toEqual(["Drills", "Gate", "Webhooks", "Billing"]);
+    expect(links()).toEqual(menu("Drills", "Gate", "Webhooks", "Billing"));
     cleanup();
     localStorage.setItem("helm.features", "{");
     open("glasses");
-    expect(links("Aboard")).toHaveLength(5);
+    expect(links()).toHaveLength(8);
   });
 });

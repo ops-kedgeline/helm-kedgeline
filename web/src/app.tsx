@@ -21,7 +21,6 @@ const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: fi
 
 const SCREENS = { glasses: "Glasses", log: "Captain's log", features: "Features", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
-const ON_DECK: Screen[] = ["glasses", "log", "features"];
 const EXTRA = ["drills", "studio", "gate", "webhooks", "billing"] as const; // in the menu while they are switched on
 const MOTTOS: Record<Screen, string> = {
   glasses: "What the captain sees, and no more.",
@@ -190,7 +189,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const [features, setFeatures] = useFeatures(server.status);
   // The address of something that is switched off leads to its switch.
   const screen = wanted in FEATURES && !features[wanted as keyof typeof FEATURES] ? "features" : wanted;
-  const extra = EXTRA.filter((name) => features[name]);
+  const menu: Screen[] = ["glasses", "log", ...EXTRA.filter((name) => features[name]), "features"];
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -236,15 +235,10 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           <Title />
         </a>
         <nav aria-label="Screens">
-          {([["On deck", ON_DECK], ["Aboard", extra]] as [string, Screen[]][]).map(([deck, names]) => names.length > 0 && (
-            <div key={deck} role="group" aria-label={deck}>
-              <span aria-hidden="true">{deck}</span>
-              {names.map((name) => (
-                <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
-                  {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
-                </a>
-              ))}
-            </div>
+          {menu.map((name) => (
+            <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
+              {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
+            </a>
           ))}
         </nav>
         <div className="status">

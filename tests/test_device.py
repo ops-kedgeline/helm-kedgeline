@@ -429,7 +429,7 @@ def test_a_double_press_puts_the_bar_out(glasses):
 
 
 def test_hold_on_the_bar_starts_a_message_and_a_press_sends_it(glasses):
-    g = glasses(TALK_S=5)
+    g = glasses(TALK_S=5, WATCH_S=5)
     g.press()
     assert g.says("watch 85")
     g.send_watch()
@@ -470,7 +470,7 @@ def test_hold_on_a_card_replies_to_it(glasses, end, words):
 
 
 def test_hold_does_nothing_when_talking_is_switched_off(glasses):
-    g = glasses(CARD_S=5)
+    g = glasses(CARD_S=5, WATCH_S=5)
     g.press()
     assert g.says("watch 85")
     g.send_watch(talk=False)
