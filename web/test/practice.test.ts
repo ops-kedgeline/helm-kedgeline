@@ -93,7 +93,8 @@ it("after sending, only the bar is lit for a moment", () => {
   const wait: Screen = { on: "wait", look };
   expect([linesOn(wait), barOn(wait), secondsLit(wait)]).toEqual([[], barParts(watch), 3]);
   expect(timeUp(wait)).toEqual({ screen: DARK });
-  for (const kind of ["single", "long", "double"] as const) expect(press(wait, kind)).toEqual({ screen: wait });
+  for (const kind of ["single", "long"] as const) expect(press(wait, kind)).toEqual({ screen: wait });
+  expect(press(wait, "double")).toEqual({ screen: DARK }); // out, as everywhere
 });
 
 it("scrolls round the to-do list, and a hold speaks about what is on the page", () => {

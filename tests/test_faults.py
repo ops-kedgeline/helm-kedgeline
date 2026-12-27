@@ -2,6 +2,7 @@
 Whatever fails: nothing is lost, nothing is shown twice, and nobody's answer
 changes. The random choices come from fixed seeds, so a failure can be repeated."""
 import random
+import re
 import socket
 import threading
 import time
@@ -98,7 +99,8 @@ def send_and_check(server, wearer, news_may_repeat=False):
     wait_for(lambda: len(set(wearer.saw)) >= 6)  # the last card may still be lit
     time.sleep(1)
     if news_may_repeat:
-        wearer.saw = [s for n, s in enumerate(wearer.saw) if s[0] == "Q" or s not in wearer.saw[:n]]
+        saw = re.findall(r"News \d|Question \d > Yes", " ".join(wearer.saw))  # one may have replaced another while lit
+        wearer.saw = [s for n, s in enumerate(saw) if s[0] == "Q" or s not in saw[:n]]
     assert sorted(wearer.saw) == sorted([f"News {n}" for n in range(3)] + [f"Question {n} > Yes" for n in range(3)])
 
 
@@ -122,7 +124,7 @@ def say_todo(server, bridge):
     bridge.emulator.inject_button_single()
     time.sleep(1.6)
     bridge.emulator.inject_button_long()
-    time.sleep(0.3)
+    time.sleep(0.6)
     bridge.hear("todo")
     bridge.emulator.inject_button_single()
 

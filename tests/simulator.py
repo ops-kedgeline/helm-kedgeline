@@ -32,6 +32,7 @@ class Lit:
     end: float | None = None
     lines: list = field(default_factory=list)  # every line drawn, in order
     presses: list = field(default_factory=list)  # (time, kind), without the press that woke Halo
+    after: list = field(default_factory=list)  # the same, reported once it was dark again
     bar: list = field(default_factory=list)  # every text drawn in the bar, in order
     light: float = 0  # seconds x share of an all-white screen's light
 
@@ -155,6 +156,8 @@ class SimulatedGlasses:
                 self._waking = None
             elif self.is_lit:
                 self.lit[-1].presses.append((self.now, kind))
+            elif self.lit:
+                self.lit[-1].after.append((self.now, kind))
             return fire(*args)
 
         setattr(button, name, fired)
@@ -217,6 +220,10 @@ class SimulatedGlasses:
 
     def _begin(self, line=None):
         """Something else is on the display now, or, without a line, only the bar."""
+        if line == "Send?" and not self._confirms and not self.lit[-1].lines:
+            self.lit.pop()  # a hold that outlasted the light: the question goes on
+            self.lit[-1].end = None
+            self.lit[-1].presses += self.lit[-1].after
         self._confirms = self._confirms or line == "Send?"
         if self._wiped and not self._confirms and self.lit[-1].start < self.now:
             self.lit[-1].end = self.now

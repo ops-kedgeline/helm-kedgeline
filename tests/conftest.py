@@ -14,7 +14,7 @@ from bridge.messages import encode, encode_watch, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
-FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
+FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
 SMALL = {bytes.fromhex(dots): name for name, dots in json.loads((ROOT / "shared/fixtures/small.json").read_text(encoding="utf-8")).items()}

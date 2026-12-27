@@ -21,6 +21,8 @@ local TALK_S = 30       -- how long the wearer can speak
 local GLANCE_S = 3      -- how long to wait for the reply to a glance, or to what the wearer said
 local CHECK_S = 0       -- timed wake for iPhone notifications; 0 = off
 local HOLD_S = 1        -- a long press takes at least this long
+local CLICK_S = 0.4     -- a short press is reported this long after it began, or later
+local LATE_S = 1.5      -- a hold reported this soon after the light went out was meant for what was lit
 local WAKE_S = 1        -- the press that woke Halo is reported this soon after its release
 local BRIGHTNESS = 25   -- percent; Halo's default is 50. Tune on real glasses
 local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone decides
@@ -81,6 +83,7 @@ local heard = false                -- a message arrived since the last standby
 local press                        -- the press that a lit screen is waiting for
 local lit_at                       -- tick at which the screen was lit; nil = dark
 local pressed                      -- how the button was pressed while dark
+local late = false                 -- the light just went out, and a hold may still be under way
 local bare = false                 -- nothing is lit but the bar
 local looking = false              -- the wearer pressed for this light, so the bar is up
 local chiming = false              -- the bar is up by itself, with only the time
@@ -220,6 +223,20 @@ local function wait_press(seconds, busy)
     return press
 end
 
+-- The same for something to read or answer. A hold is only reported at its end, so one that began
+-- just before the light went out still counts
+local function wait_here(seconds)
+    if wait_press(seconds) or pending then return press end
+    dark()
+    late = true
+    for _ = 1, LATE_S * 10 do
+        if press or pressed or pending then break end
+        nap()
+    end
+    late = false
+    return press
+end
+
 -- From now on the bar is up. What waits is not known until the phone says so
 local function look()
     if looking then return end
@@ -227,11 +244,13 @@ local function look()
     questions, cards, left = nil, nil, nil
 end
 
--- Waits for a message with only the bar lit. False if none came
+-- Waits for a message with only the bar lit. False if none came, or if a double press ended it
 local function await()
     light({})
+    press = nil
     for _ = 1, GLANCE_S * 10 do
         if pending then return true end
+        if press == 'double' then break end
         draw_bar()
         nap()
     end
@@ -261,7 +280,7 @@ local function show_card(card)
     if not card.lines then last = card end
     repeat
         light(lines)
-        key = wait_press(card.lines and ASK_S or CARD_S)
+        key = wait_here(card.lines and ASK_S or CARD_S)
     until key ~= 'long' or show & TALK == 0 or not talk(card.seq or 0)
     if key ~= 'single' then return end
     if card.lines then -- the list goes round, whatever else waits
@@ -277,14 +296,14 @@ local function show_ask(ask)
     lines[row] = '> ' .. ask.options[choice]
     light(lines)
     while true do
-        key = wait_press(ASK_S)
+        key = wait_here(ASK_S)
         if key == 'single' and choice < #ask.options then
             choice = choice + 1
             lines[row] = '> ' .. ask.options[choice]
             draw(lines, row)
         elseif key == 'long' and ask.confirm then
             light({ 'Send?', ask.options[choice], 'hold = yes' })
-            key = wait_press(ASK_S) or 'later'
+            key = wait_here(ASK_S) or 'later'
             if key == 'long' or key == 'later' then break end
             light(lines) -- any other press is back
         else
@@ -327,7 +346,7 @@ local function be_lit()
             if message.options then key = show_ask(message) else key = show_card(message) end
         elseif key == 'single' and looking then
             key = nil
-            if not ask_for_next() and not some and last then
+            if not ask_for_next() and not some and last and press ~= 'double' then
                 some = true
                 key = show_card(last)
             end
@@ -336,7 +355,6 @@ local function be_lit()
         end
     end
     dark()
-    pressed = nil
 end
 
 -- Shows the time by itself. A press goes on as if the glasses were dark, and a message ends it
@@ -396,10 +414,12 @@ local function on_press(kind)
         if kind == 'long' and looking and bare then press = kind end -- it was held from the dark on
         return
     end
-    if not lit_at then
+    if late and kind == 'long' then
+        press = kind
+    elseif not lit_at then
         early = true
         if kind ~= 'double' then pressed = kind end
-    elseif ticks - lit_at >= held then -- else the hold began before the screen was lit
+    elseif ticks - lit_at >= math.max(held, CLICK_S * 10) then -- else it began before this was lit
         press = press or kind
     end
 end

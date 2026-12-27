@@ -82,11 +82,11 @@ def test_an_answer_on_the_web_reaches_the_agent(server, halo):
 
 
 def say(bridge, words):
-    """Hold, speak and press. The screen must have been lit for a second."""
+    """Hold, speak and press. The button takes 0.4 s to report a press, so none comes sooner after a light."""
     time.sleep(1.5)
     bridge.emulator.inject_button_long()
     assert wait_for(lambda: bridge.wearer.lines[-1:] == ["press = send"])
-    time.sleep(0.2)
+    time.sleep(0.6)
     bridge.hear(words)
     bridge.emulator.inject_button_single()
 
@@ -107,13 +107,13 @@ def test_say_todo_scroll_and_reply_to_a_page(server, bridge):
     say(bridge, "Todo.")
     for page in first, second, first:
         assert shows(bridge, *page), bridge.wearer.lines
-        time.sleep(0.3)
+        time.sleep(0.6)
         halo.inject_button_single()
     assert shows(bridge, *second)
     time.sleep(1.5)
     halo.inject_button_long()
     assert shows(bridge, "press = send")
-    time.sleep(0.2)
+    time.sleep(0.6)
     halo.inject_button_double()  # never mind
     assert shows(bridge, *second), "back to the page"
     say(bridge, "This one is done")

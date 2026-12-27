@@ -8,7 +8,7 @@ from simulator import SimulatedGlasses
 
 from bridge.messages import encode, encode_watch
 
-CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S, TALK_S, CHIME_S = 4, 8, 4, 3, 1, 30, 10  # as in device/main.lua
+CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S, TALK_S, CHIME_S, CLICK_S, LATE_S = 4, 8, 4, 3, 1, 30, 10, 0.4, 1.5  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
@@ -82,6 +82,10 @@ def shows_page(lit):
 @example([(0, ("press", "single")), (0.1, ("card", "a"))], False)
 @example([(0, ("press", "long")), (0.1, ("ask", "a", ["A", "B"], False))], False)
 @example([(0, ("ask", "a", ["A", "B"], True)), (1.05, ("press", "long")), (2, ("press", "long"))], False)
+# Holds that outlast the light, on a question and on its confirm screen
+@example([(0, ("ask", "a", ["A", "B"], True)), (8.05, ("press", "long")), (2, ("press", "long"))], False)
+@example([(0, ("ask", "a", ["A", "B"], True)), (2, ("press", "long")), (8.05, ("press", "long"))], False)
+@example([(0, ("page", ["- k"])), (8.05, ("press", "long")), (2, ("press", "double"))], False)
 # Back from the confirm screen, and answered after all
 @example([(0, ("ask", "a", ["A", "B"], True)), *[(2, ("press", kind)) for kind in ("long", "double", "long", "long")]], False)
 # Back to the list, on to a page that never comes, and a card that comes while the wearer speaks
@@ -98,8 +102,8 @@ def test_any_order_of_events(sequence, loses_wake):
 
     for (when, words), lit in zip(outcomes, ask_screens):
         _, options, confirm = asks[words[1]]
-        assert abs(when - lit.end) <= SLACK
-        longs = [at for at, kind in lit.presses if kind == "long" and at - lit.start >= HOLD_S - 0.01]
+        assert -SLACK <= when - lit.end <= SLACK + (0 if words[0] == "later" and not confirm else LATE_S)  # a hold may outlast the light
+        longs = [at for at, kind in lit.presses + lit.after if kind == "long" and at - lit.start >= HOLD_S - 0.01 and at <= when]
         if words[0] == "answer":  # only by long presses, and only for what the wearer saw
             chosen = options[words[2]]
             assert len(longs) >= (2 if confirm else 1)
@@ -109,7 +113,7 @@ def test_any_order_of_events(sequence, loses_wake):
 
     # A press on a page always asks for the next one, and everything said is sent or dropped
     for lit in glasses.lit:
-        if shows_page(lit) and lit.presses and lit.presses[-1][1] == "single":
+        if shows_page(lit) and lit.presses and lit.presses[-1][1] == "single" and lit.presses[-1][0] - lit.start > CLICK_S + SLACK:
             assert any(words[0] == "glance" and abs(when - lit.end) <= SLACK for when, words in glasses.said)
     spoken = [words for _, words in glasses.said if words[0] in ("talk", "said", "hush")]
     assert [words[0] == "talk" for words in spoken] == [True, False] * (len(spoken) // 2)
@@ -144,5 +148,5 @@ def test_awake_only_for_a_reason(sequence):
     glasses, _ = play(sequence, loses_wake=False)
     presses = sum(action[0] == "press" for _, action in sequence)
     packets = len(glasses.arrivals)
-    allowed = GLANCE_S + sum(lit.seconds for lit in glasses.lit) + presses * (GLANCE_S + SLACK) + packets * (1 + SLACK)
+    allowed = GLANCE_S + sum(lit.seconds + LATE_S for lit in glasses.lit) + presses * (GLANCE_S + SLACK) + packets * (1 + SLACK)
     assert glasses.awake_s <= allowed + SLACK

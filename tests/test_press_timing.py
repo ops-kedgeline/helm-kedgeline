@@ -1,0 +1,81 @@
+"""Presses as a finger makes them. The button reports a short press 0.4 s after its release, and a
+hold only at its end, so the screen can change between the press and the report."""
+import pytest
+from conftest import ask, info, watch
+from simulator import SimulatedGlasses
+
+from bridge.messages import encode, encode_watch
+
+REPORTED = {"single": 0.5, "double": 0.45, "long": 1.2}  # seconds after the finger goes down
+CARD, QUESTION = encode(1, info("Build is done")), encode(2, ask("Deploy now?", "Yes", "No"))
+
+
+def halo(*plan):
+    """(second, packet or how the finger presses from then on)"""
+    glasses = SimulatedGlasses()
+    glasses.on_say = lambda words: words[0] == "watch" and glasses.after(0.2, lambda: glasses.send(encode_watch(watch())))
+    for when, what in plan:
+        if isinstance(what, str):
+            glasses.at(when + REPORTED[what], lambda kind=what: glasses.press(kind))
+        else:
+            glasses.at(when, lambda packet=what: glasses.send(packet))
+    glasses.run()
+    return glasses, [words for when, words in glasses.said if when > 5 and words[0] not in ("got", "watch")]
+
+
+@pytest.mark.parametrize("after", [0.1, 2, 2.9, 3.5, 3.9])
+def test_a_hold_on_a_card_is_a_reply_to_it_even_if_the_light_goes_out_meanwhile(after):
+    assert halo((10, CARD), (10 + after, "long"))[1] == [("talk", 1), ("said", 1)]
+
+
+@pytest.mark.parametrize("after", [0.1, 6.7, 7.5, 7.9])
+def test_a_hold_on_a_question_answers_it_even_if_the_light_goes_out_meanwhile(after):
+    glasses, said = halo((10, QUESTION), (10 + after, "long"))
+    assert said == [("answer", 2, 0)]
+    assert sum(lit.seconds for lit in glasses.lit if lit.start > 5) <= 8.2, "and nothing lights up again"
+
+
+def test_a_hold_well_after_the_light_went_out_is_a_new_message():
+    glasses, said = halo((10, QUESTION), (19, "long"))
+    assert said == [("timeout", 2), ("talk", 0), ("said", 0)]
+
+
+def test_a_short_press_right_after_the_light_went_out_lights_the_bar():
+    glasses, said = halo((10, CARD), (14.1, "single"))
+    assert said == []
+    assert [bool(lit.bar) for lit in glasses.lit if lit.start > 5] == [False, True]
+
+
+@pytest.mark.parametrize("before", [0.15, 0.2, 0.3, 0.4])
+@pytest.mark.parametrize("kind", ["single", "double"])
+def test_a_card_that_comes_during_a_press_is_not_skipped(kind, before):
+    glasses, _ = halo((10, encode(3, info("Earlier"))), (11, kind), (11 + before, CARD))
+    assert [round(lit.seconds) for lit in glasses.lit if lit.lines == ["Build is done"]] == [4]
+
+
+def test_a_question_that_comes_during_a_press_starts_at_its_first_option():
+    glasses, _ = halo((10, CARD), (11, "single"), (11.2, QUESTION))
+    assert glasses.lit[-1].lines == ["Deploy now?", "> Yes"]
+
+
+def test_a_press_as_soon_as_a_card_is_there_goes_past_it():
+    glasses, _ = halo((10, CARD), (10.1, "single"))
+    assert glasses.lit[-1].seconds == pytest.approx(0.5, abs=0.21)
+
+
+def test_a_double_press_ends_the_wait_after_talking():
+    glasses, said = halo((10, CARD), (10.5, "long"), (13, "single"), (14, "double"))
+    assert said == [("talk", 1), ("said", 1)]
+    assert glasses.lit[-1].end == pytest.approx(14.5, abs=0.21)
+
+
+def test_a_double_press_ends_the_wait_for_the_next_one_and_shows_nothing():
+    """Without it the last card would come back."""
+    glasses = SimulatedGlasses()
+    glasses.at(5, lambda: glasses.send(CARD))
+    glasses.on_say = lambda words: words[0] == "watch" and glasses.after(0.2, lambda: glasses.send(encode_watch(watch(cards=1))))
+    for when, kind in ((15, "single"), (17, "single"), (18, "double")):
+        glasses.at(when, lambda kind=kind: glasses.press(kind))
+    glasses.run()
+    assert glasses.lit[-1].end == pytest.approx(18, abs=0.21)
+    assert not glasses.lit[-1].lines

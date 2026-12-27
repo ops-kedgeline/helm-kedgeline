@@ -68,7 +68,7 @@ export function press(screen: Screen, kind: Press, talk = true): Step {
   if (screen.on === "clock" && kind === "double") return { screen: DARK };
   if (screen.on === "nothing" || screen.on === "clock") return { screen: kind === "long" ? { on: "talk" } : screen, look: true };
   if (screen.on === "talk") return kind === "double" ? { screen: screen.from ?? DARK } : timeUp(screen);
-  if (screen.on === "wait") return { screen }; // the glasses only look for an answer
+  if (screen.on === "wait") return { screen: kind === "double" ? DARK : screen }; // the glasses only look for an answer
   if (screen.on !== "ask" && screen.on !== "confirm") {
     const { look } = screen;
     if (kind === "long" && (look?.watch.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };

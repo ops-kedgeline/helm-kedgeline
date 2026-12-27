@@ -28,7 +28,7 @@ DISPLAY_MA = 20  # what the display adds, by Brilliant's own bench test
 LIMITS = {
     "screen on, seconds": 780,
     "light, seconds of an all-white screen": 1.65,
-    "awake, seconds": 780,
+    "awake, seconds": 795,  # 15 of them dark, for holds that outlast the light
     "packets to the glasses": 185,
     "packets from the glasses": 340,
     "wake-ups, without motion": 42,
