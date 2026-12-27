@@ -7,7 +7,7 @@ import type { Filter, Note, ServerState } from "./server-state.ts";
 
 const FILTERS: [Filter, string][] = [["all", "Everything"], ["held", "Held"], ["dropped", "Dropped"]];
 const EMPTY: Record<Filter, string> = {
-  all: "Nothing is written yet. To see how it works, set something off under Drills.",
+  all: "Nothing is written yet. To see how it works, send something from the Simulator.",
   held: "Nothing is held.",
   dropped: "Nothing has been dropped.",
 };
@@ -113,7 +113,7 @@ function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: Serv
       <div>
         <p>
           {words}{said && <> <span className="quoted" dir="auto">{said}</span></>}
-          {entry.drill && <> <span className="drill">drill</span></>}
+          {entry.drill && <> <span className="drill">simulated</span></>}
         </p>
         {remark && <p className="remark">{remark}</p>}
         {card && entry.what === "arrived" && card.kind === "info" && isOpen(card) && (

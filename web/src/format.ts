@@ -70,7 +70,7 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", talk: "Talk", webhooks: "Webhooks", gate: "Gate", drills: "Drills", studio: "Card studio", billing: "Billing" };
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks" };
 
 export interface Line {
   words: string;
@@ -107,7 +107,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
     case "photo":
       return { words: note ? "You sent a photo and wrote" : "You sent a photo.", said: note, remark: null };
     case "gate":
-      return { words: "You changed the gate.", said: null, remark: null };
+      return { words: "You changed what may light up.", said: null, remark: null };
     case "watch":
       return { words: "You set the watch.", said: null, remark: null };
     case "feature": {

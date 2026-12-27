@@ -84,9 +84,9 @@ it("writes every kind of log line in plain words", () => {
   expect(line("expired", { card: info })).toBe("Expired “Hi”");
   expect(line("photo", { note: "What is this?" })).toBe("You sent a photo and wrote “What is this?”");
   expect(line("photo")).toBe("You sent a photo.");
-  expect(line("gate")).toBe("You changed the gate.");
+  expect(line("gate")).toBe("You changed what may light up.");
   expect(line("watch")).toBe("You set the watch.");
-  expect(line("feature", { note: "studio off" })).toBe("You switched Card studio off.");
+  expect(line("feature", { note: "webhooks off" })).toBe("You switched Webhooks off.");
   expect(line("feature", { note: "sextant on" })).toBe("You switched sextant on."); // removed since
   expect(line("on")).toBe("The server came on.");
   expect(line("off", { note: "not used for 5 minutes" })).toBe("The server went off. (Not used for 5 minutes)");

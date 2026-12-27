@@ -18,6 +18,8 @@ function open(screenName = "log") {
   return render(<App />);
 }
 
+/** The form that writes a card, next to the practice glasses. */
+const composer = async () => within(await screen.findByRole("region", { name: "Send a card or question" }));
 const question = (name: string) => screen.findByRole("article", { name });
 const count = (route: string) => mock.requests.filter((r) => r === route).length;
 
@@ -220,7 +222,7 @@ describe("power switch", () => {
     await later(120_000);
     expect(reports()).toBe(3); // the last of them, once
 
-    location.hash = "#/gate";
+    location.hash = "#/events";
     await later(REPORT_MS);
     fireEvent.pointerDown(document.body);
     expect(reports()).toBe(4);
@@ -238,7 +240,7 @@ describe("power switch", () => {
     const timer = () => screen.getByRole("timer").textContent;
     withSwitch("on");
     mock.offInS = 300;
-    open("studio"); // nothing refreshes here, so the page counts by itself
+    open("billing"); // nothing refreshes here, so the page counts by itself
     await later(1_000);
     expect(timer()).toBe("Turns off in 4:59 if unused");
     await later(100_000);
@@ -271,7 +273,7 @@ describe("power switch", () => {
     vi.useFakeTimers();
     const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     withSwitch("on");
-    open("studio");
+    open("billing");
     await later(REPORT_MS);
     expect(screen.getByText("Server on")).toBeTruthy();
     state = "off";
@@ -409,8 +411,8 @@ it("writes the log by day, with what was said, remarks and drills", async () => 
   open();
   await screen.findByText("Shown on the glasses");
   const [today, before] = [...document.querySelectorAll<HTMLElement>(".day")];
-  expect(today.textContent).toContain("drill");
-  expect(before.textContent).not.toContain("drill");
+  expect(today.textContent).toContain("simulated");
+  expect(before.textContent).not.toContain("simulated");
   expect(before.textContent).toContain("Held: quiet hours");
   expect(within(before).getByText("All 318 checks")).toBeTruthy();
   expect(within(today).queryByText("All 318 checks")).toBeNull();
@@ -419,47 +421,64 @@ it("writes the log by day, with what was said, remarks and drills", async () => 
   expect((await within(before).findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
 });
 
-describe("card studio", () => {
-  it("previews, sends and shows what the gate decided", async () => {
-    open("studio");
-    await user.type(screen.getByLabelText("Text"), "Build 42 passed. All good");
-    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Build 42 passed. All / good");
+describe("writing a card", () => {
+  it("previews, sends and says why it lights up or waits", async () => {
+    open("simulator");
+    const form = await composer();
+    await user.type(form.getByLabelText("Text"), "Build 42 passed. All good");
+    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Build 42 passed. All / good");
     expect(screen.getByText("2 lines of 4")).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "High" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("On its way to the glasses.")).toBeTruthy();
-    expect(screen.getByText("Gate: high urgency")).toBeTruthy();
-    expect(mock.cards[0]).toMatchObject({ kind: "info", source: "studio", urgency: "high", status: "queued" });
+    expect(screen.getByText("Why: high urgency")).toBeTruthy();
+    expect(mock.cards[0]).toMatchObject({ kind: "info", source: "simulator", urgency: "high", status: "queued" });
   });
 
   it("says when text is cut", async () => {
-    open("studio");
-    await user.type(screen.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen");
+    open("simulator");
+    const form = await composer();
+    await user.type(form.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen");
     expect(screen.getByText("Cut: this needs 5 lines and 4 fit. The full text stays in the log.")).toBeTruthy();
-    expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/\.\.$/);
+    expect(form.getByRole("img").getAttribute("aria-label")).toMatch(/\.\.$/);
   });
 
   it("does not send a question the server would refuse", async () => {
-    open("studio");
+    open("simulator");
+    const form = await composer();
     await user.click(screen.getByRole("radio", { name: "Question" }));
-    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Shall we ship build 42 to everyone right now, or wait for Ana?");
+    await user.type(form.getByLabelText("Question", { selector: "textarea" }), "Shall we ship build 42 to everyone right now, or wait for Ana?");
     expect(screen.getByText("Will be refused: the question needs 4 lines and 3 fit.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
-    await user.clear(screen.getByLabelText("Question", { selector: "textarea" }));
-    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
-    await user.type(screen.getByLabelText("Option 2"), "pe, not today");
+    await user.clear(form.getByLabelText("Question", { selector: "textarea" }));
+    await user.type(form.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
+    await user.type(form.getByLabelText("Option 2"), "pe, not today");
     expect(screen.getByText(/An option can have 11/)).toBeTruthy();
-    await user.clear(screen.getByLabelText("Option 2"));
-    await user.type(screen.getByLabelText("Option 2"), "Wait");
-    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Ship it? / > Wait");
+    await user.clear(form.getByLabelText("Option 2"));
+    await user.type(form.getByLabelText("Option 2"), "Wait");
+    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Ship it? / > Wait");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("On its way to the glasses.");
     expect(mock.cards[0]).toMatchObject({ kind: "ask", options: ["Yes", "Wait"], confirm: false });
   });
 
+  it("starts from an example, which replaces what was there", async () => {
+    open("simulator");
+    const form = await composer();
+    expect(form.queryByRole("img")).toBeNull(); // nothing to show yet
+    await user.type(form.getByLabelText("Text"), "Hello");
+    await user.click(form.getByRole("button", { name: "Question to confirm" }));
+    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Delete the old / backups? / > Delete");
+    await user.click(form.getByRole("button", { name: "Urgent card" }));
+    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Site is down since / 9:40");
+    await user.click(form.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mock.cards[0]).toMatchObject({ kind: "info", urgency: "high", confirm: false, options: [] }));
+  });
+
   it("does not send twice when the first reply was lost", async () => {
-    open("studio");
-    await user.type(screen.getByLabelText("Text"), "Hi");
+    open("simulator");
+    const form = await composer();
+    await user.type(form.getByLabelText("Text"), "Hi");
     vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
       await mock.fetch(...args);
       throw new TypeError("Failed to fetch");
@@ -473,10 +492,10 @@ describe("card studio", () => {
   });
 });
 
-describe("gate", () => {
+describe("what may light up", () => {
   it("reorders and saves rules, leaving out empty conditions", async () => {
     mock.gate.rules = [{ source: "github", action: "drop" }, { urgency: "high", action: "now" }];
-    open("gate");
+    open("events");
     await user.click(await screen.findByRole("button", { name: "Move rule 2 up" }));
     await user.click(screen.getByRole("button", { name: "Add a rule" }));
     expect(screen.getByText("Not saved yet")).toBeTruthy();
@@ -567,7 +586,7 @@ it("shows each provider's bill, also while the server is off", async () => {
 
 describe("webhooks", () => {
   it("shows the URL once and deletes only after confirmation", async () => {
-    open("webhooks");
+    open("events");
     await user.type(await screen.findByLabelText("Name"), "github");
     await user.click(screen.getByRole("button", { name: "Create" }));
     const url = (await screen.findByLabelText("Webhook URL")) as HTMLInputElement;
@@ -672,11 +691,11 @@ describe("every other control", () => {
     expect(await alert()).toContain("The server refused the token. Sign out, then");
   });
 
-  it("studio: edits options, previews each screen, and names the source", async () => {
+  it("simulator: edits options, previews each screen, and names the source", async () => {
     mock.gate.rules = [{ source: "deploys", action: "hold" }];
-    open("studio");
-    const shows = () => screen.getByRole("img").getAttribute("aria-label");
-    expect(shows()).toBe("Glasses are dark");
+    open("simulator");
+    const form = await composer();
+    const shows = () => form.getByRole("img").getAttribute("aria-label");
     await user.click(screen.getByRole("radio", { name: "Question" }));
     await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
     await press("Add a third option");
@@ -700,20 +719,22 @@ describe("every other control", () => {
     expect(mock.cards[0]).toMatchObject({ options: ["Yes", "No", "Later"], confirm: true, urgency: "low", source: "deploys" });
   });
 
-  it("studio: says when a card is dropped or has characters the glasses lack", async () => {
+  it("simulator: says when a card is dropped or has characters the glasses lack", async () => {
     mock.gate.rules = [{ action: "drop" }];
-    open("studio");
+    open("simulator");
+    await composer();
     await user.type(screen.getByLabelText("Text"), "Done 漢字");
     expect(screen.getByText(/^2 characters are not in the glasses' font/)).toBeTruthy();
     await press("Send");
     expect(await screen.findByText("Dropped. It will not reach the glasses.")).toBeTruthy();
   });
 
-  it("studio: paints the preview in green on black", async () => {
+  it("simulator: paints the preview in green on black", async () => {
     const image = { data: new Uint8ClampedArray(256 * 256 * 4) };
     const putImageData = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ createImageData: () => image, putImageData } as never);
-    open("studio");
+    open("simulator");
+    await composer();
     await user.type(screen.getByLabelText("Text"), "Hi");
     expect(putImageData).toHaveBeenLastCalledWith(image, 0, 0);
     const channel = (n: number) => image.data.filter((_, i) => i % 4 === n);
@@ -723,9 +744,9 @@ describe("every other control", () => {
     vi.restoreAllMocks();
   });
 
-  it("gate: edits every field, moves and removes rules, and undoes", async () => {
+  it("events: edits every field, moves and removes rules, and undoes", async () => {
     mock.gate = { rules: [{ action: "hold" }, { source: "ci", action: "now" }], quiet: { start: "22:00", end: "07:00", timezone: "Mars/Base" }, max_now_per_hour: 12 };
-    open("gate");
+    open("events");
     expect(await screen.findByText("Matches everything, so the rules below it never run.")).toBeTruthy();
     await press("Move rule 1 down");
     await press("Undo changes");
@@ -748,10 +769,10 @@ describe("every other control", () => {
     });
   });
 
-  it("gate: refuses settings that make no sense, and keeps edits when saving fails", async () => {
+  it("events: refuses settings that make no sense, and keeps edits when saving fails", async () => {
     mock.failNext = { match: "/v1/gate", status: 500 };
-    open("gate");
-    expect(await alert()).toContain("The rules could not be loaded. Made to fail.");
+    open("events");
+    expect(await alert()).toContain("The limits could not be loaded. Made to fail.");
     await press("Try again");
     await user.click(await screen.findByRole("checkbox", { name: "Quiet hours" }));
     fireEvent.change(screen.getByLabelText("Until"), { target: { value: "22:00" } });
@@ -776,7 +797,7 @@ describe("every other control", () => {
 
   it("webhooks: sends the template, and recovers from every failure", async () => {
     mock.failNext = { match: "/v1/hooks", status: 500 };
-    open("webhooks");
+    open("events");
     expect(await alert()).toContain("The webhooks could not be loaded. Made to fail.");
     await press("Try again");
     await screen.findByText("No webhooks yet.");
@@ -870,61 +891,38 @@ describe("power switch trouble", () => {
   });
 });
 
-describe("features", () => {
-  const links = () => within(screen.getByRole("navigation")).getAllByRole("link").map((link) => link.textContent);
-  const menu = (...extra: string[]) => ["Glasses", "Log", ...extra, "Features"];
-  const flip = (name: string) => screen.findByRole("switch", { name }).then((it) => user.click(it));
-
-  it("opens everything that is on", async () => {
-    open("watch"); // an address from before
+describe("menu and switches", () => {
+  it("opens every screen, and the glasses for an address from before", async () => {
+    open("studio");
     expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
-    expect(links()).toEqual(menu("Drills", "Studio", "Gate", "Webhooks", "Billing"));
-    for (const link of within(screen.getByRole("navigation")).getAllByRole("link")) {
+    const links = within(screen.getByRole("navigation")).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Log", "Event manager", "Simulator", "Billing"]);
+    for (const link of links) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
       await waitFor(() => expect(screen.queryByText("Loading.")).toBeNull());
     }
   });
 
-  it("switches at once, and takes what is off out of the menu", async () => {
-    open("features");
-    await flip("Card studio");
-    await waitFor(() => expect(links()).toEqual(menu("Drills", "Gate", "Webhooks", "Billing")));
-    expect(mock.features).toMatchObject({ studio: false, drills: true });
-    expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "studio off" });
-    for (const name of ["Drills", "Gate", "Webhooks", "Billing"]) {
-      await waitFor(() => expect(screen.getByRole("switch", { name })).toHaveProperty("disabled", false));
-      await flip(name);
-    }
-    await waitFor(() => expect(links()).toEqual(menu()));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Drills" })).toHaveProperty("disabled", false));
-    await flip("Drills");
-    await waitFor(() => expect(links()).toEqual(menu("Drills")));
-  });
-
-  it("leads the address of something that is off to its switch", async () => {
-    mock.features = { ...mock.features, billing: false };
-    open("billing");
-    expect(await screen.findByRole("switch", { name: "Billing" })).toHaveProperty("checked", false);
-    expect(document.title).toBe("Features - Helm");
+  it("switches at once, and hides the webhooks while they are off", async () => {
+    open("events");
+    expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
+    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks"]);
+    await user.click(screen.getByRole("switch", { name: "Webhooks" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Your webhooks" })).toBeNull());
+    expect(screen.getByRole("switch", { name: "Webhooks" })).toHaveProperty("checked", false);
+    expect(mock.features).toEqual({ agents: true, webhooks: false });
+    expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "webhooks off" });
+    await user.click(screen.getByRole("switch", { name: "Webhooks" }));
+    expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
   });
 
   it("leaves the switch as it was when that failed", async () => {
-    open("features");
+    open("events");
+    const agents = await screen.findByRole("switch", { name: "Agents" });
     mock.failNext = { match: "PUT /v1/features", status: 500 };
-    await flip("Agents");
+    await user.click(agents);
     expect((await screen.findByRole("alert")).textContent).toBe("Agents was not switched. Made to fail.");
     expect(screen.getByRole("switch", { name: "Agents" })).toHaveProperty("checked", true);
-  });
-
-  it("remembers the choice while the server is off, and survives damaged storage", async () => {
-    localStorage.setItem("helm.features", JSON.stringify({ studio: false }));
-    vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });
-    open("glasses");
-    expect(links()).toEqual(menu("Drills", "Gate", "Webhooks", "Billing"));
-    cleanup();
-    localStorage.setItem("helm.features", "{");
-    open("glasses");
-    expect(links()).toHaveLength(8);
   });
 });

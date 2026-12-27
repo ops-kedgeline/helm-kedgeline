@@ -205,7 +205,7 @@ export class MockServer {
         const questions = waiting.filter((c) => c.kind === "ask").length;
         return json({
           show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
-          questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.talk,
+          questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.agents,
         } satisfies Watch);
       }
       case "PUT /v1/features": {

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { FEATURES, GATE_DEFAULT, PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
+import { FEATURES, PHOTOS_KEPT, WATCH_DEFAULT, offsetMinutes } from "../../shared/contract.ts";
 import type { Card, DeviceEvent, Feature, Features, GateSettings, Glance, Kind, LogEntry, Message, Photo, Status, Watch, WatchSettings } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
 import { Changes } from "./changes.ts";
@@ -49,7 +49,8 @@ interface Draft {
   idempotency_key: string | null;
 }
 
-const switches = (state: Pick<State, "features">): Features => ({ ...FEATURES, ...state.features });
+/** What was switched, or else its default. A switch that no longer exists is left out. */
+const switches = ({ features }: Pick<State, "features">): Features => ({ agents: features?.agents ?? FEATURES.agents, webhooks: features?.webhooks ?? FEATURES.webhooks });
 
 export async function readFeatures(db: Db): Promise<Features> {
   return switches((await db.query<State>("select features from state where id = 1")).rows[0]);
@@ -91,10 +92,9 @@ export function createStore(db: Db, clock: () => Date) {
   }
 
   async function insert(sql: Sql, now: Date, state: State, draft: Draft, drill = false): Promise<Card> {
-    const gate = switches(state).gate ? state.gate : GATE_DEFAULT;
     const lastHour = await countLit(sql, now);
     const searchable = [draft.original, draft.text, draft.body ?? ""].join("\n");
-    const { status, gate_reason } = decide({ ...draft, searchable }, gate, now, lastHour);
+    const { status, gate_reason } = decide({ ...draft, searchable }, state.gate, now, lastHour);
     const expires = draft.ttl_s === null ? null : new Date(now.getTime() + draft.ttl_s * 1000).toISOString();
     const { rows } = await sql.query<Row>(
       `insert into cards (id, kind, text, body, source, urgency, options, confirm, status, gate_reason,
@@ -319,7 +319,7 @@ export function createStore(db: Db, clock: () => Date) {
            from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
         );
         const show = { ...WATCH_DEFAULT, ...state.watch };
-        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: switches(state).talk };
+        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: switches(state).agents };
       }),
 
     status: () =>
@@ -448,7 +448,7 @@ export function createStore(db: Db, clock: () => Date) {
 }
 
 function checkTalk(state: State): void {
-  if (!switches(state).talk) throw new HTTPException(403, { message: "Talking to agents is switched off in Helm." });
+  if (!switches(state).agents) throw new HTTPException(403, { message: "Agents are switched off in Helm." });
 }
 
 function infoDraft(input: z.output<typeof NewCard>): Draft {

@@ -84,7 +84,7 @@ export function createApp({ db, config, clock, idle }: AppOptions): Hono {
     return c.body(null, 204);
   });
 
-  // Drills: the web app plays the glasses, or a service that calls a webhook. The log marks these.
+  // The simulator: the web app plays the glasses, or a service that calls a webhook. The log marks these.
   api.get("/drill/next", async (c) => {
     const { wait } = readQuery(c, WaitQuery);
     const card = await store.next(wait * 1000, c.req.raw.signal);

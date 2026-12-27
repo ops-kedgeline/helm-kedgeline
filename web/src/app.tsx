@@ -1,35 +1,27 @@
 import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
+import type { Draft } from "./composer.tsx";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
-import { FEATURES } from "../../shared/contract.ts";
-import { FeatureList, useFeatures } from "./features.tsx";
-import type { GateDraft } from "./gate.tsx";
 import { Glasses, GlassesOff } from "./glasses.tsx";
 import type { NewHookUrl } from "./hooks.tsx";
+import type { LimitsDraft } from "./limits.tsx";
 import { Log } from "./log.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
-import type { Draft } from "./studio.tsx";
 
 // Only the glasses and the log come with the page. The rest loads when it is opened.
-const Drills = lazy(() => import("./drills.tsx").then((file) => ({ default: file.Drills })));
-const Studio = lazy(() => import("./studio.tsx").then((file) => ({ default: file.Studio })));
-const Gate = lazy(() => import("./gate.tsx").then((file) => ({ default: file.Gate })));
-const Hooks = lazy(() => import("./hooks.tsx").then((file) => ({ default: file.Hooks })));
+const Events = lazy(() => import("./events.tsx").then((file) => ({ default: file.Events })));
+const Simulator = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.Simulator })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
 
-const SCREENS = { glasses: "Glasses", log: "Captain's log", features: "Features", drills: "Drills", studio: "Card studio", gate: "Gate", webhooks: "Webhooks", billing: "Billing" } as const;
+const SCREENS = { glasses: "Glasses", log: "Captain's log", events: "Event manager", simulator: "Simulator", billing: "Billing" } as const;
 type Screen = keyof typeof SCREENS;
-const EXTRA = ["drills", "studio", "gate", "webhooks", "billing"] as const; // in the menu while they are switched on
 const MOTTOS: Record<Screen, string> = {
   glasses: "What the captain sees, and no more.",
   log: "What happened aboard, and when.",
-  features: "What to take aboard, and what to leave ashore.",
-  drills: "Rehearse in harbour what may happen at sea.",
-  studio: "Write a signal, and see it as the wearer will.",
-  gate: "Who may hail the captain, and when.",
-  webhooks: "Harbours that may send word.",
+  events: "Who may hail the captain, and when.",
+  simulator: "Rehearse in harbour what may happen at sea.",
   billing: "What the voyage costs.",
 };
 
@@ -182,18 +174,14 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
 
 function Shell({ connection, onDisconnect }: { connection: Connection; onDisconnect: () => void }) {
   const api = useMemo(() => new Api(connection), [connection]);
-  const [wanted, setScreen] = useState(currentScreen);
+  const [screen, setScreen] = useState(currentScreen);
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, (wanted === "glasses" || wanted === "log" || wanted === "drills") && !off);
-  const [features, setFeatures] = useFeatures(server.status);
-  // The address of something that is switched off leads to its switch.
-  const screen = wanted in FEATURES && !features[wanted as keyof typeof FEATURES] ? "features" : wanted;
-  const menu: Screen[] = ["glasses", "log", ...EXTRA.filter((name) => features[name]), "features"];
+  const server = useServerState(api, (screen === "glasses" || screen === "log" || screen === "simulator") && !off);
   const now = useNow();
   // Kept here so that a look at another screen does not lose unfinished work.
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [gateDraft, setGateDraft] = useState<GateDraft | null>(null);
+  const [limits, setLimits] = useState<LimitsDraft | null>(null);
   const [worn, setWorn] = useState(false);
   const [newHook, setNewHook] = useState<NewHookUrl | null>(null);
 
@@ -235,9 +223,9 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           <Title />
         </a>
         <nav aria-label="Screens">
-          {menu.map((name) => (
+          {(Object.keys(SCREENS) as Screen[]).map((name) => (
             <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
-              {name === "log" ? "Log" : name === "studio" ? "Studio" : SCREENS[name]}
+              {name === "log" ? "Log" : SCREENS[name]}
             </a>
           ))}
         </nav>
@@ -253,7 +241,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
         <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
         <p className="motto">{MOTTOS[screen]}</p>
         <Suspense fallback={<p className="empty">Loading.</p>}>
-          {off && screen === "glasses" ? <GlassesOff now={now}>{offline}</GlassesOff> : off && screen !== "studio" && screen !== "billing" && (
+          {off && screen === "glasses" ? <GlassesOff now={now}>{offline}</GlassesOff> : off && screen !== "billing" && (
             <>
               <div className="rowing-boat" aria-hidden="true" />
               <p className="empty">{offline}</p>
@@ -262,11 +250,8 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
           {!off && screen === "log" && <Log api={api} server={server} now={now} />}
-          {!off && screen === "features" && <FeatureList api={api} features={features} setFeatures={setFeatures} onDone={refresh} />}
-          {!off && screen === "drills" && <Drills api={api} server={server} worn={worn} setWorn={setWorn} />}
-          {screen === "studio" && <Studio api={api} draft={draft} setDraft={setDraft} onSent={server.refresh} />}
-          {!off && screen === "gate" && <Gate api={api} draft={gateDraft} setDraft={setGateDraft} />}
-          {!off && screen === "webhooks" && <Hooks api={api} now={now} created={newHook} setCreated={setNewHook} />}
+          {!off && screen === "events" && <Events api={api} server={server} now={now} draft={limits} setDraft={setLimits} newHook={newHook} setNewHook={setNewHook} />}
+          {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} draft={draft} setDraft={setDraft} />}
           {screen === "billing" && <Billing connection={connection} />}
         </Suspense>
       </main>

@@ -14,7 +14,13 @@ export interface Draft {
   source: string;
 }
 
-const EMPTY_DRAFT: Draft = { kind: "info", text: "", options: ["Yes", "No"], confirm: false, urgency: "normal", source: "studio" };
+const EMPTY_DRAFT: Draft = { kind: "info", text: "", options: ["Yes", "No"], confirm: false, urgency: "normal", source: "simulator" };
+const EXAMPLES: [string, Partial<Draft>][] = [
+  ["Card", { text: "Build 42 passed. 0 errors" }],
+  ["Urgent card", { text: "Site is down since 9:40", urgency: "high" }],
+  ["Question", { kind: "ask", text: "Build 42 passed. Ship it?", options: ["Ship it", "Wait"] }],
+  ["Question to confirm", { kind: "ask", text: "Delete the old backups?", options: ["Delete", "Keep"], confirm: true }],
+];
 
 const lineCount = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
@@ -25,7 +31,8 @@ interface Props {
   onSent: () => Promise<unknown>;
 }
 
-export function Studio({ api, draft: started, setDraft, onSent }: Props) {
+/** Writes a card or question, shows it as the glasses will, and sends it. */
+export function Composer({ api, draft: started, setDraft, onSent }: Props) {
   const draft = started ?? EMPTY_DRAFT;
   const [shown, setShown] = useState(0); // which option, or options.length for the confirm screen
   const [sent, setSent] = useState<Card | null>(null);
@@ -77,7 +84,17 @@ export function Studio({ api, draft: started, setDraft, onSent }: Props) {
   }
 
   return (
-    <div className="studio">
+    <section className="composer" aria-labelledby="compose">
+      <h2 id="compose">Send a card or question</h2>
+      <div className="actions" role="group" aria-label="Start from an example">
+        <span className="hint">Examples:</span>
+        {EXAMPLES.map(([name, example]) => (
+          <button key={name} type="button" className="quiet" onClick={() => {
+            setShown(0);
+            change({ ...EMPTY_DRAFT, ...example });
+          }}>{name}</button>
+        ))}
+      </div>
       <form onSubmit={submit}>
         <fieldset className="segments">
           <legend className="hidden">Kind of card</legend>
@@ -87,7 +104,7 @@ export function Studio({ api, draft: started, setDraft, onSent }: Props) {
 
         <label className="field">
           {ask ? "Question" : "Text"}
-          <textarea rows={4} value={draft.text} onChange={(e) => change({ text: e.target.value })} aria-describedby="text-advice" />
+          <textarea rows={3} value={draft.text} onChange={(e) => change({ text: e.target.value })} aria-describedby="text-advice" />
         </label>
         <div id="text-advice" aria-live="polite" className="advice">
           {!refused && <p>{needed > room ? `Cut: this needs ${lineCount(needed)} and ${room} fit. The full text stays in the log.` : `${lineCount(needed)} of ${room}`}</p>}
@@ -131,14 +148,14 @@ export function Studio({ api, draft: started, setDraft, onSent }: Props) {
           Source
           <input value={draft.source} onChange={(e) => change({ source: e.target.value })} aria-describedby="source-hint" />
         </label>
-        <p id="source-hint" className="hint">Gate rules can match on this. Use another name to test its rules.</p>
+        <p id="source-hint" className="hint">Rules in the Event manager can match on this.</p>
 
         <button className="primary" disabled={busy || needed === 0 || refused !== null || !draft.source.trim()}>{busy ? "Sending" : "Send"}</button>
         <div role="status" className="result">{sent && <GateResult card={sent} />}</div>
         {problem && <p role="alert" className="problem">{problem}</p>}
       </form>
 
-      <div className="stage">
+      {needed > 0 && <div className="stage">
         <Preview lines={lines} />
         {ask && (
           <div className="segments" role="group" aria-label="Screen to preview">
@@ -150,8 +167,8 @@ export function Studio({ api, draft: started, setDraft, onSent }: Props) {
             )}
           </div>
         )}
-      </div>
-    </div>
+      </div>}
+    </section>
   );
 }
 
@@ -173,7 +190,7 @@ export function GateResult({ card }: { card: Card }) {
   return (
     <>
       <p>{what}</p>
-      <p className="hint">Gate: {gateReason(card)}</p>
+      <p className="hint">Why: {gateReason(card)}</p>
     </>
   );
 }

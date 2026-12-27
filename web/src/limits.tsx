@@ -3,7 +3,7 @@ import type { GateSettings, Rule, Urgency } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { HERE, ZoneField } from "./zone-field.tsx";
 
-export interface GateDraft {
+export interface LimitsDraft {
   saved: GateSettings;
   now: GateSettings;
 }
@@ -31,11 +31,11 @@ function problemWith({ quiet, max_now_per_hour: max }: GateSettings): string | n
 
 interface Props {
   api: Api;
-  draft: GateDraft | null;
-  setDraft: (draft: GateDraft | null) => void;
+  draft: LimitsDraft | null;
+  setDraft: (draft: LimitsDraft | null) => void;
 }
 
-export function Gate({ api, draft, setDraft }: Props) {
+export function Limits({ api, draft, setDraft }: Props) {
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,14 +59,14 @@ export function Gate({ api, draft, setDraft }: Props) {
   if (!draft) {
     return problem ? (
       <p role="alert" className="problem">
-        The rules could not be loaded. {problem}{" "}
+        The limits could not be loaded. {problem}{" "}
         <button className="quiet" onClick={() => {
           setProblem("");
           setRound(round + 1);
         }}>Try again</button>
       </p>
     ) : (
-      <p className="empty">Loading rules.</p>
+      <p className="empty">Loading.</p>
     );
   }
 
@@ -103,45 +103,9 @@ export function Gate({ api, draft, setDraft }: Props) {
 
   return (
     <form onSubmit={submit} noValidate>
-      <section aria-labelledby="rules">
-        <h2 id="rules">Rules</h2>
-        <p className="hint">The first rule that matches decides. If none does, questions and high urgency are shown now and the rest is held. Questions are never dropped, only held.</p>
-        {settings.rules.length === 0 && <p className="empty">No rules yet.</p>}
-        <ol className="list rules">
-          {settings.rules.map((rule, index) => (
-            <li key={index}>
-              <fieldset className="rule">
-                <legend>Rule {index + 1}</legend>
-                <label className="field">Source<input value={rule.source ?? ""} placeholder="any" onChange={(e) => setRule(index, { source: e.target.value })} /></label>
-                <label className="field">Contains<input value={rule.contains ?? ""} placeholder="any text" onChange={(e) => setRule(index, { contains: e.target.value })} /></label>
-                <label className="field">Urgency
-                  <select value={rule.urgency ?? ""} onChange={(e) => setRule(index, { urgency: (e.target.value || undefined) as Urgency | undefined })}>
-                    <option value="">any</option><option value="low">low</option><option value="normal">normal</option><option value="high">high</option>
-                  </select>
-                </label>
-                <label className="field">Then
-                  <select value={rule.action} onChange={(e) => setRule(index, { action: e.target.value as Rule["action"] })}>
-                    <option value="now">show now</option><option value="hold">hold</option><option value="drop">drop</option>
-                  </select>
-                </label>
-                <div className="rule-buttons">
-                  <button type="button" className="quiet" aria-label={`Move rule ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
-                  <button type="button" className="quiet" aria-label={`Move rule ${index + 1} down`} disabled={index === settings.rules.length - 1} onClick={() => move(index, 1)}>Down</button>
-                  <button type="button" className="quiet" aria-label={`Remove rule ${index + 1}`} onClick={() => change({ rules: settings.rules.filter((_, i) => i !== index) })}>Remove</button>
-                </div>
-              </fieldset>
-              {index === catchAll && (
-                <p className="hint">Matches everything{index < settings.rules.length - 1 && ", so the rules below it never run"}.</p>
-              )}
-            </li>
-          ))}
-        </ol>
-        <button type="button" onClick={() => change({ rules: [...settings.rules, { action: "hold" }] })}>Add a rule</button>
-      </section>
-
       <section aria-labelledby="limits">
-        <h2 id="limits">Limits</h2>
-        <p className="hint">High-urgency questions ignore both. Anything else over a limit is held.</p>
+        <h2 id="limits">What may light up</h2>
+        <p className="hint">Questions and urgent cards light up at once. The rest waits until you press the button. During quiet hours, or over the hourly limit, only urgent questions still light up.</p>
         <label className="check">
           <input type="checkbox" checked={settings.quiet !== null} onChange={(e) => change({ quiet: e.target.checked ? { start: "22:00", end: "07:00", timezone: HERE } : null })} />
           Quiet hours
@@ -156,6 +120,41 @@ export function Gate({ api, draft, setDraft }: Props) {
         <label className="field short">Most cards shown per hour
           <input type="number" min={0} step={1} inputMode="numeric" value={Number.isNaN(settings.max_now_per_hour) ? "" : settings.max_now_per_hour} onChange={(e) => change({ max_now_per_hour: e.target.valueAsNumber })} />
         </label>
+        <details open={settings.rules.length > 0}>
+          <summary>Rules for certain senders or words</summary>
+          <p className="hint">The first rule that matches decides. Questions are never dropped, only held.</p>
+          {settings.rules.length === 0 && <p className="empty">No rules yet.</p>}
+          <ol className="list rules">
+            {settings.rules.map((rule, index) => (
+              <li key={index}>
+                <fieldset className="rule">
+                  <legend>Rule {index + 1}</legend>
+                  <label className="field">Source<input value={rule.source ?? ""} placeholder="any" onChange={(e) => setRule(index, { source: e.target.value })} /></label>
+                  <label className="field">Contains<input value={rule.contains ?? ""} placeholder="any text" onChange={(e) => setRule(index, { contains: e.target.value })} /></label>
+                  <label className="field">Urgency
+                    <select value={rule.urgency ?? ""} onChange={(e) => setRule(index, { urgency: (e.target.value || undefined) as Urgency | undefined })}>
+                      <option value="">any</option><option value="low">low</option><option value="normal">normal</option><option value="high">high</option>
+                    </select>
+                  </label>
+                  <label className="field">Then
+                    <select value={rule.action} onChange={(e) => setRule(index, { action: e.target.value as Rule["action"] })}>
+                      <option value="now">show now</option><option value="hold">hold</option><option value="drop">drop</option>
+                    </select>
+                  </label>
+                  <div className="rule-buttons">
+                    <button type="button" className="quiet" aria-label={`Move rule ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
+                    <button type="button" className="quiet" aria-label={`Move rule ${index + 1} down`} disabled={index === settings.rules.length - 1} onClick={() => move(index, 1)}>Down</button>
+                    <button type="button" className="quiet" aria-label={`Remove rule ${index + 1}`} onClick={() => change({ rules: settings.rules.filter((_, i) => i !== index) })}>Remove</button>
+                  </div>
+                </fieldset>
+                {index === catchAll && (
+                  <p className="hint">Matches everything{index < settings.rules.length - 1 && ", so the rules below it never run"}.</p>
+                )}
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={() => change({ rules: [...settings.rules, { action: "hold" }] })}>Add a rule</button>
+        </details>
       </section>
 
       <div className="save">

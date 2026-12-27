@@ -18,9 +18,9 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
 - **It keeps the half hours.** The time also lights up by itself for 10 seconds at every full and half hour. You can switch that off.
 - **You can talk back.** Hold the button to start a message to your agent, or hold it on a card to reply to that card. For now you type what you would say; the microphone comes later.
-- **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, design cards with a pixel-exact preview, edit the rules, and see what hosting costs.
-- **Take only what you need.** Every feature has its own switch. Turn off the ones you don't use, and Helm is just the time.
-- **You can rehearse everything.** The web app has practice glasses, events to set off, and forms to send a webhook request or a photo your agent can look at. No glasses or agent needed.
+- **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you and when, and see what hosting costs.
+- **You decide who gets through.** Agents and webhooks each have a switch. With both off, Helm is just a clock.
+- **You can rehearse everything.** The simulator has practice glasses, a form to write a card with a pixel-exact preview, and ways to send a webhook request or a photo your agent can look at. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
 ## How it works
@@ -52,13 +52,13 @@ npm run dev --prefix web
 ```
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
-2. Under **Drills**, press **Question**.
+2. In the **Simulator**, pick the **Question** example and send it.
 3. Answer it in the glasses window. **Space** moves to the next option and then past the question, **L** answers, and **D** saves it for later.
 4. While the glasses are dark, press **Space** for the time. Press it again for the first thing that is waiting, and again for the next.
 5. While they are dark, press **L** to start a message. Type it in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it.
 6. Read what happened in the **Log**.
 
-You can skip the bridge: put on the practice glasses under **Drills** and answer right in the browser.
+You can skip the bridge: put on the practice glasses in the **Simulator** and answer right in the browser.
 
 <details>
 <summary>On Windows (PowerShell)</summary>

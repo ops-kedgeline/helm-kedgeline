@@ -15,10 +15,15 @@ const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
 };
+/** Fills the form with an example and sends it. */
+const sendExample = async (name: string) => {
+  await tap(name);
+  await tap("Send");
+};
 const written = () => mock.log.map((entry) => entry.what + (entry.drill ? " (drill)" : ""));
 
 function open() {
-  location.hash = "#/drills";
+  location.hash = "#/simulator";
   localStorage.setItem("helm.connection", JSON.stringify({ url: "https://helm.example", token: "secret-token" }));
   return render(<App />);
 }
@@ -53,21 +58,21 @@ afterEach(() => {
 
 it("receives a question on the practice glasses and answers it with the button", async () => {
   await wear();
-  await tap("Question");
+  await sendExample("Question");
   await later(500);
   expect(shows()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
   await tap("Press");
   expect(shows()).toContain("> Wait");
   await tap("Hold");
   expect(shows()).toBe("Glasses are dark");
-  expect(mock.cards[0]).toMatchObject({ source: "drill", status: "answered", answer: 1, answered_via: "glasses" });
+  expect(mock.cards[0]).toMatchObject({ source: "simulator", status: "answered", answer: 1, answered_via: "glasses" });
   expect(written()).toEqual(["arrived", "shown (drill)", "answered (drill)"]);
   expect(screen.getByText("You answered “Wait” to")).toBeTruthy(); // in the log on the same screen
 });
 
 it("asks to hold again when the question wants it", async () => {
   await wear();
-  await tap("Question to confirm");
+  await sendExample("Question to confirm");
   await later(500);
   await tap("Hold");
   expect(shows()).toBe("Glasses show: Send? / Delete / hold = yes");
@@ -78,7 +83,7 @@ it("asks to hold again when the question wants it", async () => {
 
 it("goes dark by itself, and brings the question back on a press", async () => {
   await wear();
-  await tap("Question");
+  await sendExample("Question");
   await later(8_500);
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
@@ -98,7 +103,7 @@ it("goes through what is held, then shows the last card again, and says when the
   expect(lens().getByText(/^Press again to go through what is waiting/)).toBeTruthy();
   await tap("Press");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
-  await tap("Card");
+  await sendExample("Card");
   expect(screen.getByText("Held until you next press the button on the glasses.")).toBeTruthy();
   mock.add({ text: "PR 12 merged", status: "held" });
   await later(500);
@@ -118,7 +123,7 @@ it("goes through what is held, then shows the last card again, and says when the
   await tap("Press");
   expect(shows()).toBe(shown);
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
-  await tap("Urgent card"); // waits until the glasses are dark again
+  await sendExample("Urgent card"); // waits until the glasses are dark again
   await later(4_500);
   expect(shows()).toBe("Glasses show: Site is down since / 9:40"); // no bar: you did not press for it
 });
@@ -131,7 +136,7 @@ it("holds to talk, about something new or to a card, and drops what is not meant
   say("What is next today?");
   await tap("Press");
   expect(lens().getByText("Sent to your agents.")).toBeTruthy();
-  await tap("Urgent card");
+  await sendExample("Urgent card");
   await later(500);
   await tap("Hold");
   expect(lens().getByLabelText(/^Your reply to “Site is down since 9:40”/)).toBeTruthy();
@@ -150,7 +155,7 @@ it("holds to talk, about something new or to a card, and drops what is not meant
 it("receives nothing while off or on a hidden page", async () => {
   await wear();
   await tap("Take off");
-  await tap("Question");
+  await sendExample("Question");
   await later(20_000);
   expect(mock.cards[0].status).toBe("queued");
   Object.defineProperty(document, "hidden", { configurable: true, value: true });
@@ -170,7 +175,7 @@ it("says when the server cannot be reached, and goes on by itself", async () => 
   await later(11_000);
   expect(lens().getByRole("alert").textContent).toBe("The server did not answer. Trying again.");
   await later(6_000);
-  await tap("Question");
+  await sendExample("Question");
   await later(500);
   expect(lens().queryByRole("alert")).toBeNull();
   mock.failNext = { match: "/drill/events", status: 500 };
@@ -179,15 +184,14 @@ it("says when the server cannot be reached, and goes on by itself", async () => 
 });
 
 it("reports a battery level, and says what failed", async () => {
-  open();
-  await user.click(await screen.findByRole("button", { name: "Battery at 15%" }));
-  expect(await screen.findByText("Sent.")).toBeTruthy();
+  await wear();
+  await tap("Battery at 15%");
+  expect(lens().getByText("The battery is at 15%.")).toBeTruthy();
   expect(mock.device.battery).toBe(15);
-  await user.click(screen.getByRole("button", { name: "Battery at 90%" }));
-  await waitFor(() => expect(mock.device.battery).toBe(90));
-  mock.failNext = { match: "/v1/asks", status: 500 };
-  await user.click(screen.getByRole("button", { name: "Question" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
+  mock.failNext = { match: "/drill/events", status: 500 };
+  await tap("Battery at 90%");
+  expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
+  expect(mock.device.battery).toBe(15);
 });
 
 it("sends a request to a webhook, but not when it isn't JSON", async () => {
@@ -283,9 +287,9 @@ it("lights the time by itself at every full and half hour, unless that is off", 
   await tap("Press twice");
   await later(4_000);
   expect(shows()).toBe("Glasses are dark");
-  await tap("Show the half-hour clock"); // to try it, it need not be on
+  await tap("Half-hour clock"); // to try it, it need not be on
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
-  await tap("Urgent card"); // takes over
+  await sendExample("Urgent card"); // takes over
   await later(500);
   expect(shows()).toBe("Glasses show: Site is down since / 9:40");
 });
@@ -293,7 +297,7 @@ it("lights the time by itself at every full and half hour, unless that is off", 
 it("says when the time could not be shown", async () => {
   await wear();
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
-  await tap("Show the half-hour clock");
+  await tap("Half-hour clock");
   expect(lens().getByText(/^The time could not be shown\./)).toBeTruthy();
   expect(shows()).toBe("Glasses are dark");
 });

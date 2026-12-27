@@ -178,8 +178,9 @@ for (const kind of ["stdio", "http"] as const) {
     });
 
     test("ask_user keeps the id when it cannot look for the answer", async () => {
-      api.failures.push({ match: "GET /v1/cards/", status: 503 });
+      for (let n = 0; n < 5; n++) api.failures.push({ match: "GET /v1/cards/", status: 503 }); // on a slow computer it looks more than once
       const result = await ask({ wait_s: 1 });
+      api.failures.length = 0;
       assert.equal(result.isError, true);
       assert.ok(result.text.includes(api.last().id));
       assert.match(result.text, /not known whether it was answered/);

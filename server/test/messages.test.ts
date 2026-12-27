@@ -35,13 +35,13 @@ test("a message reaches an agent that is listening, and only one of two", async 
   assert.deepEqual(got.map((message) => message.text), ["Hello"]);
 });
 
-test("refuses empty, long and misplaced messages, and all of them while the switch is off", async () => {
+test("refuses empty, long and misplaced messages, and all of them while agents are switched off", async () => {
   const t = await setup();
   assert.equal((await t.event({ type: "message", text: "  " })).status, 422);
   assert.equal((await t.event({ type: "message", text: "a".repeat(501) })).status, 422);
   assert.equal((await t.event({ type: "message", text: "Hi", card_id: "nope" })).status, 404);
   assert.equal((await t.device("GET", "/v1/messages/next")).status, 401);
-  await t.api("PUT", "/v1/features", { feature: "talk", on: false });
+  await t.api("PUT", "/v1/features", { feature: "agents", on: false });
   assert.equal((await t.event({ type: "message", text: "Hi" })).status, 403);
   assert.equal((await t.api("GET", "/v1/messages/next")).status, 403);
   assert.equal((await t.device("POST", "/v1/device/watch", {})).body.talk, false);

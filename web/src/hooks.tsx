@@ -60,7 +60,7 @@ export function Hooks({ api, now, created, setCreated }: Props) {
 
       <section aria-labelledby="new-hook">
         <h2 id="new-hook">New webhook</h2>
-        <p className="hint">Gives a service a URL to post to. What it sends becomes a card, never a question.</p>
+        <p className="hint">Gives a service, such as GitHub, a URL to post to. What it sends becomes a card, never a question.</p>
         <form onSubmit={create}>
           <div className="fields">
             <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} aria-describedby="name-hint" /></label>
@@ -68,7 +68,7 @@ export function Hooks({ api, now, created, setCreated }: Props) {
               <input value={template} onChange={(e) => setTemplate(e.target.value)} placeholder="{{repository.name}}: {{action}}" spellCheck={false} aria-describedby="template-hint" />
             </label>
           </div>
-          <p id="name-hint" className="hint">The name is the card's source, so gate rules can match it.</p>
+          <p id="name-hint" className="hint">The name is the card's source, so your rules can match it.</p>
           <p id="template-hint" className="hint">Names in {"{{ }}"} are filled in from the JSON that arrives. Left empty, the card shows its text, message, title, subject or summary.</p>
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "Creating" : "Create"}</button>
           {problem && <p role="alert" className="problem">{problem}</p>}

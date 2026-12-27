@@ -173,7 +173,7 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .spent .row-text { color: var(--soft); }
 summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: pointer; padding-block: 4px; }
 
-/* Features: each switch is a bolt that slides across */
+/* Event manager: each switch is a bolt that slides across */
 .switches { border-top: 1px solid var(--ink); margin-top: 18px; max-width: 680px; }
 .switches label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; align-items: center; padding-block: 14px; cursor: pointer; }
 .switches label > span { display: grid; gap: 2px; font-size: 15px; color: var(--soft); }
@@ -183,7 +183,7 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .switches input:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .switches input { transition: none; } }
 
-/* Studio */
+/* Glasses, and what is written for them */
 .studio { display: grid; gap: 28px; margin-bottom: 32px; }
 .studio form { display: grid; gap: 14px; align-content: start; justify-items: start; min-width: 0; }
 .studio .field, .options { width: 100%; }
@@ -206,18 +206,21 @@ figcaption { display: grid; gap: 6px; width: 256px; font-size: 14px; color: var(
 .meter span { display: block; height: 100%; background: var(--ink); }
 .meter .over { background: var(--bad); }
 
-/* Drills */
-.drills { display: grid; gap: 8px 48px; }
-.drills form { display: grid; gap: 12px; justify-items: start; margin-top: 10px; }
-.drills .field { width: 100%; }
-.drills form > .primary { margin-top: 0; }
+/* Simulator */
+.simulator { display: grid; gap: 8px 48px; }
+.simulator form { display: grid; gap: 12px; justify-items: start; margin-top: 10px; }
+.simulator .field { width: 100%; }
+.simulator form > .primary { margin-top: 0; }
+.composer .stage { margin-top: 20px; }
+.composer > .actions { gap: 0 4px; margin-top: 4px; }
+.composer .field + .hint { margin-top: -8px; }
 .practice { display: grid; gap: 12px; justify-items: center; align-content: start; }
 .practice .hint { max-width: 300px; min-height: 40px; text-align: center; text-wrap: balance; }
 .practice .actions { margin-top: 0; justify-content: center; }
 .result:not(:empty) { margin-top: 10px; }
 .code { font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 
-/* Gate */
+/* What may light up */
 .rules { margin-block: 8px 12px; }
 .rules > li { padding-block: 10px; }
 .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: end; }
@@ -260,10 +263,9 @@ form > .primary { margin-top: 12px; }
   .wide { grid-column: span 3; }
 }
 @media (min-width: 900px) {
-  .drills { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
-  .studio { grid-template-columns: minmax(0, 1fr) 384px; gap: 40px; }
+  .simulator { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
   .stage { order: 0; }
-  .studio.glasses { grid-template-columns: 384px minmax(0, 1fr); }
+  .studio.glasses { grid-template-columns: 384px minmax(0, 1fr); gap: 40px; }
   .studio .preview canvas { width: 384px; height: 384px; }
 }
 @media (max-width: 800px) {

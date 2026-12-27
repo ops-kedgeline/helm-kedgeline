@@ -1,5 +1,4 @@
 import type { Login } from "../../shared/contract.ts";
-import { FEATURES_KEY } from "./features.tsx";
 
 export interface Connection {
   url: string;
@@ -29,7 +28,6 @@ export function saveConnection(connection: Connection) {
 export function clearConnection() {
   try {
     localStorage.removeItem(KEY);
-    localStorage.removeItem(FEATURES_KEY);
   } catch {
     // Nothing was stored.
   }

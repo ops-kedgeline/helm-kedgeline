@@ -7,7 +7,7 @@ import { PhotoView } from "./photo-view.tsx";
 import { DARK, type Look, type Press, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
-import { GateResult } from "./studio.tsx";
+import { Composer, type Draft, GateResult } from "./composer.tsx";
 
 const WAIT_S = 10;
 const RETRY_MS = 5_000;
@@ -22,21 +22,23 @@ interface Props {
   server: ServerState;
   worn: boolean;
   setWorn: (worn: boolean) => void;
+  draft: Draft | null;
+  setDraft: (draft: Draft) => void;
 }
 
 /** Plays every part around the server, so that everything can be tried without glasses or agents. */
-export function Drills({ api, server, worn, setWorn }: Props) {
+export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props) {
   const { refresh, log } = server;
   return (
     <>
-      <div className="drills">
+      <div className="simulator">
         <div>
           <Glasses api={api} worn={worn} setWorn={setWorn} onDone={refresh} />
-          <Events api={api} onDone={refresh} />
+          <PhotoForm api={api} onDone={refresh} />
         </div>
         <div>
+          <Composer api={api} draft={draft} setDraft={setDraft} onSent={refresh} />
           <Webhook api={api} onDone={refresh} />
-          <PhotoForm api={api} onDone={refresh} />
         </div>
       </div>
       <section aria-labelledby="lately">
@@ -154,6 +156,15 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
     return () => clearTimeout(timer);
   }, [screen, take]);
 
+  async function charge(battery: number) {
+    try {
+      await send({ type: "status", battery });
+      setSaid(`The battery is at ${battery}%.`);
+    } catch (caught) {
+      setProblem(`That did not reach the server. ${reason(caught)}`);
+    }
+  }
+
   function push(kind: Press) {
     setProblem("");
     setSaid("");
@@ -188,10 +199,13 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
             <button onClick={() => push("long")}>Hold</button>
             <button onClick={() => push("double")}>Press twice</button>
           </div>
-          <button className="quiet" disabled={screen.on !== "nothing"} onClick={() => {
-            setSaid("");
-            void strike(true);
-          }}>Show the half-hour clock</button>
+          <div className="actions" role="group" aria-label="Make something happen">
+            <button disabled={screen.on !== "nothing"} onClick={() => {
+              setSaid("");
+              void strike(true);
+            }}>Half-hour clock</button>
+            {[15, 90].map((level) => <button key={level} onClick={() => void charge(level)}>Battery at {level}%</button>)}
+          </div>
           <button className="quiet" onClick={() => {
             setWorn(false);
             setScreen(DARK);
@@ -203,33 +217,6 @@ function Glasses({ api, worn, setWorn, onDone }: { api: Api; worn: boolean; setW
         <button className="primary" onClick={() => setWorn(true)}>Put on</button>
       )}
       {problem && <p role="alert" className="problem">{problem}</p>}
-    </section>
-  );
-}
-
-const source = "drill";
-const key = () => crypto.randomUUID();
-const EVENTS: [string, (api: Api) => Promise<Card | unknown>][] = [
-  ["Card", (api) => api.createCard({ text: "Build 42 passed. 0 errors", source, urgency: "normal", dedupe_key: key() })],
-  ["Urgent card", (api) => api.createCard({ text: "Site is down since 9:40", source, urgency: "high", dedupe_key: key() })],
-  ["Question", (api) => api.createAsk({ question: "Build 42 passed. Ship it?", options: ["Ship it", "Wait"], source, urgency: "normal", confirm: false, idempotency_key: key() })],
-  ["Question to confirm", (api) => api.createAsk({ question: "Delete the old backups?", options: ["Delete", "Keep"], source, urgency: "normal", confirm: true, idempotency_key: key() })],
-  ["Battery at 15%", (api) => api.drillEvent({ type: "status", battery: 15, event_id: key() })],
-  ["Battery at 90%", (api) => api.drillEvent({ type: "status", battery: 90, event_id: key() })],
-];
-
-function Events({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }) {
-  const { busy, result, problem, run } = useSend(onDone);
-  return (
-    <section aria-labelledby="events">
-      <h2 id="events">Set off an event</h2>
-      <p className="hint">Cards and questions go through your gate like any other. To write your own, use the <a href="#/studio">card studio</a>.</p>
-      <div className="actions">
-        {EVENTS.map(([name, send]) => (
-          <button key={name} disabled={busy} onClick={() => void run(() => send(api))}>{name}</button>
-        ))}
-      </div>
-      <Result result={result} problem={problem} />
     </section>
   );
 }
@@ -269,7 +256,7 @@ function Webhook({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }) 
     <section aria-labelledby="webhook">
       <h2 id="webhook">Send a request to a webhook</h2>
       {loadProblem && <p role="alert" className="problem">{loadProblem}</p>}
-      {hooks?.length === 0 && <p className="hint">You have no webhooks yet. Make one under <a href="#/webhooks">Webhooks</a>.</p>}
+      {hooks?.length === 0 && <p className="hint">You have no webhooks yet. Make one in the <a href="#/events">Event manager</a>.</p>}
       {hook && (
         <form onSubmit={submit}>
           <label className="field">Webhook
