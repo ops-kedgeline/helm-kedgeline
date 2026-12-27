@@ -191,7 +191,7 @@ describe("power switch", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     state = "on";
-    expect(await screen.findByRole("checkbox", { name: "Time" }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole("checkbox", { name: "Time" }, { timeout: 15_000 })).toBeTruthy();
   });
 
   it("notices when the server turned itself off", async () => {

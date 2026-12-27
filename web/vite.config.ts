@@ -43,6 +43,7 @@ export default defineConfig({
     env: { VITE_API_URL: "" },
     environment: "happy-dom",
     include: ["test/**/*.test.{ts,tsx}"],
+    testTimeout: 20_000, // GitHub's machines are several times slower than a laptop
     // A new function without a test fails the run.
     coverage: { include: ["src/**", "api/**", "lib/**"], exclude: ["src/main.tsx", "**/*.d.ts"], reporter: ["text"], thresholds: { functions: 95 } },
   },
