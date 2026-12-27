@@ -94,7 +94,7 @@ it("shows what is held, then the last card again, and says when there is nothing
   mock.watch = { ...mock.watch, waiting: true };
   await wear();
   await tap("Press");
-  expect(shows()).toContain("nothing new");
+  expect(shows()).toContain("nothing waits");
   expect(lens().getByText("Press again to see what is waiting.")).toBeTruthy();
   await tap("Press");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
@@ -103,7 +103,7 @@ it("shows what is held, then the last card again, and says when there is nothing
   await later(500);
   expect(shows()).toBe("Glasses are dark");
   await tap("Press");
-  expect(shows()).toContain("1 card");
+  expect(shows()).toContain("cards 1");
   expect(mock.cards[0].status).toBe("held"); // counted, not shown
   await tap("Press");
   expect(shows()).toContain("1 new / Build 42 pass");

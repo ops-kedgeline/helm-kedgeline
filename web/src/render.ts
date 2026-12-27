@@ -1,6 +1,6 @@
 // Draws what the glasses draw, pixel for pixel: the emulator's text routine
 // (dogica at 2x) and the layout in device/main.lua. No DOM in here.
-import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICONS, OPTION_MAX, fit, toAscii, wrap } from "../../shared/contract.ts";
 import font from "../../shared/dogica8.json";
 
 export const SIZE = 256;
@@ -31,7 +31,12 @@ export function render(lines: string[], place: Place = "middle"): Uint8Array {
   lines.forEach((line, row) => {
     const start = place === "corner" ? Math.max(LEFT, RIGHT - line.length * 16) : 128 - line.length * 8;
     // The glasses count pixels from 1, hence the -1 on both axes.
-    [...line].forEach((char, i) => drawGlyph(pixels, char.charCodeAt(0), start - 1 + i * 16, first - 1 + row * LINE_HEIGHT + ASCENT * SCALE));
+    const top = first - 1 + row * LINE_HEIGHT;
+    [...line].forEach((char, i) => {
+      const x = start - 1 + i * 16;
+      if (char in ICONS) drawIcon(pixels, ICONS[char], x, top);
+      else drawGlyph(pixels, char.charCodeAt(0), x, top + ASCENT * SCALE);
+    });
   });
   return pixels;
 }
@@ -44,14 +49,22 @@ function drawGlyph(pixels: Uint8Array, code: number, x: number, baseline: number
     const at = (offset + (bit >> 3)) * 2;
     const byte = parseInt(font.bitmaps.slice(at, at + 2), 16);
     if (!(byte & (0x80 >> (bit & 7)))) continue;
-    const left = x + (xOffset + (bit % width)) * SCALE;
-    const upper = baseline + (yOffset + Math.floor(bit / width)) * SCALE;
-    for (let dy = 0; dy < SCALE; dy++) {
-      for (let dx = 0; dx < SCALE; dx++) {
-        const px = left + dx;
-        const py = upper + dy;
-        if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) pixels[py * SIZE + px] = 1;
-      }
+    dot(pixels, x + (xOffset + (bit % width)) * SCALE, baseline + (yOffset + Math.floor(bit / width)) * SCALE);
+  }
+}
+
+function drawIcon(pixels: Uint8Array, rows: string, x: number, y: number) {
+  for (let bit = 0; bit < rows.length * 4; bit++) {
+    if (parseInt(rows[bit >> 2], 16) & (8 >> (bit & 3))) dot(pixels, x + (bit % 8) * SCALE, y + (bit >> 3) * SCALE);
+  }
+}
+
+function dot(pixels: Uint8Array, left: number, upper: number) {
+  for (let dy = 0; dy < SCALE; dy++) {
+    for (let dx = 0; dx < SCALE; dx++) {
+      const px = left + dx;
+      const py = upper + dy;
+      if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) pixels[py * SIZE + px] = 1;
     }
   }
 }

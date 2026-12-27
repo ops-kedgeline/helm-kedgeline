@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, MAX_LIGHT, fit, toAscii, watchLines, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICON, MAX_LIGHT, fit, inWords, toAscii, watchLines, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
 import watches from "../../shared/fixtures/watch.json";
@@ -71,8 +71,16 @@ describe("pixels", () => {
 it("writes the watch as the glasses do", () => {
   for (const { watch, lines } of watches) expect(watchLines(watch)).toEqual(lines);
   const [{ watch }] = watches;
-  expect(watchLines({ ...watch, battery: null })).toEqual(["21:41", "Thu 24 Dec", "1 question", "3 cards"]);
+  expect(watchLines({ ...watch, battery: null })).toEqual(["21:41", "Thu 24 Dec", `${ICON.question}1 ${ICON.card}3`]);
   for (const { lines } of watches) expect(lightScore(render(lines, "corner"))).toBeLessThan(MAX_LIGHT);
+});
+
+it("fills the battery by its charge, and says the signs in words", () => {
+  const { watch } = watches[0];
+  const level = (battery: number) => ICON.battery.indexOf(watchLines({ ...watch, battery, show: { ...watch.show, time: false, date: false, waiting: false } })[0]);
+  expect([0, 1, 34, 35, 68, 69, 100].map(level)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+  expect(watchLines({ ...watch, battery: 64 }).map(inWords)).toEqual(["21:41", "Thu 24 Dec", "battery 2 of 3, questions 1, cards 3"]);
+  expect(inWords(`${ICON.nothing} ${ICON.noPhone}`)).toBe("nothing waits, no phone");
 });
 
 it("keeps the watch in the upper right, inside the round display", () => {
@@ -82,7 +90,7 @@ it("keeps the watch in the upper right, inside the round display", () => {
   // The SDK's own round layout keeps text 15 pixels from the edge.
   const outside = (lines: string[]) => [...render(lines, "corner")].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
   for (const { lines } of watches) expect(outside(lines)).toEqual([]);
-  expect(outside(["23:59", "Wed 30 Sep", "battery 100%", "99+ questions", "99+ cards"])).toEqual([]);
+  expect(outside(["23:59", "Wed 30 Sep", `${ICON.battery[3]} ${ICON.question}99+ ${ICON.card}99+`])).toEqual([]);
 });
 
 describe("against device/main.lua in the emulator", () => {

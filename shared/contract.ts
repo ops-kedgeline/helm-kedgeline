@@ -216,6 +216,32 @@ export function fit(text: string, max: number): string[] {
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** Pictograms on the watch: 7 rows of 8 dots, each dot 2 by 2 pixels. In a line of text each is one
+ *  character, as wide as a letter. device/main.lua holds the same dots. */
+export const ICON = { battery: ["\x01", "\x02", "\x03", "\x04"], question: "\x07", card: "\x08", nothing: "\x0b", noPhone: "\x0c" };
+export const ICONS: Record<string, string> = {
+  "\x01": "FE8283838382FE", // empty
+  "\x02": "FE82A3A3A382FE",
+  "\x03": "FE82B3B3B382FE",
+  "\x04": "FE82BBBBBB82FE", // full
+  [ICON.question]: "7C82BA827C3020",
+  [ICON.card]: "FEC6AA928282FE",
+  [ICON.nothing]: "00010284483000",
+  [ICON.noPhone]: "F09592959090F0",
+};
+
+/** How full the drawn battery is, from 0 to 3. Any charge at all shows. */
+const batteryIcon = (percent: number) => ICON.battery[Math.ceil(percent / 34)];
+
+/** A line of the watch in words, for those who can't see the picture. */
+export function inWords(line: string): string {
+  if (![...line].some((char) => char in ICONS)) return line;
+  const word = (char: string) =>
+    char === ICON.question ? "questions" : char === ICON.card ? "cards" : char === ICON.nothing ? "nothing waits" : char === ICON.noPhone ? "no phone"
+    : `battery ${ICON.battery.indexOf(char)} of 3`;
+  return line.split(" ").map((part) => `${word(part[0])} ${part.slice(1)}`.trim()).join(", ");
+}
+
 /** What the watch says. device/main.lua writes the same lines. */
 export function watchLines({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
   const at = new Date((utc + offset_min * 60) * 1000);
@@ -225,13 +251,15 @@ export function watchLines({ show, utc, offset_min, questions, cards, battery }:
     lines.push(`${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`);
   }
   if (show.date) lines.push(`${DAYS[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`);
-  if (show.battery && battery !== null) lines.push(`battery ${battery}%`);
+  const signs: string[] = [];
+  if (show.battery && battery !== null) signs.push(batteryIcon(battery));
   if (show.waiting) {
-    const count = (n: number, one: string, many: string) => `${n > 99 ? "99+" : n} ${n === 1 ? one : many}`;
-    if (questions > 0) lines.push(count(questions, "question", "questions"));
-    if (cards > 0) lines.push(count(cards, "card", "cards"));
-    if (questions + cards === 0) lines.push("nothing new");
+    const count = (n: number) => (n > 99 ? "99+" : n);
+    if (questions > 0) signs.push(ICON.question + count(questions));
+    if (cards > 0) signs.push(ICON.card + count(cards));
+    if (questions + cards === 0) signs.push(ICON.nothing);
   }
+  if (signs.length > 0) lines.push(signs.join(" "));
   return lines;
 }
 

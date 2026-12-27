@@ -1,4 +1,5 @@
 """The glasses as the tests see them: the emulator running device/main.lua."""
+import json
 import re
 import threading
 import time
@@ -15,6 +16,7 @@ ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
 MAX_LIGHT = 0.02  # a screen may use 2% of the light of an all-white one
 FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3)
+ICONS = {dots: name for name, dots in json.loads((ROOT / "shared/fixtures/icons.json").read_text(encoding="utf-8")).items()}
 ROWS = dict(time=True, date=True, battery=True, waiting=True, hours24=True)
 
 
@@ -57,7 +59,7 @@ class Glasses:
     def __init__(self, folder, press_after=None, **constants):
         (folder / "main.lua").write_text(main_lua(**constants), encoding="utf-8")
         self.printed = []
-        self.drawn = []  # every line of text, in order
+        self.drawn = []  # every line of text, in order, with its pictograms
         self.naps = 0  # frame.sleep() calls
         self.asleep = False  # in frame.standby()
         self.emu = HaloEmulator(folder, print_handler=self.printed.append)
@@ -79,9 +81,20 @@ class Glasses:
 
         def note_text(txt, x, y, color):
             self.drawn.append(txt)
+            self.line_x = x
             text(txt, x, y, color)
 
-        system._poll, system._wait_for_wake, display.text = count_nap, watch_standby, note_text
+        bitmap = display.bitmap
+
+        def note_icon(x, y, width, form, offset, data, options):
+            dots = data if isinstance(data, bytes) else data.encode("latin-1")
+            at = (x - self.line_x) // 16
+            line = self.drawn[-1]
+            assert line[at] == " ", "a pictogram is drawn over a letter"
+            self.drawn[-1] = line[:at] + ICONS[dots.hex().upper()] + line[at + 1:]
+            bitmap(x, y, width, form, offset, data, options)
+
+        system._poll, system._wait_for_wake, display.text, display.bitmap = count_nap, watch_standby, note_text, note_icon
         self.emu.start("main.lua")
         assert self.rests(), self.emu.get_error()
 

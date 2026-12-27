@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { WATCH_DEFAULT, offsetMinutes, watchLines } from "../../shared/contract.ts";
+import { ICON, WATCH_DEFAULT, offsetMinutes, watchLines } from "../../shared/contract.ts";
 import { HOUR, setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -23,7 +23,7 @@ test("the watch has the time and counts what waits, without using it up", async 
   assert.deepEqual([watch.questions, watch.cards, watch.battery], [1, 1, 64]);
   assert.deepEqual(watchLines(watch), ["12:30"], "only the time, until more is asked for");
   const all = { ...WATCH_DEFAULT, date: true, battery: true, waiting: true };
-  assert.deepEqual(watchLines({ ...watch, show: all }), ["12:30", "Thu 15 Jan", "battery 64%", "1 question", "1 card"]);
+  assert.deepEqual(watchLines({ ...watch, show: all }), ["12:30", "Thu 15 Jan", `${ICON.battery[2]} ${ICON.question}1 ${ICON.card}1`]);
   assert.equal((await t.glance()).card.id, ask.id, "a further press still finds it");
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });

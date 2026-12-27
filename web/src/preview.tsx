@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MAX_LIGHT } from "../../shared/contract.ts";
+import { MAX_LIGHT, inWords } from "../../shared/contract.ts";
 import { type Place, SIZE, lightScore, render } from "./render.ts";
 
 /** The glasses' round display with these lines on it, and what they cost in light. */
@@ -23,7 +23,7 @@ export function Preview({ lines, place = "middle" }: { lines: string[]; place?: 
   const over = light > MAX_LIGHT;
   return (
     <figure className="preview">
-      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={lines.length ? `Glasses show: ${lines.join(" / ")}` : "Glasses are dark"} />
+      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={lines.length ? `Glasses show: ${lines.map(inWords).join(" / ")}` : "Glasses are dark"} />
       <figcaption>
         <span className={over ? "problem" : undefined}>
           Light {(light * 100).toFixed(2)}% of {MAX_LIGHT * 100}% allowed{over && ". Too bright, use fewer or thinner letters."}

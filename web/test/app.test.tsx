@@ -498,12 +498,12 @@ describe("glasses", () => {
     await screen.findByRole("checkbox", { name: "Time" });
     expect(preview()).toMatch(/^Glasses show: \d\d:\d\d$/); // only the time, until you ask for more
     for (const name of ["Battery", "Questions and cards waiting"]) await user.click(screen.getByRole("checkbox", { name }));
-    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d \/ battery 64% \/ 1 card$/);
+    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d \/ battery 2 of 3, cards 1$/);
     await user.click(screen.getByRole("checkbox", { name: "Battery" }));
     await user.selectOptions(screen.getByLabelText("Clock"), "12");
     await user.selectOptions(screen.getByLabelText("Timezone"), "Asia/Tokyo");
     const there = new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
-    expect(preview()).toBe(`Glasses show: ${there} / 1 card`);
+    expect(preview()).toBe(`Glasses show: ${there} / cards 1`);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
     expect(mock.watch).toEqual({ time: true, hours24: false, date: false, battery: false, waiting: true, timezone: "Asia/Tokyo" });

@@ -22,6 +22,16 @@ local GREEN = 0x00FF00  -- one lit colour channel instead of white's three
 local COLS, LINE_H, CARD_LINES, ASK_LINES = 13, 22, 4, 3
 -- The watch sits in the upper right. The display is round, so its corners can't be used
 local LEFT, RIGHT, TOP = 24, 214, 56
+-- Pictograms, one character each in a line. The same dots as ICONS in shared/contract.ts
+local QUESTION, HELD, NOTHING, NO_PHONE = '\x07', '\x08', '\x0b', '\x0c'
+local ICONS = { -- first the battery, from empty to full
+    ['\x01'] = '\xFE\x82\x83\x83\x83\x82\xFE',
+    ['\x02'] = '\xFE\x82\xA3\xA3\xA3\x82\xFE',
+    ['\x03'] = '\xFE\x82\xB3\xB3\xB3\x82\xFE',
+    ['\x04'] = '\xFE\x82\xBB\xBB\xBB\x82\xFE',
+    [QUESTION] = '\x7C\x82\xBA\x82\x7C\x30\x20', [HELD] = '\xFE\xC6\xAA\x92\x82\x82\xFE',
+    [NOTHING] = '\x00\x01\x02\x84\x48\x30\x00', [NO_PHONE] = '\xF0\x95\x92\x95\x90\x90\xF0',
+}
 
 local CARD, ASK, WATCH, EVENT = 0x0a, 0x0b, 0x0c, 0x20 -- message codes
 local TIME, DATE, BATTERY, WAITING, HOURS24 = 1, 2, 4, 8, 16 -- what the watch shows
@@ -106,7 +116,11 @@ local function light_watch(lines)
     light_up()
     frame.display.set_font(0, 16, 1)
     for i, line in ipairs(lines) do
-        frame.display.text(line, math.max(LEFT, RIGHT - #line * 16), TOP + (i - 1) * LINE_H, GREEN)
+        local x, y = math.max(LEFT, RIGHT - #line * 16), TOP + (i - 1) * LINE_H
+        frame.display.text((line:gsub('%c', ' ')), x, y, GREEN)
+        for at, icon in line:gmatch('()(%c)') do -- 1 bit a dot, twice as large, in palette colour 10: green
+            frame.display.bitmap(x + (at - 1) * 16, y, 8, 2, 9, ICONS[icon], { x_scale = 2, y_scale = 2 })
+        end
     end
 end
 
@@ -160,8 +174,8 @@ end
 local DAYS = { [0] = 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' }
 local MONTHS = { 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' }
 
-local function count(n, one)
-    return (n > 99 and '99+' or n) .. ' ' .. one .. (n == 1 and '' or 's')
+local function count(n)
+    return n > 99 and '99+' or n
 end
 
 -- Same result as watchLines() in shared/contract.ts, for what is known so far
@@ -179,14 +193,16 @@ local function watch(battery)
     elseif show & TIME > 0 then
         lines[1] = '--:--' -- until the phone sets the clock, a press still lights something
     end
-    if show & BATTERY > 0 then lines[#lines + 1] = ('battery %d%%'):format(battery) end
+    local signs = {}
+    if show & BATTERY > 0 then signs[1] = string.char(1 + (battery + 33) // 34) end
     if not frame.bluetooth.is_connected() then
-        lines[#lines + 1] = 'no phone'
+        signs[#signs + 1] = NO_PHONE
     elseif show & WAITING > 0 and questions then
-        if questions > 0 then lines[#lines + 1] = count(questions, 'question') end
-        if cards > 0 then lines[#lines + 1] = count(cards, 'card') end
-        if questions + cards == 0 then lines[#lines + 1] = 'nothing new' end
+        if questions > 0 then signs[#signs + 1] = QUESTION .. count(questions) end
+        if cards > 0 then signs[#signs + 1] = HELD .. count(cards) end
+        if questions + cards == 0 then signs[#signs + 1] = NOTHING end
     end
+    if #signs > 0 then lines[#lines + 1] = table.concat(signs, ' ') end
     return lines
 end
 

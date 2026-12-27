@@ -8,6 +8,9 @@ from conftest import ROOT, ask, info, main_lua, wait_for
 
 from bridge.messages import encode_watch
 
+# The pictograms in a line of the watch, as in shared/contract.ts
+FULL, QUESTION, CARD, NOTHING, NO_PHONE = "\x04", "\x07", "\x08", "\x0b", "\x0c"
+
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 13
 
@@ -260,16 +263,16 @@ def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
     assert g.lit()
     assert g.draws("--:--"), "the time is not known before the first message"
     g.send_watch(cards=3)
-    assert g.draws("3 cards")
-    assert g.drawn == ["--:--", "21:41", "Thu 24 Dec", "battery 85%", "3 cards"]
+    assert g.draws(f"{FULL} {CARD}3")
+    assert g.drawn == ["--:--", "21:41", "Thu 24 Dec", f"{FULL} {CARD}3"]
     assert g.rests()
     g.drawn.clear()
     g.press()
-    assert g.draws("battery 85%")
-    assert g.drawn == ["21:41", "Thu 24 Dec", "battery 85%"], "its own clock, but no old counts"
+    assert g.draws(FULL)
+    assert g.drawn == ["21:41", "Thu 24 Dec", FULL], "its own clock, but no old counts"
     g.send_watch(hours24=False, date=False, battery=False, offset_min=-330)
-    assert g.draws("nothing new")
-    assert g.drawn[3:] == ["4:11", "nothing new"]
+    assert g.draws(NOTHING)
+    assert g.drawn[3:] == ["4:11", NOTHING]
     assert g.rests()
     assert g.said == ["watch 85", "watch 85"], "looking at the time asks for nothing else"
 
@@ -278,8 +281,8 @@ def test_the_watch_without_a_phone(glasses):
     g = glasses()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.draws("no phone")
-    assert g.drawn == ["--:--", "no phone"]
+    assert g.draws(NO_PHONE)
+    assert g.drawn == ["--:--", NO_PHONE]
     time.sleep(1.6)
     g.press()
     assert g.rests(timeout=0.5), "no last card, and nobody to ask"
@@ -292,11 +295,11 @@ def test_light_budget_of_the_watch(glasses):
     g.press()
     assert g.says("watch 100")
     g.send_watch(questions=100, cards=100, utc=1798189710)  # 09:08
-    assert g.draws("99+ cards")
+    assert g.draws(f"{FULL} {QUESTION}99+ {CARD}99+")
     time.sleep(0.05)
     g.save("watch_fullest")
     g.send_watch(questions=1)
-    assert g.draws("1 question")
+    assert g.draws(f"{FULL} {QUESTION}1")
     time.sleep(0.05)
     g.save("watch")
 
@@ -356,7 +359,7 @@ def test_nothing_to_show_stays_dark(glasses):
     g.look(cards=1)
     assert g.says("glance")
     assert g.rests()
-    assert g.drawn[-1] == "1 card"
+    assert g.drawn[-1].endswith(f"{CARD}1")
 
 
 def test_a_second_press_when_nothing_waits_shows_the_last_card_without_asking(glasses):
@@ -375,7 +378,7 @@ def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     assert g.rests()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.draws("no phone")
+    assert g.draws(NO_PHONE)
     time.sleep(1.6)
     g.press()
     assert g.draws("Hi", timeout=1)

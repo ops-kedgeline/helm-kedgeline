@@ -18,9 +18,7 @@
     "lines": [
       "21:41",
       "Thu 24 Dec",
-      "battery 85%",
-      "1 question",
-      "3 cards"
+      "\u0004 \u00071 \b3"
     ]
   },
   {
@@ -42,8 +40,7 @@
     "lines": [
       "21:41",
       "Thu 24 Dec",
-      "battery 85%",
-      "nothing new"
+      "\u0004 \u000b"
     ]
   },
   {
@@ -65,8 +62,7 @@
     "lines": [
       "4:41",
       "Thu 24 Dec",
-      "battery 85%",
-      "2 questions"
+      "\u0004 \u00072"
     ]
   },
   {
@@ -88,8 +84,7 @@
     "lines": [
       "12:07",
       "Fri 1 Jan",
-      "battery 7%",
-      "nothing new"
+      "\u0002 \u000b"
     ]
   },
   {
@@ -111,8 +106,7 @@
     "lines": [
       "00:05",
       "Wed 1 Mar",
-      "battery 85%",
-      "1 card"
+      "\u0004 \b1"
     ]
   },
   {
@@ -134,9 +128,7 @@
     "lines": [
       "23:59",
       "Sat 28 Feb",
-      "battery 100%",
-      "99+ questions",
-      "99+ cards"
+      "\u0004 \u000799+ \b99+"
     ]
   },
   {
@@ -176,7 +168,7 @@
       "battery": 85
     },
     "lines": [
-      "99 cards"
+      "\b99"
     ]
   },
   {
@@ -197,7 +189,7 @@
     },
     "lines": [
       "Thu 24 Dec",
-      "battery 85%"
+      "\u0004"
     ]
   }
 ]
