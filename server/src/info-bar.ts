@@ -1,5 +1,5 @@
 // The row at the top of the glasses: time, battery, and how many cards wait. It is no card, and no module.
-import { type Controls, INFO_BAR_DEFAULT, INPUTS, type InfoBarData, type InfoBarSettings, isTap, offsetMinutes } from "../../shared/contract.ts";
+import { canTalk, type Controls, INFO_BAR_DEFAULT, INPUTS, type InfoBarData, type InfoBarSettings, isTap, offsetMinutes } from "../../shared/contract.ts";
 import { QUESTION } from "./cards.ts";
 import { writeLog } from "./log.ts";
 import { type State, type Turns, switches } from "./turns.ts";
@@ -33,7 +33,7 @@ export class InfoBar {
 
   /** For glasses that are lit. It only counts what waits: that stays waiting, and nothing is logged. */
   now(reported?: number): Promise<InfoBarData> {
-    return this.#turns.locked(async ({ sql, now, state }) => {
+    return this.#turns.locked(async ({ sql, now, state, on }) => {
       const battery = reported ?? state.battery;
       await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
       const { rows } = await sql.query<{ questions: number; cards: number }>(
@@ -42,8 +42,7 @@ export class InfoBar {
          from cards where status = 'held' or (${QUESTION} and status = 'delivered')`,
       );
       const show = { ...INFO_BAR_DEFAULT, ...state.info_bar };
-      const { agents, todo } = switches(state);
-      return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: agents || todo, controls: controlsNow(state) };
+      return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: canTalk(on), controls: controlsNow(state) };
     });
   }
 }

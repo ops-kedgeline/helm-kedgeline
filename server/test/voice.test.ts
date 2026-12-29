@@ -25,7 +25,7 @@ test("the word that opens the to-do list", async () => {
   const t = await setup();
   await t.flip("todo", true);
   for (const text of ["todo", "Todo.", "to-do", "To do", "todos", "to-dos", "to dos", "todo list please"]) assert.deepEqual(await shown(t, text), ["Nothing to do"], text);
-  for (const text of ["to", "to dog", "today", "tomato", "helm", "?!"]) assert.deepEqual(await shown(t, text), [HINT], text);
+  for (const text of ["to", "to dog", "tomato", "helm", "?!"]) assert.deepEqual(await shown(t, text), [HINT], text);
   assert.equal(await shown(t, "helm todo"), null, "that is for the agents");
 });
 

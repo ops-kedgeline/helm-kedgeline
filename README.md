@@ -20,9 +20,10 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **You choose the controls.** Press, hold, press twice, or tap the frame once, twice or three times. Decide in the web app what each one does. Taps start switched off.
 - **You can talk back.** Hold the button and say "helm" and then your message, or hold it on a card to reply to that card. For now you type what you would say; the microphone comes later.
 - **It keeps your to-dos.** Hold the button and say "todo", and your list lights up. Press to scroll when it is long. Hold the button there to have your agent add something or cross it off.
+- **It knows your day.** Say "today" and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
 - **It has a small agent of its own.** Give the server a DeepSeek key and it answers short questions and looks after your to-dos, with a daily limit so it stays cheap. Or leave it off and use your own agent.
 - **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you, and see what hosting costs.
-- **You decide what's on.** Agents, the to-do list and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
+- **You decide what's on.** Agents, the to-do list, the calendar and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
 - **You can rehearse everything.** The simulator has practice glasses that show exactly what the real ones would, and a card and a question to send them. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
@@ -36,7 +37,7 @@ agents, webhooks  →  server  →  bridge  →  glasses
 
 The server collects cards and decides which ones may light up. The bridge carries them to the glasses, and your answer back. For now the bridge runs on your computer, with the emulated glasses. Real glasses and an iPhone app come next.
 
-Everything that shows up on the glasses is a card: up to ten lines of text on a screen, and options if there is something to choose. It stays lit for as long as it takes to read. The to-do list, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
+Everything that shows up on the glasses is a card: up to ten lines of text on a screen, and options if there is something to choose. It stays lit for as long as it takes to read. The to-do list, the calendar, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
 
 ## Try it
 
@@ -109,6 +110,7 @@ curl "http://localhost:8787/v1/responses/next?source=my-script&wait=25" -H "Auth
 The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Postgres.
 
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
+- **Calendar:** set `ICLOUD_ACCOUNT` to your Apple Account's email address and `ICLOUD_PASSWORD` to an app-specific password from [account.apple.com](https://account.apple.com), then switch it on under **Config**.
 - **Web app:** import the repo in Vercel with `web` as the root directory. Set `VITE_API_URL` to the server's address, `API_TOKEN` to the server's token, and `LOGIN_EMAIL` and `LOGIN_PASSWORD` to what you want to sign in with.
 - **On/off button:** the web app can switch the server on and off, and the server turns itself off when you stop using it. Set `FLY_APP` and `FLY_API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
 

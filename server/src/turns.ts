@@ -33,18 +33,19 @@ export class Turns {
   readonly db: Db;
   readonly clock: () => Date;
   readonly changes = new Changes();
-  readonly helperReady: boolean;
+  readonly missing: Partial<Record<Feature, string>>;
 
-  /** `helperReady`: there is a key for Helm's own agent. Without it that switch counts as off. */
-  constructor(db: Db, clock: () => Date, helperReady = false) {
+  /** `missing`: what can't be switched on, and why. Those switches count as off. */
+  constructor(db: Db, clock: () => Date, missing: Turns["missing"] = {}) {
     this.db = db;
     this.clock = clock;
-    this.helperReady = helperReady;
+    this.missing = missing;
   }
 
   on(state: Pick<State, "features">): Features {
     const on = switches(state);
-    return { ...on, helper: on.helper && this.helperReady };
+    for (const feature in this.missing) on[feature as Feature] = false;
+    return on;
   }
 
   /**

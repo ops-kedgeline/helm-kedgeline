@@ -76,7 +76,7 @@ test("refuses empty, long and misplaced words, and all of them while agents are 
   assert.equal((await t.device("GET", "/v1/responses/next?source=a")).status, 401);
   await t.flip("agents", false);
   const refused = await t.say("Hi");
-  assert.deepEqual([refused.status, refused.body.error], [403, "Agents and to-dos are switched off in Helm."]);
+  assert.deepEqual([refused.status, refused.body.error], [403, "Everything that listens is switched off in Helm."]);
   assert.equal((await t.api("GET", "/v1/responses/next?source=a")).status, 403);
   assert.equal((await t.device("POST", "/v1/device/info-bar", {})).body.talk, false);
 });

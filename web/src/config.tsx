@@ -6,6 +6,7 @@ import type { ServerState } from "./server-state.ts";
 
 const ABOUT: [Feature, string][] = [
   ["todo", "Hold the button and say “todo” to see your list. Off: the list is kept, but out of reach."],
+  ["calendar", "Hold the button and say “today” to see what is left of today, and then tomorrow, from your iCloud calendars. Helm only reads them. If you speak about it, the events go to your agent."],
   ["helper", "Answers what you say, in place of other agents. Works only while Agents is on. Your words, and the card or list you were at, are sent to DeepSeek. It uses only their cheapest model, and stops for the day at a set limit."],
   ["agents", `Claude and other agents can send cards, ask you questions, and hear you: hold the button and start with “${WAKE_WORD}”, or hold on a card to reply. Off: they are turned away, and nobody hears you.`],
   ["taps", "Tap the side of the glasses once, twice or three times. You choose what each does under Glasses. A knock can count as a tap."],

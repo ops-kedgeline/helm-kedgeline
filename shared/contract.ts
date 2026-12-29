@@ -20,7 +20,7 @@ export type Status =
   | "dropped"; // the gate threw it away; kept in history
 
 /** Whoever puts cards on the screen. Each has a class in server/src/modules/ and a switch in FEATURES. */
-export const MODULES = ["agents", "webhooks", "todo", "helper"] as const;
+export const MODULES = ["agents", "webhooks", "todo", "calendar", "helper"] as const;
 export type ModuleId = (typeof MODULES)[number];
 
 /** What a module publishes. With options it is a question, and stays open until it is answered. */
@@ -97,7 +97,7 @@ export interface Response {
   option: string | null; // chosen
   text: string | null; // spoken
   card: Pick<Card, "id" | "module" | "source" | "text" | "body"> | null; // null = something new
-  context: unknown; // the card's. For the to-do list: TodoContext
+  context: unknown; // the card's. For the to-do list TodoContext, for the calendar CalendarContext
 }
 export const WORDS_MAX = 500; // characters in one go
 
@@ -146,7 +146,7 @@ export interface InfoBarSettings {
 export const INFO_BAR_DEFAULT: InfoBarSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, todo: false, helper: false, taps: false };
+export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, helper: false, taps: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
@@ -158,7 +158,7 @@ export interface InfoBarData {
   questions: number; // open ones a further press can bring up
   cards: number; // held for the next look
   battery: number | null; // as last reported; the glasses use their own reading
-  talk: boolean; // speaking is possible: agents or the to-do list are on
+  talk: boolean; // speaking is possible, see canTalk
   controls: Controls; // what counts now: taps do nothing while they are switched off
 }
 
@@ -187,8 +187,21 @@ export interface TodoContext {
   todos: Pick<Todo, "id" | "text">[]; // the list when the wearer spoke
   on: string[]; // the ids on the page they were at
 }
-/** As much of the to-do list as fits on the glasses. */
-export interface TodoPage {
+
+/** Something in the wearer's calendar. */
+export interface CalendarEvent {
+  title: string;
+  start: string; // ISO 8601, UTC. All day: just the date
+  end: string; // the same. All day: the day after the last
+  all_day: boolean;
+}
+/** What comes with a response from the calendar. */
+export interface CalendarContext {
+  events: CalendarEvent[]; // on the page they were at
+}
+
+/** As much of a list as fits on the glasses. */
+export interface ListPage {
   text: string; // the lines, as they are shown
   ids: string[]; // the items on it
 }
@@ -197,9 +210,15 @@ export const TODO_LINES = 4; // for one item
 export const TODO_MAX = 60; // characters
 export const TODOS_MAX = 30;
 
-/** The list as pages with as many whole items as fit. Lines are filled up with spaces, because the glasses centre them. */
-export function todoPages(todos: Todo[]): TodoPage[] {
-  const items = todos.map(({ id, text }) => ({ id, lines: wrap(text, TODO_COLS).map((line, i) => (i ? "  " : "- ") + line) }));
+export const todoPages = (todos: Todo[]): ListPage[] =>
+  todos.length ? listPages(todos.map(({ id, text }) => ({ id, lines: listItem("- ", text) }))) : [{ text: "Nothing to do", ids: [] }];
+
+/** The lines of an item, with those after the first in line with its text. */
+export const listItem = (mark: string, text: string, max = Infinity): string[] =>
+  fit(text, max, END_COLS - mark.length).map((line, i) => (i ? " ".repeat(mark.length) : mark) + line);
+
+/** A list as pages with as many whole items as fit. Lines are filled up with spaces, because the glasses centre them. */
+export function listPages(items: { id: string; lines: string[] }[]): ListPage[] {
   const all = items.reduce((sum, { lines }) => sum + lines.length, 0) <= PAGE_LINES;
   const pages: { lines: string[]; ids: string[] }[] = [];
   for (const { id, lines } of items) {
@@ -208,7 +227,6 @@ export function todoPages(todos: Todo[]): TodoPage[] {
     page.lines.push(...lines);
     page.ids.push(id);
   }
-  if (!pages.length) return [{ text: "Nothing to do", ids: [] }];
   return pages.map(({ lines, ids }, i) => {
     const width = Math.max(...lines.map((line) => line.length));
     return { text: [...lines.map((line) => line.padEnd(width)), ...(all ? [] : [`${i + 1}/${pages.length}`])].join("\n"), ids };
@@ -222,6 +240,17 @@ export const WAKE_WORD = "helm";
 export function afterWakeWord(text: string): string | null {
   const [, first = "", rest = ""] = /^[^\p{L}\p{N}]*([\p{L}\p{N}'-]+)[\s\p{P}]*([^]*)$/u.exec(text.trim()) ?? [];
   return first.toLowerCase() === WAKE_WORD && rest ? rest : null;
+}
+
+/** The words that open a module. */
+const COMMANDS = { todo: "todo", calendar: "today" } as const;
+const commands = (on: Features) => Object.entries(COMMANDS).flatMap(([module, word]) => (on[module as Feature] ? [`"${word}"`] : []));
+/** Whether anything listens to the wearer. */
+export const canTalk = (on: Features): boolean => on.agents || commands(on).length > 0;
+/** What the wearer could have said, naming only what is on. */
+export function sayHint(on: Features): string {
+  const words = commands(on).join(" or ");
+  return on.agents ? `Say "${WAKE_WORD}" first${words && `, or ${words}`}` : `Say ${words}`;
 }
 
 /** Helm's own agent, and what it has used. Counts are as DeepSeek reports them. */
@@ -358,11 +387,11 @@ export function wrap(text: string, width?: number): string[] {
 }
 
 /** Wrap and cut to max lines, ending in ".." when something was cut. */
-export function fit(text: string, max: number): string[] {
-  const lines = wrap(text);
+export function fit(text: string, max: number, width?: number): string[] {
+  const lines = wrap(text, width);
   if (lines.length <= max) return lines;
   const kept = lines.slice(0, max);
-  kept[max - 1] = kept[max - 1].slice(0, room(max - 1) - 2) + "..";
+  kept[max - 1] = kept[max - 1].slice(0, (width ?? room(max - 1)) - 2) + "..";
   return kept;
 }
 

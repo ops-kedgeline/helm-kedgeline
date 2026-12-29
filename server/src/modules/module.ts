@@ -30,6 +30,8 @@ export interface Module {
   readonly id: ModuleId;
   /** What the wearer says to open it, with no card on the screen. */
   readonly opensOn?: RegExp;
+  /** Fetches from elsewhere what that card needs. Before the turn, because everything else waits during one. Never throws. */
+  prepare?(): Promise<void>;
   /** The card for that. */
   open?(turn: Turn): Promise<Draft>;
   /** Takes the wearer's response. A card it returns is shown right away. False = nobody is there to take it. */

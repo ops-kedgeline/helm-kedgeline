@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { type Card, type DeviceEvent, type EventReply, type ModuleId, type ScreenCard, WAKE_WORD, afterWakeWord, isQuestion, toScreen, wrap } from "../../shared/contract.ts";
+import { type Card, type DeviceEvent, type EventReply, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, sayHint, toScreen, wrap } from "../../shared/contract.ts";
 import { type CardRow, QUESTION, findCard, isOpen, toCard } from "./cards.ts";
 import type { Sql } from "./db.ts";
 import { decide } from "./gate.ts";
@@ -115,10 +115,11 @@ export class Screen {
   }
 
   /** What happened on the glasses. `drill`: the web app plays them. */
-  event(event: DeviceEvent, drill = false): Promise<EventReply> {
+  async event(event: DeviceEvent, drill = false): Promise<EventReply> {
+    if (event.type === "said" && !event.card_id) await this.#opened(event.text)?.prepare?.();
     return this.#turns.changing(async (turn): Promise<EventReply> => {
       const { sql, now, on } = turn;
-      if (event.type === "said" && !on.agents && !on.todo) throw new HTTPException(403, { message: "Agents and to-dos are switched off in Helm." });
+      if (event.type === "said" && !canTalk(on)) throw new HTTPException(403, { message: "Everything that listens is switched off in Helm." });
       if (!(await isNewEvent(sql, now, "event", event.event_id))) {
         return { ...(await firstReply<EventReply | null>(sql, "event", event.event_id)), applied: false };
       }
@@ -215,7 +216,7 @@ export class Screen {
       await writeLog(sql, now, { what: reply === false ? "unheard" : "said", card, note: reply === false ? event.text : text, drill });
       return reply === false ? note("Agents are off") : reply;
     }
-    const module = said === null ? [...this.#modules.values()].find(({ opensOn }) => opensOn?.test(event.text)) : undefined;
+    const module = this.#opened(event.text);
     if (module?.open && on[module.id]) {
       await writeLog(sql, now, { what: "command", note: event.text, drill });
       return this.#shown(turn, module.id, await module.open(turn));
@@ -226,9 +227,15 @@ export class Screen {
       return undefined;
     }
     await writeLog(sql, now, { what: "unheard", note: event.text, drill });
-    if (module) return note(`${NAMES[module.id]} are off`);
+    if (module) return note(OFF[module.id]!);
     if (said !== null) return note("Agents are off");
-    return note(!on.agents ? 'Say "todo"' : `Say "${WAKE_WORD}" first${on.todo ? ', or "todo"' : ""}`);
+    return note(sayHint(on));
+  }
+
+  /** The module that these words open. After the wake word they are for the agents. */
+  #opened(text: string): Module | undefined {
+    if (afterWakeWord(text) !== null) return undefined;
+    return [...this.#modules.values()].find(({ opensOn }) => opensOn?.test(text));
   }
 
   /** Closes the question. False if it was closed already. */
@@ -256,7 +263,7 @@ export class Screen {
   }
 }
 
-const NAMES: Record<ModuleId, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-dos", helper: "Agents" };
+const OFF: Partial<Record<ModuleId, string>> = { todo: "To-dos are off", calendar: "The calendar is off" };
 const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], options: [], rows: [], confirm: false, loops: false });
 
 /** Nothing is lost silently: text that was cut goes above the publisher's own details. */

@@ -13,6 +13,7 @@ import { readBody, readJson, readQuery } from "./input.ts";
 import { readLog } from "./log.ts";
 import { AgentsModule } from "./modules/agents.ts";
 import { HelperModule } from "./modules/helper.ts";
+import { CalendarModule } from "./modules/calendar.ts";
 import { TodoModule } from "./modules/todo.ts";
 import { WebhooksModule } from "./modules/webhooks.ts";
 import { Photos } from "./photos.ts";
@@ -31,12 +32,17 @@ export interface AppOptions {
   idle?: Idle;
   /** Makes Helm's own agent, when there is a key for it. Tests bring a pretend one. */
   makeHelper?: typeof createHelper;
+  /** For the calendar. Tests bring a pretend iCloud. */
+  fetch?: typeof globalThis.fetch;
 }
 
 /** The whole HTTP API, without opening a port. */
-export function createApp({ db, config, clock, idle, makeHelper = createHelper }: AppOptions): Hono {
+export function createApp({ db, config, clock, idle, makeHelper = createHelper, fetch }: AppOptions): Hono {
   const key = config.deepseekKey;
-  const turns = new Turns(db, clock, Boolean(key));
+  const turns = new Turns(db, clock, {
+    ...(!key && { helper: "Helm's own agent needs a DeepSeek key in the server's settings first." }),
+    ...(!config.icloud && { calendar: "The calendar needs your Apple Account and an app-specific password in the server's settings first." }),
+  });
   const infoBar = new InfoBar(turns);
   const settings = new Settings(turns);
   const photos = new Photos(turns);
@@ -44,10 +50,12 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper }
   const screen = new Screen(turns, responses);
 
   const todo = new TodoModule(turns, responses);
+  const calendar = new CalendarModule({ turns, responses, login: config.icloud, fetch });
   const webhooks = new WebhooksModule(turns, responses, screen);
   const helper = new HelperModule({ turns, responses, screen, todo, key, makeHelper });
-  for (const module of [todo, webhooks, helper, new AgentsModule(responses)]) screen.add(module);
+  for (const module of [todo, calendar, webhooks, helper, new AgentsModule(responses)]) screen.add(module);
   helper.wake(); // something may have been said before the server stopped
+  void calendar.prepare(); // so that the first look is quick
 
   const takeEvent = async (c: Context, drill: boolean) => {
     const event = await readBody(c, Event);
@@ -92,6 +100,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper }
     const { feature, on } = await readBody(c, Switch);
     const features = await settings.switch(feature, on);
     if (on) helper.wake();
+    if (on) void calendar.prepare();
     return c.json(features);
   });
   api.get("/hooks", async (c) => c.json({ hooks: await webhooks.list() }));

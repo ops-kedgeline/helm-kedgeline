@@ -29,9 +29,8 @@ export class Settings {
   /** Pressing a switch that is already there changes nothing. It wakes agents that wait. */
   switch(feature: Feature, on: boolean): Promise<Features> {
     return this.#turns.changing(async ({ sql, now, state, on: before }) => {
-      if (feature === "helper" && on && !this.#turns.helperReady) {
-        throw new HTTPException(409, { message: "Helm's own agent needs a DeepSeek key in the server's settings first." });
-      }
+      const missing = this.#turns.missing[feature];
+      if (on && missing) throw new HTTPException(409, { message: missing });
       if (before[feature] === on) return before;
       const features = { ...state.features, [feature]: on };
       await sql.query("update state set features = $1 where id = 1", [JSON.stringify(features)]);

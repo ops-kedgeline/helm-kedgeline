@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Card, type Features, type ScreenCard, WAKE_WORD, WORDS_MAX, isQuestion } from "../../shared/contract.ts";
+import { type Card, FEATURES, type Features, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
 import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
@@ -188,8 +188,8 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     void take(press(screen, kind, talk));
   }
 
-  const { agents = true, todo = false } = features ?? {};
-  const talk = agents || todo;
+  const { agents, todo, calendar } = features ?? FEATURES;
+  const talk = canTalk(features ?? FEATURES);
   const replying = screen.on === "talk" && Boolean(screen.from?.card.id);
   const hint =
     said ? said
@@ -205,7 +205,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       ].filter(Boolean).join(" ")
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
-  const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list"].filter(Boolean).join(", or ");
+  const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list", calendar && "“today” for your calendar"].filter(Boolean).join(", or ");
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>

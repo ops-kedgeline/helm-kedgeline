@@ -51,6 +51,9 @@ test("is off by default and refuses nonsense", () => {
   assert.equal(loadConfig({ ...tokens, DEEPSEEK_API_KEY: "" }).deepseekKey, undefined);
   assert.equal(loadConfig({ ...tokens, DEEPSEEK_API_KEY: " key\n" }).deepseekKey, "key");
   assert.throws(() => loadConfig({ ...tokens, DEEPSEEK_API_KEY: "se\ncret" }), (error: Error) => /DEEPSEEK_API_KEY/.test(error.message) && !error.message.includes("cret"));
+  assert.equal(loadConfig({ ...tokens, ICLOUD_ACCOUNT: "", ICLOUD_PASSWORD: "" }).icloud, undefined);
+  assert.deepEqual(loadConfig({ ...tokens, ICLOUD_ACCOUNT: "me@example.com ", ICLOUD_PASSWORD: "abcd-efgh\n" }).icloud, { user: "me@example.com", password: "abcd-efgh" });
+  assert.throws(() => loadConfig({ ...tokens, ICLOUD_PASSWORD: "abcd-efgh" }), (error: Error) => /ICLOUD_ACCOUNT/.test(error.message) && !error.message.includes("abcd"));
   for (const bad of ["0", "-1", "five", "99999999"]) assert.throws(() => loadConfig({ ...tokens, HELM_IDLE_OFF_MIN: bad }), /HELM_IDLE_OFF_MIN/);
 });
 

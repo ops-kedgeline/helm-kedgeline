@@ -70,7 +70,7 @@ export function day(iso: string): string {
 }
 
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", helper: "Helm's own agent", taps: "Taps on the frame" };
+export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", calendar: "Calendar", helper: "Helm's own agent", taps: "Taps on the frame" };
 
 export const INPUT_NAMES: Record<Input, string> = { press: "Press", hold: "Hold", double_press: "Press twice", tap: "Tap", double_tap: "Tap twice", triple_tap: "Tap three times" };
 

@@ -1,8 +1,11 @@
+import type { Login } from "./icloud.ts";
+
 export interface Config {
   apiToken: string;
   deviceToken: string;
   webOrigins: string[];
   deepseekKey?: string; // for Helm's own agent, which is off without it
+  icloud?: Login; // for the calendar, the same
 }
 
 type Env = Record<string, string | undefined>;
@@ -27,7 +30,11 @@ export function loadConfig(env: Env): Config & { dev: boolean; port: number; dat
   // Checked here because fetch would quote a malformed key in its own error.
   if (deepseekKey && !/^[\x21-\x7e]+$/.test(deepseekKey)) throw new Error("DEEPSEEK_API_KEY has characters that are not allowed.");
 
+  const user = env.ICLOUD_ACCOUNT?.trim();
+  const password = env.ICLOUD_PASSWORD?.trim();
+  if (Boolean(user) !== Boolean(password)) throw new Error("Set both ICLOUD_ACCOUNT and ICLOUD_PASSWORD, or neither.");
+
   const origins = env.WEB_ORIGINS || (dev ? "http://localhost:5173,http://127.0.0.1:5173" : "");
   const webOrigins = origins.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
-  return { dev, port, databaseUrl: env.DATABASE_URL || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey };
+  return { dev, port, databaseUrl: env.DATABASE_URL || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey, icloud: user && password ? { user, password } : undefined };
 }

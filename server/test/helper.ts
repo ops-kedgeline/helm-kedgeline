@@ -4,6 +4,7 @@ import pg from "pg";
 import type { Card, Response, ScreenCard, Todo } from "../../shared/contract.ts";
 import { createApp, type AppOptions } from "../src/app.ts";
 import { openDatabase } from "../src/db.ts";
+import type { Login } from "../src/icloud.ts";
 
 export const API = "api-token";
 export const DEVICE = "device-token";
@@ -31,7 +32,7 @@ const db = await testDatabase();
 after(() => db.close());
 
 /** A fresh app with an empty database and a clock that only moves when told to. `makeHelper` comes with a key. */
-export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOptions["makeHelper"]) {
+export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOptions["makeHelper"], calendar?: { icloud: Login; fetch: typeof fetch }) {
   await db.query("delete from cards");
   await db.query("delete from hooks");
   await db.query("delete from log");
@@ -46,9 +47,10 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   let now = new Date(start).getTime();
   const app = createApp({
     db,
-    config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB], deepseekKey: makeHelper && KEY },
+    config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB], deepseekKey: makeHelper && KEY, icloud: calendar?.icloud },
     clock: () => new Date(now),
     makeHelper,
+    fetch: calendar?.fetch,
   });
 
   const call = (token: string) => async (method: string, path: string, body?: unknown) => {

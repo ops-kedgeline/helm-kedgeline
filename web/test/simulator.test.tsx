@@ -201,6 +201,27 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(mock.log.filter((entry) => entry.drill).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["command", "To-do!"]]);
 });
 
+it("shows the calendar after “today”", async () => {
+  await wear();
+  await tap("Speak");
+  say("Today");
+  await tap("Next");
+  expect(shows()).toMatch(/ \/ The calendar is off$/);
+  mock.features = { ...mock.features, calendar: true };
+  mock.agenda = ["14:00 Dentist\n1/2", "09:00 Standup\n2/2"];
+  await tap("Back");
+  await later(POLL_MS);
+  await tap("Speak");
+  expect(lens().getByText(/^Type “helm” and then your message, or “today” for your calendar\./)).toBeTruthy();
+  say("today?");
+  await tap("Next");
+  expect(shows()).toMatch(/ \/ 14:00 Dentist \/ 1\/2$/);
+  await tap("Next");
+  expect(shows()).toMatch(/ \/ 09:00 Standup \/ 2\/2$/);
+  await tap("Back");
+  expect(shows()).toBe("Glasses are dark");
+});
+
 it("has just Next, Speak and Back, whatever the real glasses are set to", async () => {
   mock.features = { ...mock.features, taps: true };
   mock.infoBar = { ...mock.infoBar, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
@@ -224,7 +245,7 @@ it("says why nothing happened, and hints only at what is on", async () => {
   await tap("Speak");
   say("Good morning");
   await tap("Next");
-  expect(shows()).toMatch(/ \/ Say "helm" first, or \/ "todo"$/);
+  expect(shows()).toMatch(/ \/ Say "helm" first$/);
   expect(lens().getByText("Next to go past it. Speak to try again.")).toBeTruthy();
   await tap("Next");
   expect(shows()).toBe("Glasses are dark");
