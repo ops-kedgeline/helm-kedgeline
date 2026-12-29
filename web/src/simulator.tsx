@@ -6,6 +6,8 @@ import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, h
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
+const TEST_CARD = "Storm warning for tonight. The harbour master asks every crew to take the sails down before eight, double the mooring lines and tie up all loose rope on deck. High water is at 23:40.";
+const TEST_QUESTION = "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?";
 const WAIT_S = 10;
 const RETRY_MS = 5_000;
 interface Props {
@@ -55,8 +57,8 @@ function TestCards({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }
     <section aria-labelledby="test">
       <h2 id="test">Send a test</h2>
       <div className="actions">
-        <button disabled={busy} onClick={() => test("Site is down since 9:40")}>Card</button>
-        <button disabled={busy} onClick={() => test("Build 42 passed. Ship it?", ["Ship it", "Wait"])}>Question</button>
+        <button disabled={busy} onClick={() => test(TEST_CARD)}>Card</button>
+        <button disabled={busy} onClick={() => test(TEST_QUESTION, ["Ship it", "Wait", "Ask later"])}>Question</button>
       </div>
       {problem && <p role="alert" className="problem">{problem}</p>}
     </section>

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ASK_LINES, CARD_LINES, CARD_PAGES, COLS, OPTION_MAX, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, isQuestion, wrap, type Card } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, CARD_PAGES, COLS, END_COLS, OPTION_MAX, PAGE_LINES, TODO_COLS, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, isQuestion, wrap, type Card } from "../../shared/contract.ts";
 import { HelmError, type HelmClient, type NewCard } from "./client.ts";
 
 const POLL_S = 25; // the API's longest wait
@@ -65,7 +65,7 @@ export function createHelmMcpServer(client: HelmClient): McpServer {
       title: "Show a card on the glasses",
       description: `Put a short piece of information in front of the wearer. Use ask_user when you need an answer.
 
-Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 16 words, but shorter is better, for example "Deploy done. 0 errors, 4m 12s". Up to ${CARD_LINES * CARD_PAGES} lines become pages the wearer has to go through, so put details in body instead. Beyond that the text is cut.
+The screen holds ${PAGE_LINES} ${LINE_RULE}. That is about 35 words, all read at one look. Shorter is still better, for example "Deploy done. 0 errors, 4m 12s". Longer text gets up to ${CARD_PAGES} pages the wearer has to go through, so put details in body instead. Beyond that the text is cut.
 
 Lighting the glasses costs battery. Send one short card at the end, not several along the way, and skip anything the wearer would not miss.
 
@@ -74,7 +74,7 @@ The wearer's rules decide what happens, so read the status in the result:
 - held: waits until the wearer next looks. This is normal and not a failure. Do not send it again or raise the urgency to get past it.
 - dropped: the rules said not to show it. It stays in the history. Do not send it again.`,
       inputSchema: {
-        text: z.string().min(1).describe(`What the glasses show, best at most ${CARD_LINES} lines of ${COLS} characters`),
+        text: z.string().min(1).describe(`What the glasses show, best at most ${PAGE_LINES * END_COLS} characters`),
         source: common.source,
         body: common.body,
         urgency: z.enum(["low", "normal", "high"]).default("normal").describe("high asks to light the glasses now: only for something the wearer must act on soon. normal and low usually wait for the next look."),
@@ -86,11 +86,11 @@ The wearer's rules decide what happens, so read the status in the result:
     },
     async (input, { signal }) => {
       const card = await client.createCard(input, signal);
-      const cut = wrap(toAscii(input.text)).length > CARD_LINES * CARD_PAGES;
+      const cut = wrap(toAscii(input.text)).length > CARD_LINES;
       const sentences = [describeCard(card)];
       if (card.repeats > 0) sentences.push("It was merged into an earlier card with the same dedupe_key.");
       if (cut) {
-        sentences.push(`The text was too long for ${CARD_LINES * CARD_PAGES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
+        sentences.push(`The text was too long for ${CARD_LINES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
         sentences.push("The full text is in the web app.");
       }
       return reply(sentences.join(" "), { id: card.id, status: card.status, gate_reason: card.gate_reason, shown_text: card.text, cut });
@@ -279,7 +279,7 @@ reply_to is the card it was about, so the message continues that conversation. W
       title: "Read or change the to-do list",
       description: `The wearer's to-do list, after your change if you give one. Each line of the result is an id and a text. Remove what is done. Retries are safe.`,
       inputSchema: {
-        add: z.array(z.string()).optional().describe(`Texts of at most ${TODO_MAX} characters and ${TODO_LINES} lines of ${COLS - 2}. The list holds ${TODOS_MAX}`),
+        add: z.array(z.string()).optional().describe(`Texts of at most ${TODO_MAX} characters and ${TODO_LINES} lines of ${TODO_COLS}. The list holds ${TODOS_MAX}`),
         remove: z.array(z.string()).optional().describe("Ids"),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

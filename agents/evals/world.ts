@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { HelmClient } from "../../mcp/src/client.ts";
 import { createHelmMcpServer } from "../../mcp/src/server.ts";
-import { CARD_LINES, CARD_PAGES, fit, isQuestion, toAscii, type Card, type Status, type Todo } from "../../shared/contract.ts";
+import { CARD_LINES, fit, isQuestion, toAscii, type Card, type Status, type Todo } from "../../shared/contract.ts";
 import type { Tool } from "../src/agent.ts";
 
 export type Wearer =
@@ -57,7 +57,7 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
         return settle(card);
       }
       const key = input.dedupe_key && `card/${input.source}/${input.dedupe_key}`;
-      const text = fit(toAscii(input.text), CARD_LINES * CARD_PAGES).join("\n");
+      const text = fit(toAscii(input.text), CARD_LINES).join("\n");
       const old = key && keys.get(key);
       if (old) return Object.assign(old, { text, repeats: old.repeats + 1 });
       const card = add(text, input, input.urgency === "high" && cardStatus === "held" ? "queued" : cardStatus);

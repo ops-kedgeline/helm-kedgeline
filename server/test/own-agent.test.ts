@@ -84,7 +84,7 @@ test("is woken at the start, by a message, and by a switch, but not by other eve
 
 test("its cards and to-dos follow the same rules as everyone's", async () => {
   const t = await withAgent();
-  await t.store.say("It is\0 late \ud800" + " word".repeat(60));
+  await t.store.say("It is\0 late \ud800" + " word".repeat(120));
   const card = await t.read((await t.next())!.id!);
   assert.equal(card.module, "helper");
   assert.deepEqual([card.source, card.urgency, card.status], ["Helm", "high", "queued"]);

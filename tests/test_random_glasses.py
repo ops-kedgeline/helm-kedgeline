@@ -8,10 +8,11 @@ from simulator import SimulatedGlasses
 
 from bridge.messages import encode, encode_info_bar
 
-CARD_S, ASK_S, BAR_S, GLANCE_S, HOLD_S, TALK_S, HALF_HOUR_S, CLICK_S, LATE_S = 4, 8, 4, 3, 1, 30, 5, 0.4, 1.5  # as in device/main.lua
+CARD_S, ASK_S, BAR_S, GLANCE_S, HOLD_S, TALK_S, HALF_HOUR_S, CLICK_S, LATE_S, READ = 4, 8, 4, 3, 1, 30, 5, 0.4, 1.5, 20  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
+texts = st.text("abcdefghij @\n", min_size=1, max_size=250)  # up to more than a page
 option_lists = st.lists(st.text("ABCDEFGHIJK", min_size=1, max_size=11), min_size=2, max_size=3, unique=True)
 gaps = st.sampled_from([0, 0.05, 0.1, 0.35, 0.95, 1.05, 2, 3.95, 4.05, 7.95, 8.05, 30])
 kinds = st.sampled_from(["single", "single", "long", "long", "long", "double"])
@@ -19,8 +20,8 @@ questions = st.tuples(st.just("ask"), words, option_lists, st.booleans())
 actions = st.one_of(
     st.tuples(st.just("press"), kinds),
     questions,
-    st.tuples(st.just("card"), words),
-    st.tuples(st.just("page"), st.lists(st.text("klmnop -", min_size=1, max_size=20), min_size=1, max_size=8)),
+    st.tuples(st.just("card"), texts),
+    st.tuples(st.just("page"), st.lists(st.text("klmnop -", min_size=1, max_size=20), min_size=1, max_size=10)),
     st.tuples(st.just("bar"), st.integers(0, 2), st.integers(0, 2)),
     st.tuples(st.just("again")),  # the bridge sends its last packet once more
     st.tuples(st.just("move")),
@@ -71,6 +72,11 @@ def shows_ask(lit):
     return any(line.startswith("> ") for line in lit.lines)
 
 
+def marked(lit):
+    """The option at the mark, when the light went out."""
+    return [line.rstrip() for line in lit.lines if line.startswith("> ")][-1]
+
+
 def shows_page(lit):
     return bool(lit.lines) and set(lit.lines[-1]) <= set("klmnop -")
 
@@ -107,7 +113,7 @@ def test_any_order_of_events(sequence, loses_wake):
         if words[0] == "answer":  # only by long presses, and only for what the wearer saw
             chosen = options[words[2]]
             assert len(longs) >= (2 if confirm else 1)
-            assert lit.lines[-3:] == ["Send?", chosen, "hold = yes"] if confirm else lit.lines[-1] == f"> {chosen}"
+            assert lit.lines[-3:] == ["Send?", chosen, "hold = yes"] if confirm else marked(lit) == f"> {chosen}"
         elif words[0] == "later":
             assert any(kind != "long" for _, kind in lit.presses) or confirm and longs
 
@@ -125,6 +131,7 @@ def test_any_order_of_events(sequence, loses_wake):
         last_press = max([lit.start, *(at for at, _ in lit.presses)])
         talks = "press = send" in lit.lines
         time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) else HALF_HOUR_S if lit.chimes else CARD_S
+        time_lit = max(time_lit, 0 if shows_ask(lit) else len("\n".join(lit.lines)) / READ)  # no question here is that long
         assert lit.end - last_press <= time_lit + SLACK
         held = not lit.lines and after and "press = send" in after.lines  # the press that woke Halo began a message
         if not talks and not held and not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):

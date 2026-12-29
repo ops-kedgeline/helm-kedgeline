@@ -55,7 +55,7 @@ def test_a_card_that_comes_during_a_press_is_not_skipped(kind, before):
 
 def test_a_question_that_comes_during_a_press_starts_at_its_first_option():
     glasses, _ = halo((10, CARD), (11, "single"), (11.2, QUESTION))
-    assert glasses.lit[-1].lines == ["Deploy now?", "> Yes"]
+    assert glasses.lit[-1].lines == ["Deploy now?", "> Yes", "  No "]
 
 
 def test_a_press_as_soon_as_a_card_is_there_goes_past_it():

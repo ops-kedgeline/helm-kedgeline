@@ -99,10 +99,12 @@ def shows(bridge, *lines):
 def test_say_todo_scroll_and_reply_to_a_page(server, bridge):
     switch_on(server, "todo")
     halo = bridge.emulator
-    texts = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in"]
+    texts = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in",
+             "Paint the name on the bow again"]
     todos = call(f"{server}/v1/todos", {"add": texts})["todos"]
-    first = ["- Ask the harbour", "  master about our", "  berth", "- Buy rope for the", "  anchor and a new", "  lantern", "1/2"]
-    second = ["- Mend the sail", "  before the storm", "  comes in", "2/2"]
+    first = ["- Ask the harbour", "  master about our", "  berth", "- Buy rope for the", "  anchor and a new", "  lantern",
+             "- Mend the sail", "  before the storm", "  comes in", "1/2"]
+    second = ["- Paint the name on", "  the bow again", "2/2"]
     halo.inject_button_single()
     say(bridge, "Todo.")
     for page in first, second, first:
@@ -119,7 +121,7 @@ def test_say_todo_scroll_and_reply_to_a_page(server, bridge):
     say(bridge, "This one is done")
     message = call(f"{server}/v1/responses/next?source=agent&wait=5")["response"]
     assert (message["text"], message["card"]["module"]) == ("This one is done", "todo")
-    assert message["context"] == {"todos": [{"id": t["id"], "text": t["text"]} for t in todos], "on": [todos[2]["id"]]}
+    assert message["context"] == {"todos": [{"id": t["id"], "text": t["text"]} for t in todos], "on": [todos[3]["id"]]}
     assert wait_for(lambda: dark(halo))
     entries = call(f"{server}/v1/log")["entries"]
     assert [e["note"] for e in entries if e["what"] in ("command", "said")] == ["This one is done", "Todo."]
@@ -178,10 +180,10 @@ def test_an_agent_gets_the_answer_with_its_own_context(server, bridge):
     """Without waiting for it, as a connector would."""
     asked = {"text": "Tea is ready", "options": ["OK", "Again"], "source": "kettle", "context": {"minutes": 5}}
     call(f"{server}/v1/cards", asked)
-    assert shows(bridge, "Tea is ready", "> OK")
+    assert shows(bridge, "Tea is ready", "> OK", "  Again")
     time.sleep(1.5)
     bridge.emulator.inject_button_single()
-    assert shows(bridge, "> Again")
+    assert shows(bridge, "  OK", "> Again")
     bridge.emulator.inject_button_long()
     response = call(f"{server}/v1/responses/next?source=kettle&wait=5")["response"]
     assert (response["option"], response["text"], response["context"]) == ("Again", None, {"minutes": 5})
@@ -189,9 +191,10 @@ def test_an_agent_gets_the_answer_with_its_own_context(server, bridge):
 
 
 def test_a_long_card_goes_on_with_the_next_press(server, bridge):
-    text = "The storm comes in from the west tonight. Take the sails down before eight, and tie up every loose rope on deck."
+    text = ("The storm comes in from the west tonight. Take the sails down before eight, double the mooring lines, and tie up every loose rope on deck. "
+            "High water is at twenty to twelve, so the last boat goes ashore at eleven. The cook keeps the soup warm until then.")
     call(f"{server}/v1/cards", {"text": text, "source": "weather", "urgency": "high"})
-    assert shows(bridge, "The storm comes in", "from the west", "tonight. Take the", "sails down before", "1/2"), bridge.wearer.lines
+    assert shows(bridge, "at twenty to twelve, so", "the last boat goes", "1/2"), bridge.wearer.lines
     time.sleep(1.5)
     bridge.emulator.inject_button_single()
-    assert shows(bridge, "eight, and tie up", "every loose rope on", "deck.", "2/2"), bridge.wearer.lines
+    assert shows(bridge, "ashore at eleven.", "The cook keeps the soup", "warm until then.", "2/2"), bridge.wearer.lines

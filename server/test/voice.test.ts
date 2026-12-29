@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { LIST_LINES, COLS, type EventReply, type Todo, TODO_LINES, TODO_MAX, WAKE_WORD, afterWakeWord, todoPages, wrap } from "../../shared/contract.ts";
+import { END_COLS, PAGE_LINES, TODO_COLS, type EventReply, type Todo, TODO_LINES, TODO_MAX, WAKE_WORD, afterWakeWord, todoPages, wrap } from "../../shared/contract.ts";
 import { setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -33,14 +33,14 @@ test("todoPages: as many whole items on a page as fit", () => {
   const list = (...texts: string[]): Todo[] => texts.map((text, i) => ({ id: `${i}`, text, created_at: "" }));
   assert.deepEqual(todoPages([]), NOTHING);
   assert.deepEqual(todoPages(list("Call the dentist about Tuesday", "Milk")), [{ text: "- Call the dentist\n  about Tuesday   \n- Milk            ", ids: ["0", "1"] }]);
-  const full = list(..."abcdefgh");
-  assert.deepEqual(todoPages(full).map(({ ids }) => ids.length), [8], "a full page needs no number");
-  assert.deepEqual(todoPages([...full, ...list("i")]).map(({ text }) => text.split("\n").at(-1)), ["1/2", "2/2"]);
+  const full = list(..."abcdefghij");
+  assert.deepEqual(todoPages(full).map(({ ids }) => ids.length), [10], "a full page needs no number");
+  assert.deepEqual(todoPages([...full, ...list("k")]).map(({ text }) => text.split("\n").at(-1)), ["1/2", "2/2"]);
   const long = "x".repeat(TODO_MAX);
   const pages = todoPages(list("a", "b", "c", "d", long, long, long));
-  assert.deepEqual(pages.map(({ ids }) => ids.join("")), ["0123", "4", "5", "6"], "no item is split");
-  for (const { text } of pages) assert.ok(text.split("\n").length <= LIST_LINES && text.split("\n").every((line) => line.length <= COLS));
-  assert.equal(wrap(long, COLS - 2).length, TODO_LINES);
+  assert.deepEqual(pages.map(({ ids }) => ids.join("")), ["01234", "56"], "no item is split");
+  for (const { text } of pages) assert.ok(text.split("\n").length <= PAGE_LINES && text.split("\n").every((line) => line.length <= END_COLS));
+  assert.equal(wrap(long, TODO_COLS).length, TODO_LINES);
 });
 
 test("on the bar: agents after the wake word, the list after todo, and a note for the rest", async () => {
@@ -83,17 +83,17 @@ test("in the list everything goes to an agent, with the list and the items on th
   assert.deepEqual((await t.say("todo", { card_id: card.id })).body, { applied: true }, "about a card, no word is a command");
   assert.deepEqual([(await t.heard("test"))!.text, await t.heard("test")], ["todo", null]);
 
-  const todos = await t.todos({ add: Array.from({ length: 10 }, (_, i) => `Item ${i}`) });
+  const todos = await t.todos({ add: Array.from({ length: 12 }, (_, i) => `Item ${i}`) });
   const list = todos.map(({ id, text }) => ({ id, text }));
   const { id, pages } = (await t.say("todo")).body.card;
   assert.equal(pages.length, 2);
   assert.deepEqual((await t.say("Helm, this is done", { card_id: id, page: 1 })).body, { applied: true });
   const second = await t.heard();
-  assert.deepEqual([second!.text, second!.card!.module, second!.context], ["this is done", "todo", { todos: list, on: list.slice(7).map(({ id }) => id) }]);
+  assert.deepEqual([second!.text, second!.card!.module, second!.context], ["this is done", "todo", { todos: list, on: list.slice(9).map(({ id }) => id) }]);
 
   await t.todos({ remove: [list[0].id] });
   await t.say("and now?", { card_id: id });
-  assert.deepEqual((await t.heard())!.context, { todos: list.slice(1), on: list.slice(1, 7).map(({ id }) => id) }, "an item that is gone is on no page");
+  assert.deepEqual((await t.heard())!.context, { todos: list.slice(1), on: list.slice(1, 9).map(({ id }) => id) }, "an item that is gone is on no page");
   await t.say("nowhere", { card_id: id, page: 9 });
   assert.deepEqual(((await t.heard())!.context as any).on, []);
   await t.flip("todo", false);

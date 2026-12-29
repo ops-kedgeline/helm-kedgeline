@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { ASK_LINES, CARD_LINES, CARD_PAGES, OPTION_MAX, fit, wrap, type Card, type Photo, type Response, type Status, type Todo } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, wrap, type Card, type Photo, type Response, type Status, type Todo } from "../../shared/contract.ts";
 
 export const TOKEN = "test-token-3f9a";
 
@@ -58,12 +58,12 @@ export async function startFakeApi() {
       const { options = [], idempotency_key, dedupe_key, source } = input;
       if (idempotency_key && keys.has(idempotency_key)) return [200, cards.get(keys.get(idempotency_key)!)];
       if (options.length) {
-        if (wrap(input.text).length > ASK_LINES) return [422, { error: "The question needs more than 3 lines." }];
+        if (wrap(input.text).length > ASK_LINES) return [422, { error: `The question needs more than ${ASK_LINES} lines.` }];
         if (options.some((option: string) => option.length > OPTION_MAX)) return [422, { error: "An option is too long." }];
         if (source === "refused") return [422, { error: `This source is not allowed ${TOKEN}.` }];
       }
       const old = cards.get(keys.get(`${source}/${dedupe_key}`) ?? "");
-      const text = options.length ? wrap(input.text).join("\n") : fit(input.text, CARD_LINES * CARD_PAGES).join("\n");
+      const text = options.length ? wrap(input.text).join("\n") : fit(input.text, CARD_LINES).join("\n");
       if (old) return [200, Object.assign(old, { text, repeats: old.repeats + 1 })];
       const card = add(input, text);
       if (dedupe_key) keys.set(`${source}/${dedupe_key}`, card.id);

@@ -99,9 +99,9 @@ def send_and_check(server, wearer, news_may_repeat=False):
     wait_for(lambda: len(set(wearer.saw)) >= 6)  # the last card may still be lit
     time.sleep(1)
     if news_may_repeat:
-        saw = re.findall(r"News \d|Question \d > Yes", " ".join(wearer.saw))  # one may have replaced another while lit
+        saw = re.findall(r"News \d|Question \d > Yes No", " ".join(wearer.saw))  # one may have replaced another while lit
         wearer.saw = [s for n, s in enumerate(saw) if s[0] == "Q" or s not in saw[:n]]
-    assert sorted(wearer.saw) == sorted([f"News {n}" for n in range(3)] + [f"Question {n} > Yes" for n in range(3)])
+    assert sorted(wearer.saw) == sorted([f"News {n}" for n in range(3)] + [f"Question {n} > Yes No" for n in range(3)])
 
 
 def test_requests_and_replies_get_lost(server, impatient):
@@ -114,7 +114,8 @@ def test_requests_and_replies_get_lost(server, impatient):
     assert network.happened["refuse"] >= 3 and network.happened["lose the reply"] >= 3, network.happened
 
 
-TODOS = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in"]
+TODOS = ["Ask the harbour master about our berth", "Buy rope for the anchor and a new lantern", "Mend the sail before the storm comes in",
+         "Paint the name on the bow again"]
 
 
 def say_todo(server, bridge):
@@ -189,12 +190,12 @@ def test_the_server_dies_while_a_question_is_open(server):
         server.kill()
         time.sleep(1.2)  # the hold must begin after the screen was lit
         bridge.emulator.inject_button_long()  # answered while there is no server
-        assert wait_for(lambda: wearer.saw == ["Ship it? > Yes"], 5)
+        assert wait_for(lambda: wearer.saw == ["Ship it? > Yes No"], 5)
         server.start()
         assert wait_for(lambda: status() == "answered", 40)
         assert tool(server.url, "check_answer", id=ask["id"])["answer"] == "Yes"
         time.sleep(1)
-        assert wearer.saw == ["Ship it? > Yes"]
+        assert wearer.saw == ["Ship it? > Yes No"]
 
 
 def test_the_bridge_starts_before_the_server(tmp_path, impatient):

@@ -228,14 +228,14 @@ def test_packets_match_the_contract():
     assert encode(7, info("Hi")) == b"\x0a\x00\x04\x07\x04Hi"
     assert encode(255, ask("Ship it?", "yes", "no", confirm=True)) == b"\x0a\x00\x11\xff\x01Ship it?\x1fyes\x1fno"
     assert encode(255, ask("Ship it?", "yes"))[4] == 0
-    assert len(encode(1, card("x" * 500, options=["y" * 50] * 3))) <= 200
-    assert len(encode(1, card("\u00e9" * 500))) <= 200
+    assert len(encode(1, card("x" * 500, options=["y" * 50] * 3))) <= 240
+    assert len(encode(1, card("\u00e9" * 500))) <= 240
     long = card("one", "two")
     assert [encode(1, long, n)[4:] for n in (0, 1)] == [b"\x06one", b"\x00two"], "keep the first, and more follows"
     assert [encode(1, todos("one", "two"), n)[4:] for n in (0, 1)] == [b"\x02one", b"\x02two"], "goes round, and is not kept"
     assert encode(1, note("Agents are off"))[4] == 0
-    full = page(*["x" * 20] * 8)
-    assert encode(7, full)[5:].decode() == full["pages"][0], "eight full lines are not cut"
+    full = page(*["x" * 20] + ["x" * 23] * 8 + ["x" * 20])
+    assert encode(7, full)[5:].decode() == full["pages"][0], "ten full lines are not cut"
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
     assert encode_info_bar(info_bar(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x1b\x3e1798148490 -300 1 3 123000"
     assert encode_info_bar(info_bar(controls={"press": "speak", "hold": "back", "double_press": "none", "tap": "next", "double_tap": "back", "triple_tap": "speak"})).endswith(b" 230132")
@@ -642,6 +642,17 @@ def test_a_card_that_crossed_with_the_wearers_hold_gets_its_time_after_it(server
     link.say("hush 0")
     assert wait_for(lambda: cards[1]["status"] == "delivered")
     assert link.sent[1][0] - done >= 0.4  # CARD_LIT_S
+
+
+def test_a_full_screen_gets_the_time_to_read_it(server, run, monkeypatch):
+    monkeypatch.setattr(relay_module, "READ", 100)
+    link = run(ScriptedLink(got))
+    full = server.add("x" * 150)
+    after = server.add("Two")
+    assert wait_for(lambda: full["status"] == "delivered")
+    shown = link.sent[0][0]
+    assert wait_for(lambda: after["status"] == "delivered")
+    assert link.sent[1][0] - shown >= 2.4, "150 characters, and a second for the way there"
 
 
 # The whole way: server, bridge, emulator ---------------------------------------

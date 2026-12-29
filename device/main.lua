@@ -18,6 +18,7 @@
 
 local CARD_S = 4        -- how long a card stays lit
 local ASK_S = 8         -- how long an ask, or a card with more pages, waits for a press
+local READ = 20         -- characters read in a second. What takes longer than these two to read stays lit until then
 local BAR_S = 4         -- how long the info bar stays lit after a press
 local HALF_HOUR_S = 5   -- how long it stays lit at a full or half hour
 local TALK_S = 30       -- how long the wearer can speak
@@ -31,7 +32,7 @@ local WAKE_S = 1        -- the press that woke Halo is reported this soon after 
 local BRIGHTNESS = 25   -- percent; Halo's default is 50. Tune on real glasses
 local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone decides
 local INK = 9           -- palette colour 9 + 1, green: one lit colour channel instead of white's three
-local COLS, LINE_H, CARD_LINES = 20, 16, 4
+local COLS, LINE_H, PAGE_LINES = 20, 16, 10 -- the round display holds 20 on the narrowest of these lines
 -- The info bar: the time at the very top, and in one row below it the battery and what waits. Their
 -- places from the top. Cards never reach up to where it ends
 local ROWS, BAR_END = { 18, 32 }, 42
@@ -130,7 +131,7 @@ local function input_for(kind, other)
     end
 end
 
--- Only for iPhone notifications: the lines of cards come ready. Same result as fit() in shared/contract.ts
+-- Only for iPhone notifications: the lines of cards come ready
 local function fit(text, max)
     local lines = {}
     for paragraph in text:gmatch('[^\n]+') do
@@ -281,28 +282,40 @@ local function talk(seq)
     return false
 end
 
+-- Long enough to read all of a message, and at least `least`
+local function time_for(message, least)
+    return math.max(least, (message.size or 0) / READ)
+end
+
 -- These two return 'single' if the wearer wants to go on
 local function show_card(card)
     local key
     if card.keep then last = card end
     repeat
         light(card.lines)
-        key = wait_here((card.more or #card.lines > CARD_LINES) and ASK_S or CARD_S)
+        key = wait_here(time_for(card, card.more and ASK_S or CARD_S))
     until key ~= 'long' or show & TALK == 0 or not talk(card.seq or 0)
     return key == 'single' and key or nil
 end
 
 local function show_ask(ask)
     local lines = ask.lines
-    local row, choice, key = #lines + 1, 1, nil
-    lines[row] = '> ' .. ask.options[choice]
+    local first, choice, wide, key = #lines + 1, 1, 0, nil
+    for _, option in ipairs(ask.options) do wide = math.max(wide, #option) end
+    -- Every option has a line. They are filled up with spaces, so that they begin below each other
+    local function mark()
+        for i, option in ipairs(ask.options) do
+            lines[first + i - 1] = (i == choice and '> ' or '  ') .. option .. (' '):rep(wide - #option)
+        end
+    end
+    mark()
     light(lines)
     while true do
-        key = wait_here(ASK_S)
+        key = wait_here(time_for(ask, ASK_S))
         if key == 'single' and choice < #ask.options then
             choice = choice + 1
-            lines[row] = '> ' .. ask.options[choice]
-            if lit_at then draw(lines, row) else light(lines) end -- a late one brings the light back
+            mark()
+            if lit_at then draw(lines, first) else light(lines) end -- a late one brings the light back
         elseif key == 'long' and ask.confirm then
             light({ 'Send?', ask.options[choice], input_for('long') .. ' = yes' })
             key = wait_here(ASK_S) or 'later'
@@ -371,7 +384,7 @@ end
 frame.bluetooth.receive_callback(function(data)
     local code, size = data:byte(1), #data - 3
     if size < 1 or data:byte(2) * 256 + data:byte(3) ~= size then return end
-    local message = { seq = data:byte(4) }
+    local message = { seq = data:byte(4), size = size - 2 }
     if code == CARD and size > 2 then -- a page of it, as lines that fit, and the options
         local flags, text, options = data:byte(5), data:sub(6):match('^([^\x1f]*)(.*)$')
         message.confirm, message.more, message.keep = flags & CONFIRM > 0, flags & MORE > 0, flags & KEEP > 0
@@ -517,7 +530,7 @@ while true do
         be_lit()
         by_itself = false
     elseif notice then
-        pending, notice = { lines = fit(notice, CARD_LINES), keep = true }, nil
+        pending, notice = { lines = fit(notice, PAGE_LINES), keep = true }, nil
     elseif uids[1] then
         fetch_notification()
     else

@@ -14,9 +14,9 @@ FULL, MAIL, NO_PHONE, MIC = "\x01", "\x08", "\x0c", "\x7f"
 
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 20
-# A full page as the server makes it: 8 lines, filled up with spaces to the longest
+# A full page as the server makes it: 10 lines, filled up with spaces to the longest
 FULL_PAGE = ["- Ask the harbour ", "  master about our", "  berth           ", "- Buy rope for the", "  anchor and a new",
-             "  lantern         ", "- Mend the sail   ", "1/3"]
+             "  lantern         ", "- Mend the sail   ", "- Oil the wheel   ", "- Count the ropes ", "1/3"]
 
 
 # Battery ---------------------------------------------------------------------
@@ -37,7 +37,7 @@ def test_dark_and_asleep_at_rest_and_through_head_movement(glasses):
 def test_real_times(glasses):
     """With the numbers as they are in the file: 4 s for a card, 8 s for an ask."""
     g = glasses(CARD_S=4, ASK_S=8)
-    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
+    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1, READ=20)
     for seq, shown, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
         g.show(seq, shown)
         start = time.monotonic()
@@ -45,15 +45,24 @@ def test_real_times(glasses):
         assert seconds - 0.5 < time.monotonic() - start < seconds + 2
 
 
+@pytest.mark.parametrize("shown", [card("x" * 20 + "\n" + "y" * 129), ask("x" * 140, "yes", "no")])
+def test_a_full_screen_stays_lit_until_it_is_read(glasses, shown):
+    g = glasses(READ=50)  # 150 characters or a few less, at 50 in a second
+    g.show(1, shown)
+    start = time.monotonic()
+    assert g.rests(timeout=6)
+    assert 2.3 < time.monotonic() - start < 4
+
+
 @pytest.mark.parametrize(
     "name, shown",
     [
         ("card", info("Meeting moved to 3pm, room 4")),
-        ("card_fullest", info(f"{W} " * 6)),
+        ("card_fullest", info(f"{W} " * 10)),
         ("card_four_lines", info("3 new\ndeploy ok\nPR 12 merged\nrain at 4pm")),
         ("page_full", page(*FULL_PAGE)),
         ("ask", ask("Build 42 passed. Ship it?", "yes", "no")),
-        ("ask_fullest", ask(f"{W} {W} {W}", "W" * 11, "no")),
+        ("ask_fullest", ask(f"{W} " * 7, "W" * 11, "no", "later")),
     ],
 )
 def test_picture_of_a_card(glasses, name, shown):
@@ -185,6 +194,15 @@ def test_single_goes_through_the_options_and_long_answers(glasses, options):
         assert len(g.said) == 3  # awake, got, and how it ended
 
 
+def test_all_options_are_there_and_the_mark_moves(glasses):
+    g = glasses(ASK_S=5)
+    g.show(1, ask("Ship it?", "Ship it", "Wait"))
+    assert g.drawn == ["Ship it?", "> Ship it", "  Wait   "]
+    g.press()
+    assert g.draws("> Wait")
+    assert g.drawn[3:] == ["  Ship it", "> Wait   "], "as wide as before, and the question is not drawn again"
+
+
 def test_double_is_later(glasses):
     g = glasses()
     g.show(1, ask("Ship it?", "yes", "no"))
@@ -237,7 +255,7 @@ def test_back_from_the_confirm_screen_to_the_same_choice(glasses, back):
     assert g.draws("hold = yes")
     g.press(back)
     assert g.draws("> no")
-    assert g.drawn[-2:] == ["Delete it?", "> no"]
+    assert g.drawn[-3:] == ["Delete it?", "  yes", "> no "]
     assert len(g.said) == 2, "nothing is decided yet"
     g.hold()
     assert g.draws("hold = yes")
@@ -690,7 +708,7 @@ def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_aft
     g.send(1, ask("Ship it?", "yes", "no"))
     assert g.draws("> yes")
     time.sleep(2)
-    assert g.drawn == ["Ship it?", "> yes"]
+    assert g.drawn == ["Ship it?", "> yes", "  no "]
     assert g.said == ["bar 85", "got 1 85"]
     g.press()  # and the next press counts
     assert g.draws("> no")

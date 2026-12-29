@@ -3,8 +3,8 @@
 **Your agents, on your glasses.** An AI agent has a question. It lights up on your smart glasses, you hold one button to answer, and the agent carries on.
 
 <p>
-  <img src="web/test/reference/ask-3-lines.png" width="240" alt="On the glasses: Build 42 passed. Ship it? Ship it is selected">
-  <img src="web/test/reference/ask-second-option.png" width="240" alt="On the glasses: Delete the old backups? Keep is selected">
+  <img src="web/test/reference/ask-full.png" width="240" alt="On the glasses: Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it? Below are Ship it, Wait and Ask later, and Ship it is selected">
+  <img src="web/test/reference/card-full.png" width="240" alt="On the glasses: a storm warning of nine lines that fills the round screen">
   <img src="web/test/reference/bar-full.png" width="240" alt="On the glasses: 21:41 at the top, and below it a battery with 85 and an envelope with 4">
 </p>
 
@@ -12,9 +12,9 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 
 ## What it does
 
-- **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
+- **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice. You see the question and every option at once.
 - **Anything can send a card.** Your own scripts and services can, with one request to the API.
-- **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button. A long message comes in pages.
+- **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button. About 35 words fit on the screen at once, and only a longer message comes in pages.
 - **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
 - **It keeps the half hours.** The same bar also lights up by itself for 5 seconds at every full and half hour. You can switch that off.
 - **You choose the controls.** Press, hold, press twice, or tap the frame once, twice or three times. Decide in the web app what each one does. Taps start switched off.
@@ -36,7 +36,7 @@ agents, webhooks  →  server  →  bridge  →  glasses
 
 The server collects cards and decides which ones may light up. The bridge carries them to the glasses, and your answer back. For now the bridge runs on your computer, with the emulated glasses. Real glasses and an iPhone app come next.
 
-Everything that shows up on the glasses is a card: a few lines of text, and options if there is something to choose. The to-do list, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
+Everything that shows up on the glasses is a card: up to ten lines of text on a screen, and options if there is something to choose. It stays lit for as long as it takes to read. The to-do list, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
 
 ## Try it
 

@@ -6,6 +6,12 @@ export const SIZE = 256;
 const LINE_HEIGHT = 16;
 const ROWS = [18, 32]; // where the bar's two rows go, from the top
 
+/** All of them, with a mark at the chosen one. Filled up with spaces, so that they begin below each other. */
+export function optionLines(options: string[], chosen: number): string[] {
+  const wide = Math.max(...options.map((option) => option.length));
+  return options.map((option, i) => (i === chosen ? "> " : "  ") + option.padEnd(wide));
+}
+
 /** `hint` says what sends it. The glasses name the press that is set to do so, a hold at first. */
 export function confirmLines(option: string, hint = "hold = yes"): string[] {
   return ["Send?", option, hint];

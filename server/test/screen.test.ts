@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { CARD_LINES, isQuestion, pagesOf, toScreen, type Card } from "../../shared/contract.ts";
+import { PAGE_LINES, isQuestion, pagesOf, toScreen, type Card } from "../../shared/contract.ts";
 import type { Module, Reaction } from "../src/modules/module.ts";
 import { Responses } from "../src/responses.ts";
 import { Screen } from "../src/screen.ts";
@@ -59,11 +59,12 @@ test("a module that fails leaves the question open, so that the glasses can send
 
 test("long text has pages with a number, a question never does", async () => {
   const t = await setup();
-  const long = await t.card({ text: "a\nb\nc\nd\ne", urgency: "high" });
-  assert.deepEqual(pagesOf(long), ["a\nb\nc\nd\n1/2", "e\n2/2"]);
+  const long = await t.card({ text: [..."abcdefghijk"].join("\n"), urgency: "high" });
+  assert.deepEqual(pagesOf(long), ["a\nb\nc\nd\ne\nf\ng\nh\ni\n1/2", "j\nk\n2/2"]);
   assert.deepEqual((await t.next())!.pages, pagesOf(long));
-  assert.deepEqual(pagesOf(await t.card({ text: "a\nb\nc\nd" })), ["a\nb\nc\nd"], "a full page needs no number");
-  assert.equal(CARD_LINES, 4);
+  const full = [..."abcdefghij"].join("\n");
+  assert.deepEqual(pagesOf(await t.card({ text: full })), [full], "a full page needs no number");
+  assert.equal([..."abcdefghij"].length, PAGE_LINES);
   const own = { ...long, pages: ["one", "two"] } as Card;
   assert.deepEqual([toScreen(own).pages, toScreen(own).loops, toScreen(long).loops], [["one", "two"], true, false]);
   assert.deepEqual([isQuestion(long), isQuestion(await t.ask())], [false, true]);

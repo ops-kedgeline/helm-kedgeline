@@ -66,7 +66,7 @@ def test_without_taps_a_knock_costs_no_time():
 def test_taps_go_through_a_question_but_never_answer_it():
     for question in (QUESTION, CONFIRM):
         glasses, said = halo({"tap": "speak", "double_tap": "next"}, (10, question), (12, "tap"), (14, "double_tap"), (16, "tap"))
-        assert lit_after(glasses, 9)[0].lines[-1] == "> No"
+        assert lit_after(glasses, 9)[0].lines[-2:] == ["  Yes", "> No "]
         assert said == [("timeout", question[3])]
     glasses, said = halo({"tap": "speak"}, (10, CONFIRM), (12, "hold"), (14, "tap"))
     assert said == [("later", 3)], "nor confirm it"

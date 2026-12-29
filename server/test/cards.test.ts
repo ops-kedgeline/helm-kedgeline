@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARD_LINES, CARD_PAGES, wrap } from "../../shared/contract.ts";
+import { CARD_LINES, wrap } from "../../shared/contract.ts";
 import { createApp } from "../src/app.ts";
 import type { Db } from "../src/db.ts";
 import { API, DEVICE, MINUTE, SECOND, setup, WEB } from "./helper.ts";
@@ -10,9 +10,9 @@ test("card text is made to fit, and the full text is kept", async () => {
   const short = await t.card({ text: "  Caf\u00e9   is open \n\n now " });
   assert.deepEqual([short.text, short.body], ["Cafe is open\nnow", null]);
 
-  const long = "one two three four five six seven eight nine ten ".repeat(6).trim();
+  const long = "one two three four five six seven eight nine ten ".repeat(14).trim();
   const cut = await t.card({ text: long });
-  assert.equal(wrap(cut.text).length, CARD_LINES * CARD_PAGES);
+  assert.equal(wrap(cut.text).length, CARD_LINES);
   assert.match(cut.text, /\.\.$/);
   assert.equal(cut.body, long);
   assert.equal((await t.card({ text: long, body: "mine" })).body, `${long}\n\nmine`);
@@ -36,7 +36,7 @@ test("bad input gets a plain error", async () => {
   const ask = (fields: object) =>
     t.api("POST", "/v1/cards", { text: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
   for (const bad of [
-    { text: "This question is far too long for the glasses, which have room for only three lines of twenty" },
+    { text: "This question is far too long for the glasses. ".repeat(4) },
     { options: ["Yes", 5] },
     { options: [], confirm: true },
     { dedupe_key: "k" },

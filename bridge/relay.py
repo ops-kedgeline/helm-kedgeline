@@ -21,7 +21,7 @@ POLL_WAIT_S = 25  # how long the server may hold a request for the next card
 RESEND_S = 2  # no answer from the glasses: send again
 TRIES = 3
 TALK_S = 32  # device/main.lua lets the wearer speak for 30 s
-CARD_LIT_S, PAGE_LIT_S, CARD_LINES = 5, 9, 4  # device/main.lua shows a card for 4 s and one with more pages for 8 s, a little more on a slow clock
+CARD_LIT_S, PAGE_LIT_S, READ = 5, 9, 20  # device/main.lua shows a card for 4 s, one with more pages for 8 s, and any for as long as it takes to read. A little more on a slow clock
 ASK_LIMIT_S = 120  # an ask with no outcome by then was lost, e.g. the glasses restarted
 AWAY_S = 30  # the glasses did not answer at all: pause before the next card
 GLANCE_MAX_AGE_S = 10  # an older press is forgotten: don't light up out of the blue
@@ -193,8 +193,8 @@ class Relay:
                 self._seen.append(card_id)
                 self._report_outcome(card_id, got[1])
             else:
-                long = has_more(card, page) or card["pages"][page].count("\n") >= CARD_LINES
-                self._wait_for((), None, shown_at + (PAGE_LIT_S if long else CARD_LIT_S))
+                lit = max(PAGE_LIT_S if has_more(card, page) else CARD_LIT_S, len(card["pages"][page]) / READ + 1)
+                self._wait_for((), None, shown_at + lit)
             return True
         finally:
             self._round += 1

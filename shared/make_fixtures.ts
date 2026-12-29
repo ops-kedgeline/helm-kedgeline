@@ -1,12 +1,15 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, CARD_LINES, CONTROLS_DEFAULT, SMALL, INFO_BAR_DEFAULT, type InfoBarData, fit, toAscii, barParts, wrap } from "./contract.ts";
+import { ASK_LINES, PAGE_LINES, CONTROLS_DEFAULT, SMALL, INFO_BAR_DEFAULT, type InfoBarData, fit, toAscii, barParts, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
   "Build 42 passed. Ship it?",
   "Meeting moved to 3pm, room 4",
-  "WWWWWWWWWWWWW ".repeat(6),
+  "WWWWWWWWWWWWW ".repeat(12),
+  "Storm warning for tonight. The harbour master asks every crew to take the sails down before eight, double the mooring lines and tie up all loose rope on deck. High water is at 23:40.",
+  "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?",
+  "W".repeat(300),
   "Supercalifragilisticexpialidocious ok",
   "3 new\ndeploy ok\nPR 12 merged\nrain at 4pm",
   "  spaces   between  words ",
@@ -17,7 +20,7 @@ const texts = [
 ];
 const cases = texts.map((input) => {
   const ascii = toAscii(input);
-  return { input, ascii, wrap: wrap(ascii), card: fit(ascii, CARD_LINES), ask: fit(ascii, ASK_LINES) };
+  return { input, ascii, wrap: wrap(ascii), card: fit(ascii, PAGE_LINES), ask: fit(ascii, ASK_LINES) };
 });
 writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(cases, null, 2) + "\n");
 

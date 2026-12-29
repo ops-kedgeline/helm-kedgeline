@@ -1,10 +1,11 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { CARD_LINES, type DeviceEvent, type InfoBarData, MIC, type Move, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
-import { confirmLines } from "./render.ts";
+import { type DeviceEvent, type InfoBarData, MIC, type Move, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+import { confirmLines, optionLines } from "./render.ts";
 
 export const CARD_S = 4;
 export const ASK_S = 8;
+export const READ = 20; // characters in a second
 export const BAR_S = 4;
 export const TALK_S = 30;
 export const HALF_HOUR_S = 5;
@@ -47,7 +48,8 @@ export const keep = (card: ScreenCard) => (card.id && !card.loops && !isQuestion
 const SECONDS = { nothing: 0, card: CARD_S, bar: BAR_S, wait: GLANCE_S, talk: TALK_S, ask: ASK_S, confirm: ASK_S };
 export function secondsLit(screen: Screen): number {
   if (screen.on === "bar" && screen.byItself) return HALF_HOUR_S;
-  if (screen.on === "card" && (hasMore(screen) || linesOn(screen).length > CARD_LINES)) return ASK_S;
+  if (screen.on === "card") return Math.max(hasMore(screen) ? ASK_S : CARD_S, screen.card.pages[screen.page].length / READ);
+  if (screen.on === "ask") return Math.max(ASK_S, [screen.card.pages[0], ...screen.card.options].join("|").length / READ);
   return SECONDS[screen.on];
 }
 /** The look after something came up that nobody counted. */
@@ -120,5 +122,5 @@ export function linesOn(screen: Screen): string[] {
   if (screen.on === "talk") return [MIC, "speak = send"];
   if (screen.on === "card") return screen.card.pages[screen.page].split("\n");
   const { card, option } = screen;
-  return screen.on === "ask" ? [...card.pages[0].split("\n"), `> ${card.options[option]}`] : confirmLines(card.options[option], "speak = yes");
+  return screen.on === "ask" ? [...card.pages[0].split("\n"), ...optionLines(card.options, option)] : confirmLines(card.options[option], "speak = yes");
 }

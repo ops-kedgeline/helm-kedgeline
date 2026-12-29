@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, ICON, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, ICON, PAGE_LINES, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
-import { SIZE, confirmLines, lightScore, render } from "../src/render.ts";
+import { SIZE, confirmLines, lightScore, optionLines, render } from "../src/render.ts";
 import drawn from "../../shared/fixtures/info-bar.json";
 import cases from "./reference/cases.json";
 
@@ -24,14 +24,14 @@ function picture(pixels: Uint8Array): { left: number; top: number; rows: string[
   return { left, top, rows };
 }
 
-const WIDEST = fit("W".repeat(80), CARD_LINES);
+const WIDEST = fit("W".repeat(300), PAGE_LINES);
 const LETTER_L = [...Array(8).fill("#....."), "######"];
 
 describe("text", () => {
   it.each(fixtures)("fits $input", ({ input, ascii, wrap: wrapped, card, ask }) => {
     expect(toAscii(input)).toBe(ascii);
     expect(wrap(ascii)).toEqual(wrapped);
-    expect(fit(ascii, CARD_LINES)).toEqual(card);
+    expect(fit(ascii, PAGE_LINES)).toEqual(card);
     expect(fit(ascii, ASK_LINES)).toEqual(ask);
   });
 });
@@ -79,13 +79,18 @@ it("keeps the bar inside the round display, and cards out of the bar", () => {
   expect(rows(WIDEST, [])[0]).toBeGreaterThan(42);
 });
 
+it("shows every option at once, with a mark at the chosen one", () => {
+  expect(optionLines(["Yes", "Not now"], 0)).toEqual(["> Yes    ", "  Not now"]);
+  expect(optionLines(["Yes", "Not now"], 1)).toEqual(["  Yes    ", "> Not now"]);
+});
+
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
     const { name, lines: text = [], options = [], press, bar } = reference as { name: string; lines?: string[]; options?: string[]; press?: string; bar?: number };
     const lines = bar !== undefined ? []
       : options.length === 0 ? text
       : press === "long" ? confirmLines(options[0])
-      : [...text, `> ${options[press === "single" ? 1 : 0]}`];
+      : [...text, ...optionLines(options, press === "single" ? 1 : 0)];
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
     const mine = render(lines, bar !== undefined ? bars[bar].bar : ["--:--", `${ICON.battery}85`]);

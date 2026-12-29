@@ -117,13 +117,13 @@ for (const kind of ["stdio", "http"] as const) {
 
       api.nextStatus = "held";
       api.gateReason = "held: quiet hours";
-      const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(6) });
+      const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(14) });
       assert.equal(held.isError, false);
       assert.match(held.text, /held until .*quiet hours.*normal/);
-      assert.match(held.text, /too long for 12 lines/);
+      assert.match(held.text, /too long for 27 lines/);
       assert.equal(held.data.cut, true);
 
-      assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(3) })).data.cut, false, "it has pages");
+      assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(9) })).data.cut, false, "it has pages");
 
       api.nextStatus = "dropped";
       api.gateReason = "dropped: rule 1";
@@ -235,9 +235,9 @@ for (const kind of ["stdio", "http"] as const) {
 
     test("says which text is too long, and asks nothing", async () => {
       const before = api.creates();
-      const result = await ask({ question: "Should I deploy version two point three to production right now, or wait for the rest of the team to come back?", options: ["Yes", "Definitely not"] });
+      const result = await ask({ question: "Should I deploy version two point three to production right now, or wait for the rest of the team to come back? ".repeat(2), options: ["Yes", "Definitely not"] });
       assert.equal(result.isError, true);
-      assert.match(result.text, /question needs 6 lines and the limit is 3 lines of 20/);
+      assert.match(result.text, /question needs \d+ lines and the limit is 7 lines of 23/);
       assert.match(result.text, /Option 2, "Definitely not", has 14 characters and the limit is 11/);
       assert.match((await ask({ options: ["Yes", "Yes"] })).text, /must all be different/);
       assert.equal((await ask({ options: ["Yes"] })).isError, true);

@@ -1,7 +1,7 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, afterWakeWord, fit, isQuestion, offsetMinutes, toAscii, toScreen, todoPages, wrap,
+  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, afterWakeWord, fit, isQuestion, offsetMinutes, toAscii, toScreen, todoPages, wrap,
   type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
@@ -148,7 +148,7 @@ export class MockServer {
         if (!text(body.text).trim() || !text(body.source)) return fail(400, "A card needs text and a source.");
         const lines = wrap(toAscii(body.text));
         const options: string[] = (body.options ?? []).map((o: unknown) => toAscii(text(o)).trim());
-        const max = options.length ? ASK_LINES : CARD_LINES * CARD_PAGES;
+        const max = options.length ? ASK_LINES : CARD_LINES;
         if (options.length && lines.length > max) return fail(422, `The question needs ${lines.length} lines and only ${max} fit.`);
         if (options.length > 3 || new Set(options).size < options.length || options.some((o) => !o || o.length > OPTION_MAX)) {
           return fail(422, `Give up to 3 different options of at most ${OPTION_MAX} characters.`);

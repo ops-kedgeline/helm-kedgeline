@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CONTROLS_DEFAULT, MIC, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, HALF_HOUR_S, DARK, GLANCE_S, arrived, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
+import { ASK_S, CARD_S, READ, HALF_HOUR_S, DARK, GLANCE_S, arrived, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
 
 const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], options: ["Yes", "No"], confirm: false, loops: false, ...fields });
 
@@ -10,6 +10,7 @@ it("keeps the times of the script on the glasses", () => {
   const lua = readFileSync(new URL("../../device/main.lua", import.meta.url), "utf8");
   expect(lua).toContain(`local CARD_S = ${CARD_S} `);
   expect(lua).toContain(`local ASK_S = ${ASK_S} `);
+  expect(lua).toContain(`local READ = ${READ} `);
   expect(lua).toContain(`local BAR_S = ${BAR_S} `);
   expect(lua).toContain(`local TALK_S = ${TALK_S} `);
   expect(lua).toContain(`local HALF_HOUR_S = ${HALF_HOUR_S} `);
@@ -22,7 +23,7 @@ const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_m
 it("Next goes through the options and then past the question, and only Speak answers", () => {
   const ask = light(card());
   const second = press(ask, "next").screen;
-  expect(linesOn(second)).toEqual(["Ship it?", "> No"]);
+  expect(linesOn(second)).toEqual(["Ship it?", "  Yes", "> No "]);
   const later = { screen: DARK, report: { type: "later", card_id: "c" } };
   expect(press(second, "next")).toEqual(later);
   expect(press(second, "speak")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
@@ -117,7 +118,15 @@ it("turns the pages of a long card, and then goes on to the next one that waits"
   expect([linesOn(second.screen), second.glance]).toEqual([["two", "2/2"], undefined]);
   expect(press(second.screen, "next").glance).toEqual(look);
   expect([light(long, look), second.screen].map(secondsLit)).toEqual([ASK_S, CARD_S]);
-  expect(secondsLit(light(card({ options: [], pages: ["1\n2\n3\n4\n5"] })))).toBe(ASK_S); // more to read
+});
+
+it("stays lit for as long as reading takes", () => {
+  const text = (length: number) => "x".repeat(length);
+  expect(secondsLit(light(card({ options: [], pages: [text(CARD_S * READ)] })))).toBe(CARD_S);
+  expect(secondsLit(light(card({ options: [], pages: [text(200)] })))).toBe(200 / READ);
+  expect(secondsLit(light(card({ options: [], pages: [text(200), "end"] })))).toBe(200 / READ);
+  const question = card({ pages: [text(150)], options: [text(10), text(10), text(10)] });
+  expect(secondsLit(light(question))).toBe(183 / READ); // the options are read too, and what stands between them
 });
 
 it("keeps the first page of the last card, but no question, list or note", () => {

@@ -1,10 +1,13 @@
 // The contract every part shares.
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
-export const COLS = 20; // characters per line
-export const CARD_LINES = 4; // lines on a page of a card
+// All that the round display holds below the info bar. Every module fills it before it turns a page.
+export const PAGE_LINES = 10;
+export const COLS = 23; // characters on a line
+export const END_COLS = 20; // on the first and the last line, where the display is narrower
 export const CARD_PAGES = 3; // longer text is cut, and kept whole for the web app
-export const ASK_LINES = 3; // lines for a question; line 4 shows the option
+export const CARD_LINES = (PAGE_LINES - 1) * CARD_PAGES; // the last line of each says 1/3
+export const ASK_LINES = 7; // for a question, which leaves a line for each option
 export const OPTION_MAX = 11; // short, so that it reads at a glance
 
 export type Urgency = "low" | "normal" | "high";
@@ -48,7 +51,7 @@ export const isQuestion = (card: Pick<Card, "options">) => card.options.length >
 /** What the glasses get of a card. */
 export interface ScreenCard {
   id: string | null; // null = a note from the server, such as why nothing happened
-  pages: string[]; // each at most 8 lines of 20 characters, as they are shown
+  pages: string[]; // each at most PAGE_LINES, as they are shown
   options: string[];
   confirm: boolean;
   loops: boolean; // after the last page comes the first, not the next card
@@ -58,9 +61,10 @@ export interface ScreenCard {
 export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | "options">): string[] {
   if (pages) return pages;
   const lines = wrap(text);
-  if (options.length || lines.length <= CARD_LINES) return [lines.join("\n")];
-  const count = Math.ceil(lines.length / CARD_LINES);
-  return Array.from({ length: count }, (_, i) => [...lines.slice(i * CARD_LINES, (i + 1) * CARD_LINES), `${i + 1}/${count}`].join("\n"));
+  if (options.length || lines.length <= PAGE_LINES) return [lines.join("\n")];
+  const each = PAGE_LINES - 1;
+  const count = Math.ceil(lines.length / each);
+  return Array.from({ length: count }, (_, i) => [...lines.slice(i * each, (i + 1) * each), `${i + 1}/${count}`].join("\n"));
 }
 export const toScreen = (card: Card): ScreenCard => ({
   id: card.id, pages: pagesOf(card), options: card.options, confirm: card.confirm, loops: card.pages !== null,
@@ -168,19 +172,19 @@ export interface TodoPage {
   text: string; // the lines, as they are shown
   ids: string[]; // the items on it
 }
-export const LIST_LINES = 8; // what fits between the bar and the lower edge of the round display
-export const TODO_LINES = 4; // for one item, next to its dash
+export const TODO_COLS = END_COLS - 2; // next to the dash, and all the same so that the dashes line up
+export const TODO_LINES = 4; // for one item
 export const TODO_MAX = 60; // characters
 export const TODOS_MAX = 30;
 
 /** The list as pages with as many whole items as fit. Lines are filled up with spaces, because the glasses centre them. */
 export function todoPages(todos: Todo[]): TodoPage[] {
-  const items = todos.map(({ id, text }) => ({ id, lines: wrap(text, COLS - 2).map((line, i) => (i ? "  " : "- ") + line) }));
-  const all = items.reduce((sum, { lines }) => sum + lines.length, 0) <= LIST_LINES;
+  const items = todos.map(({ id, text }) => ({ id, lines: wrap(text, TODO_COLS).map((line, i) => (i ? "  " : "- ") + line) }));
+  const all = items.reduce((sum, { lines }) => sum + lines.length, 0) <= PAGE_LINES;
   const pages: { lines: string[]; ids: string[] }[] = [];
   for (const { id, lines } of items) {
     let page = pages.at(-1);
-    if (!page || (!all && page.lines.length + lines.length >= LIST_LINES)) pages.push((page = { lines: [], ids: [] })); // the last line is for 1/3
+    if (!page || (!all && page.lines.length + lines.length >= PAGE_LINES)) pages.push((page = { lines: [], ids: [] })); // the last line is for 1/3
     page.lines.push(...lines);
     page.ids.push(id);
   }
@@ -305,21 +309,27 @@ export function toAscii(input: string): string {
     .replace(/[^\x20-\x7e\n]/gu, "?");
 }
 
-/** Wrap to `width`. A newline always starts a new line. Longer words are cut. */
-export function wrap(text: string, width = COLS): string[] {
+/** Characters that fit on a line of a card, counting from 0. Right for one page of 10 lines as well as for
+ *  pages of 9 and their number: the tenth is the last of one, or the first of the next. */
+const room = (line: number) => (line % (PAGE_LINES - 1) ? COLS : END_COLS);
+
+/** Wrap to `width`, or to the display. A newline always starts a new line. Longer words are cut. */
+export function wrap(text: string, width?: number): string[] {
   const lines: string[] = [];
+  const max = () => width ?? room(lines.length);
   for (const paragraph of text.split("\n")) {
     let line = "";
     for (const word of paragraph.split(" ").filter(Boolean)) {
       if (line === "") line = word;
-      else if (line.length + 1 + word.length <= width) line += " " + word;
+      else if (line.length + 1 + word.length <= max()) line += " " + word;
       else {
         lines.push(line);
         line = word;
       }
-      while (line.length > width) {
-        lines.push(line.slice(0, width));
-        line = line.slice(width);
+      while (line.length > max()) {
+        const rest = line.slice(max());
+        lines.push(line.slice(0, max()));
+        line = rest;
       }
     }
     if (line !== "") lines.push(line);
@@ -332,7 +342,7 @@ export function fit(text: string, max: number): string[] {
   const lines = wrap(text);
   if (lines.length <= max) return lines;
   const kept = lines.slice(0, max);
-  kept[max - 1] = kept[max - 1].slice(0, COLS - 2) + "..";
+  kept[max - 1] = kept[max - 1].slice(0, room(max - 1) - 2) + "..";
   return kept;
 }
 

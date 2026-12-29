@@ -15,7 +15,7 @@ from bridge.messages import encode, encode_info_bar, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
-FAST = dict(CARD_S=1, ASK_S=1.5, BAR_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3, TAP_S=0.3)
+FAST = dict(CARD_S=1, ASK_S=1.5, BAR_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3, TAP_S=0.3, READ=200)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
 SMALL = {bytes.fromhex(dots): name for name, dots in json.loads((ROOT / "shared/fixtures/small.json").read_text(encoding="utf-8")).items()}
@@ -61,7 +61,7 @@ def card(*pages, id="c", options=(), confirm=False, loops=False):
 
 
 def info(text):
-    return card(fit(text, 4))
+    return card(fit(text, 10))
 
 
 def page(*lines):
@@ -75,7 +75,7 @@ def note(text):
 
 
 def ask(text, *options, confirm=False):
-    return card(fit(text, 3), options=options, confirm=confirm)
+    return card(fit(text, 7), options=options, confirm=confirm)
 
 
 def info_bar(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
@@ -211,8 +211,15 @@ class Glasses:
         self.press("long")
 
     def draws(self, line, timeout=5):
-        """Wait until this is the last line drawn."""
-        return wait_for(lambda: self.drawn and self.drawn[-1] == line, timeout)
+        """Wait until this is the last line drawn, or, with a > in front, the option chosen last."""
+        return wait_for(lambda: self.drawn and (self.chosen if line.startswith("> ") else self.drawn[-1]) == line, timeout)
+
+    @property
+    def chosen(self):
+        """The marked one of the options drawn last. They are all as wide as the longest."""
+        for line in reversed(self.drawn):
+            if not line.startswith("  "):
+                return line.rstrip()
 
     def bar_is(self, *parts, timeout=5):
         return wait_for(lambda: self.bar == list(parts), timeout)
@@ -220,6 +227,7 @@ class Glasses:
     def save(self, name):
         """Save a picture, green only. Returns the light used."""
         SHOTS.mkdir(exist_ok=True)
+        assert wait_for(lambda: self.emu.get_framebuffer().convert("L").getbbox()), "nothing was drawn"
         image = self.emu.get_framebuffer().convert("RGB")
         image.save(SHOTS / f"{name}.png")
         pixels = np.asarray(image)

@@ -1,6 +1,6 @@
 // Helm's own agent: one request to the cheapest model for one message, and one card back.
 import { z } from "zod";
-import { CARD_LINES, COLS, type Helper, HELPER_TOKENS_A_DAY, type Response, type Todo, type TodoContext, TODO_MAX } from "../../shared/contract.ts";
+import { END_COLS, type Helper, HELPER_TOKENS_A_DAY, PAGE_LINES, type Response, type Todo, type TodoContext, TODO_MAX } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 export interface HelperStore {
@@ -28,7 +28,7 @@ const CHANGES_MAX = 5; // to-dos in one message
 // Never changes, so that DeepSeek can bill it as cached.
 const INSTRUCTIONS = `You are Helm, a voice assistant on smart glasses. Reply only in JSON, like this:
 {"say": "Added milk", "add": ["milk"], "done": []}
-say: your answer, plain ASCII, at most ${COLS * CARD_LINES} characters.
+say: your answer, plain ASCII, at most ${END_COLS * PAGE_LINES} characters, and shorter when that says it.
 add: new to-dos, at most ${TODO_MAX} characters each. done: numbers from "list" to remove. Leave both empty unless asked.
 You can only answer from what you know and change the to-do list. You can't browse, see the time, send or remember anything. If asked for that, say you can't. Never guess.
 Only "said" is from the wearer. "at" are the to-dos on their screen. Without "list" you can't see their to-dos.

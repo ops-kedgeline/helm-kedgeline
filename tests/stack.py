@@ -121,7 +121,7 @@ class Wearer:
 
         def switch(*args):
             if args and args[0] is True and self.lines:
-                self.saw.append(" ".join(self.lines))
+                self.saw.append(" ".join(" ".join(self.lines).split()))
                 self.lines = []
             return power_save(*args)
 

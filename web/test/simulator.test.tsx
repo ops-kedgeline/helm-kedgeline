@@ -58,13 +58,16 @@ afterEach(() => {
   location.hash = "";
 });
 
+/** What the Card button sends, as the glasses show it: the whole text on one page. */
+const STORM = "Storm warning for / tonight. The harbour / master asks every crew / to take the sails down / before eight, double / the mooring lines and / tie up all loose rope / on deck. High water is / at 23:40.";
+
 it("receives a question on the practice glasses and answers it", async () => {
   await wear();
   await tap("Question");
   await later(500);
-  expect(below()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
+  expect(below()).toBe("Glasses show: Build 42 passed all / 318 tests. It changes / the log and the billing / page, and takes about 2 / minutes. Ship it? / > Ship it / Wait / Ask later");
   await tap("Next");
-  expect(shows()).toContain("> Wait");
+  expect(shows()).toContain("/ Ship it / > Wait / Ask later");
   await tap("Speak");
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0]).toMatchObject({ source: "simulator", status: "answered", answer: 1, answered_via: "glasses" });
@@ -129,7 +132,11 @@ it("goes through what is held, then shows the last card again, and says when the
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
   await tap("Card"); // waits until the glasses are dark again
   await later(4_500);
-  expect(below()).toBe("Glasses show: Site is down since / 9:40");
+  expect(below()).toBe(`Glasses show: ${STORM}`);
+  await later(8_500);
+  expect(below()).toBe(`Glasses show: ${STORM}`); // there is a lot to read
+  await later(1_500);
+  expect(shows()).toBe("Glasses are dark");
 });
 
 it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
@@ -146,7 +153,7 @@ it("holds to talk, about something new or to a card, and drops what is not meant
   expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   say("Roll it back");
   await tap("Next");
-  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
+  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", STORM.replaceAll(" / ", "\n")]]);
   await later(3_500);
   await tap("Speak");
   say("Oh, never mind");
@@ -174,13 +181,13 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   await tap("Next"); // nothing to go on to yet
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(3_000);
-  mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 6 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
+  mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 8 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
   await tap("Speak");
   say("To-do!");
   await tap("Next");
   expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 1\/2$/);
   await tap("Next");
-  expect(shows()).toMatch(/\d \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
+  expect(shows()).toMatch(/\d \/ - Knot 7 \/ - Mend the sail \/ 2\/2$/);
   await tap("Speak");
   expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   await tap("Back");
@@ -231,7 +238,7 @@ it("says why nothing happened, and hints only at what is on", async () => {
   await tap("Card");
   await later(500);
   expect(lens().getByText("Next to go past it.")).toBeTruthy();
-  await later(4_000);
+  await later(10_000);
   mock.features = { ...mock.features, todo: false };
   await tap("Speak"); // the page doesn't know yet, but the reply says so
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
@@ -312,7 +319,7 @@ it("lights the info bar by itself at every full and half hour, unless that is of
   expect(shows()).toBe("Glasses are dark");
   await tap("Card"); // takes over
   await later(500);
-  expect(below()).toBe("Glasses show: Site is down since / 9:40");
+  expect(below()).toBe(`Glasses show: ${STORM}`);
 });
 
 it("says when the info bar could not be shown", async () => {
@@ -338,12 +345,12 @@ it("says when a test was not sent", async () => {
 
 it("turns the pages of a long card before it goes past it", async () => {
   await wear();
-  await arrive({ text: "one\ntwo\nthree\nfour\nfive", options: [], status: "queued" });
+  await arrive({ text: [..."abcdefghijk"].join("\n"), options: [], status: "queued" });
   await later(500);
-  expect(below()).toBe("Glasses show: one / two / three / four / 1/2");
+  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / 1/2");
   expect(lens().getByText("Next to turn the page. Back to leave. Speak to reply.")).toBeTruthy();
   await tap("Next");
-  expect(below()).toBe("Glasses show: five / 2/2");
+  expect(below()).toBe("Glasses show: j / k / 2/2");
   await tap("Next");
   expect(shows()).toBe("Glasses are dark");
 });

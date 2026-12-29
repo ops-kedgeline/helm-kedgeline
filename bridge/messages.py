@@ -6,14 +6,15 @@ INFO_BAR_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 1
 INPUTS = ("press", "hold", "double_press", "tap", "double_tap", "triple_tap")  # both as in shared/contract.ts
 MOVES = ("none", "next", "speak", "back")
 SEPARATOR = b"\x1f"
+PACKET_MAX = 240  # bytes. A full page needs 238, and this still goes out as one radio packet
 ARGUMENTS = {"awake": 0, "bar": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
 
 def encode(seq: int, card: dict, page: int = 0) -> bytes:
     """One page of a ScreenCard as one packet. The server already fits text to the screen; the cuts
-    here only make sure that nothing can go over the 200 bytes of a packet."""
+    here only make sure that nothing can go over PACKET_MAX."""
     options = [_ascii(option, 11) for option in card["options"][:3]]
-    text = _ascii(card["pages"][page], 120 if options else 190)
+    text = _ascii(card["pages"][page], PACKET_MAX - 5 - sum(len(option) + 1 for option in options))
     flags = CONFIRM * card["confirm"] + MORE * has_more(card, page)
     if card["id"] and page == 0 and not options and not card["loops"]:
         flags += KEEP
