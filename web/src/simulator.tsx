@@ -1,11 +1,10 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { CONTROLS_DEFAULT, type Card, type Controls, type Features, INPUTS, type Input, MESSAGE_MAX, type Move, TODO_MAX, type Todo, WAKE_WORD, inputFor, isTap } from "../../shared/contract.ts";
+import { type Card, type Features, MESSAGE_MAX, TODO_MAX, type Todo, WAKE_WORD } from "../../shared/contract.ts";
 import { type Api, type Hook, reason } from "./api.ts";
-import { INPUT_NAMES } from "./format.ts";
 import { Entries } from "./log.tsx";
 import { shrink } from "./photo.ts";
 import { PhotoView } from "./photo-view.tsx";
-import { DARK, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, pressOf, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 import { Composer, type Draft, GateResult } from "./composer.tsx";
@@ -35,7 +34,7 @@ export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props
     <>
       <div className="simulator">
         <div>
-          <Glasses api={api} features={features} controls={server.status?.controls} worn={worn} setWorn={setWorn} onDone={refresh} />
+          <Glasses api={api} features={features} worn={worn} setWorn={setWorn} onDone={refresh} />
           {features?.todo && <TodoList api={api} changed={log?.find((entry) => entry.what === "todo")?.id} onDone={refresh} />}
           <PhotoForm api={api} onDone={refresh} />
         </div>
@@ -55,7 +54,7 @@ export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props
   );
 }
 
-function Glasses({ api, features, controls = CONTROLS_DEFAULT, worn, setWorn, onDone }: { api: Api; features?: Features; controls?: Controls; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
+function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?: Features; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
   const [screen, setScreen] = useState<Screen>(DARK);
   const [said, setSaid] = useState("");
   const [words, setWords] = useState(""); // typed, in place of a voice
@@ -179,9 +178,7 @@ function Glasses({ api, features, controls = CONTROLS_DEFAULT, worn, setWorn, on
     }
   }
 
-  function push(input: Input) {
-    const kind = pressOf(screen, input, controls);
-    if (!kind) return;
+  function push(kind: Parameters<typeof press>[1]) {
     setProblem("");
     setSaid("");
     void take(press(screen, kind, talk));
@@ -189,32 +186,26 @@ function Glasses({ api, features, controls = CONTROLS_DEFAULT, worn, setWorn, on
 
   const { agents = true, todo = false } = features ?? {};
   const talk = agents || todo;
-  /** "Hold to reply.", or nothing when no press or tap does that. */
-  const can = (move: Move, words: string, on = true) => {
-    const input = inputFor(controls, move);
-    return on && input ? ` ${INPUT_NAMES[input]} ${words}` : "";
-  };
-  const back = inputFor(controls, "back");
   const topic = screen.on === "talk" ? screen.from : undefined;
   const hint =
     said ? said
     : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
-    : screen.on === "ask" ? `${can("next", "for the next answer, and then past the question.")}${can("speak", "to answer.")}`
-    : screen.on === "talk" ? `Listening. ${INPUT_NAMES[inputFor(controls, "next", "speak") ?? "press"]} to send it${back ? `, or ${INPUT_NAMES[back].toLowerCase()} to go back` : ""}.`
-    : screen.on === "confirm" ? `${can("speak", "once more to send your answer.")}${can("next", "to go back to the question.")}`
+    : screen.on === "ask" ? "Next for the next answer, and then past the question. Speak to choose this answer."
+    : screen.on === "talk" ? "Listening. Speak again to send it, or Back to drop it."
+    : screen.on === "confirm" ? "Speak once more to send your answer. Next to go back to the question."
     : screen.on === "wait" ? "Waiting for an answer."
-    : screen.on === "card" ? `${can("next", "to go past it.")}${can("speak", "to reply.", agents)}`
-    : screen.on === "note" ? `${can("next", "to go past it.")}${can("speak", "to speak again.", talk)}`
-    : screen.on === "todo" ? `${can("next", "to scroll.", screen.pages.length > 1)}${can("back", "to leave.")}${can("speak", "to tell your agents what to change.", agents)}`
-    : screen.on === "clock" ? `The time, as at every full and half hour.${can("next", "for the rest.")}`
-    : screen.on === "bar" ? `${can("next", "again to go through what is waiting.")}${can("speak", "to speak.", talk)}`
-    : `Dark, and waiting. Press for the time.${can("speak", "to speak.", talk)}`;
+    : screen.on === "card" ? `Next to go past it.${agents ? " Speak to reply." : ""}`
+    : screen.on === "note" ? `Next to go past it.${talk ? " Speak to try again." : ""}`
+    : screen.on === "todo" ? `${screen.pages.length > 1 ? "Next to scroll. " : ""}Back to leave.${agents ? " Speak to tell your agents what to change." : ""}`
+    : screen.on === "clock" ? "The time, as at every full and half hour. Next for the rest."
+    : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
+    : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list"].filter(Boolean).join(", or ");
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>
-      <Preview lines={worn ? linesOn(screen, controls) : []} bar={worn ? barOn(screen) : []} />
-      <p role="status" className="hint">{hint.trim()}</p>
+      <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />
+      <p role="status" className="hint">{hint}</p>
       {worn && screen.on === "talk" && (
         <label className="field">{topic?.on === "card" ? `Your reply to “${topic.card.text}”` : topic?.on === "todo" ? "About your list" : "Your message"}
           <input value={words} maxLength={MESSAGE_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
@@ -223,14 +214,11 @@ function Glasses({ api, features, controls = CONTROLS_DEFAULT, worn, setWorn, on
       )}
       {worn ? (
         <>
-          <div className="actions" role="group" aria-label="Button on the glasses">
-            {INPUTS.filter((input) => !isTap(input)).map((input) => <button key={input} onClick={() => push(input)}>{INPUT_NAMES[input]}</button>)}
+          <div className="actions" role="group" aria-label="Controls">
+            <button onClick={() => push("next")}>Next</button>
+            <button onClick={() => push("speak")}>Speak</button>
+            <button onClick={() => push("back")}>Back</button>
           </div>
-          {features?.taps && (
-            <div className="actions" role="group" aria-label="Taps on the frame">
-              {INPUTS.filter(isTap).map((input) => <button key={input} onClick={() => push(input)}>{INPUT_NAMES[input]}</button>)}
-            </div>
-          )}
           <div className="actions" role="group" aria-label="Make something happen">
             <button disabled={screen.on !== "nothing"} onClick={() => {
               setSaid("");

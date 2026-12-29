@@ -1,5 +1,6 @@
-// The glasses' own rules, as in device/main.lua: what is on the screen, and what a press does.
-import { CONTROLS_DEFAULT, type Card, type Controls, type DeviceEvent, type Input, MIC, type TodoPage, type Watch, barParts, isTap, sendHint } from "../../shared/contract.ts";
+// The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
+// Which press or tap of the real glasses does which of them is left out here.
+import { type Card, type DeviceEvent, MIC, type Move, type TodoPage, type Watch, barParts } from "../../shared/contract.ts";
 import { askLines, cardLines, confirmLines } from "./render.ts";
 
 export const CARD_S = 4;
@@ -8,7 +9,6 @@ export const WATCH_S = 4;
 export const TALK_S = 30;
 export const CHIME_S = 10;
 export const GLANCE_S = 3;
-export type Press = "single" | "long" | "double";
 /** Since a press in the dark lit the bar: what the bar says, and how far the wearer has gone. */
 export interface Look {
   watch: Watch;
@@ -63,35 +63,26 @@ export function next(look: Look | undefined): Step {
   return look.some ? { screen: DARK } : { screen: DARK, last: { ...look, some: true } };
 }
 
-/** What this does on this screen, or null for nothing. Any press of the button in the dark lights the bar, because
- *  it wakes the glasses before they know which one it is. A tap never answers a question. */
-export function pressOf(screen: Screen, input: Input, controls: Controls): Press | null {
-  const kind = ({ none: null, next: "single", speak: "long", back: "double" } as const)[controls[input]];
-  if (screen.on === "nothing" && kind !== "long") return !isTap(input) || kind === "single" ? "single" : null;
-  if (isTap(input) && kind === "long" && (screen.on === "ask" || screen.on === "confirm")) return null;
-  return kind;
-}
-
-/** `talk`: whether a hold listens, for a card that came by itself. Otherwise the bar knows. */
-export function press(screen: Screen, kind: Press, talk = true): Step {
-  if (screen.on === "clock" && kind === "double") return { screen: DARK };
-  if (screen.on === "nothing" || screen.on === "clock") return { screen: kind === "long" ? { on: "talk" } : screen, look: true };
-  if (screen.on === "talk") return kind === "double" ? { screen: screen.from ?? DARK } : timeUp(screen);
-  if (screen.on === "wait") return { screen: kind === "double" ? DARK : screen }; // the glasses only look for an answer
+/** `talk`: whether Speak listens, for a card that came by itself. Otherwise the bar knows. */
+export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true): Step {
+  if ((screen.on === "nothing" || screen.on === "clock") && kind === "back") return { screen: DARK };
+  if (screen.on === "nothing" || screen.on === "clock") return { screen: kind === "speak" ? { on: "talk" } : screen, look: true };
+  if (screen.on === "talk") return kind === "back" ? { screen: screen.from ?? DARK } : timeUp(screen);
+  if (screen.on === "wait") return { screen: kind === "back" ? DARK : screen }; // the glasses only look for an answer
   if (screen.on !== "ask" && screen.on !== "confirm") {
     const { look } = screen;
-    if (kind === "long" && (look?.watch.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };
-    if (kind !== "single") return { screen: DARK };
+    if (kind === "speak" && (look?.watch.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };
+    if (kind !== "next") return { screen: DARK };
     return screen.on === "todo" ? { screen: { ...screen, at: (screen.at + 1) % screen.pages.length } } : next(look);
   }
   const { card, option } = screen;
-  if (kind === "long") {
+  if (kind === "speak") {
     if (screen.on === "ask" && card.confirm) return { screen: { ...screen, on: "confirm" } };
     return { screen: DARK, report: { type: "answer", card_id: card.id, option } };
   }
   if (screen.on === "confirm") return { screen: { ...screen, on: "ask" } };
-  if (kind === "single" && option + 1 < card.options.length) return { screen: { ...screen, option: option + 1 } };
-  return { ...(kind === "single" ? next(screen.look) : { screen: DARK }), report: { type: "later", card_id: card.id } };
+  if (kind === "next" && option + 1 < card.options.length) return { screen: { ...screen, option: option + 1 } };
+  return { ...(kind === "next" ? next(screen.look) : { screen: DARK }), report: { type: "later", card_id: card.id } };
 }
 
 export function timeUp(screen: Screen): Step {
@@ -116,12 +107,12 @@ export function untilHalfHour(now: Date): number {
   return half - ((now.getTime() - now.getTimezoneOffset() * 60_000) % half);
 }
 
-export function linesOn(screen: Screen, controls = CONTROLS_DEFAULT): string[] {
+export function linesOn(screen: Screen): string[] {
   if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait" || screen.on === "clock") return [];
-  if (screen.on === "talk") return [MIC, sendHint(controls)];
+  if (screen.on === "talk") return [MIC, "speak = send"];
   if (screen.on === "card") return cardLines(screen.card.text);
   if (screen.on === "note") return screen.text.split("\n");
   if (screen.on === "todo") return screen.pages[screen.at].text.split("\n");
   const option = screen.card.options[screen.option];
-  return screen.on === "ask" ? askLines(screen.card.text, option) : confirmLines(option, controls);
+  return screen.on === "ask" ? askLines(screen.card.text, option) : confirmLines(option, "speak = yes");
 }

@@ -62,9 +62,6 @@ export const CONTROLS_DEFAULT: Controls = { press: "next", hold: "speak", double
 /** A knock counts as a tap, so a tap never answers a question. */
 export const isTap = (input: Input) => input.endsWith("tap");
 
-/** The first one that does this, or one of these. */
-export const inputFor = (controls: Controls, ...moves: Move[]) => INPUTS.find((input) => moves.includes(controls[input]));
-
 /** Why the glasses could not be used like this, or null. */
 export function controlsProblem(controls: Controls): string | null {
   if (!INPUTS.some((input) => !isTap(input) && controls[input] === "speak")) return "The button needs a way to speak and choose. Taps can't answer questions.";
@@ -330,11 +327,6 @@ export const SMALL: Record<string, string> = {
 
 /** The microphone, among the letters of a card. Agents can't send it: it is not ASCII they can write. */
 export const MIC = "\x7f";
-
-/** The last line while the wearer speaks, and when a question asks to confirm. device/main.lua writes the same. */
-const named = (input = "press") => input.replace("_", " ");
-export const sendHint = (controls: Controls) => `${named(inputFor(controls, "next", "speak"))} = send`;
-export const yesHint = (controls: Controls) => `${named(inputFor(controls, "speak"))} = yes`;
 
 /** The top bar in words, for those who can't see the pictures. */
 export function inWords(bar: string[]): string {

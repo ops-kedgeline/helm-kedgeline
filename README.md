@@ -61,7 +61,7 @@ npm run dev --prefix web
 5. While they are dark, press **L** to speak. Type `helm`, a space and your message in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it. **T**, **2** and **3** tap the frame once, twice and three times, once taps are switched on. With the to-do list switched on in the **Event manager**, type `todo` instead to see your list.
 6. Read what happened in the **Log**.
 
-You can skip the bridge: put on the practice glasses in the **Simulator** and answer right in the browser.
+You can skip the bridge: put on the practice glasses in the **Simulator** and use the **Next**, **Speak** and **Back** buttons right in the browser.
 
 <details>
 <summary>On Windows (PowerShell)</summary>

@@ -58,31 +58,31 @@ afterEach(() => {
   location.hash = "";
 });
 
-it("receives a question on the practice glasses and answers it with the button", async () => {
+it("receives a question on the practice glasses and answers it", async () => {
   await wear();
   await sendExample("Question");
   await later(500);
   expect(shows()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toContain("> Wait");
-  await tap("Hold");
+  await tap("Speak");
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0]).toMatchObject({ source: "simulator", status: "answered", answer: 1, answered_via: "glasses" });
   expect(written()).toEqual(["arrived", "shown (drill)", "answered (drill)"]);
   expect(screen.getByText("You answered “Wait” to")).toBeTruthy(); // in the log on the same screen
 });
 
-it("asks to hold again when the question wants it", async () => {
+it("asks once more when the question wants it", async () => {
   await wear();
   await sendExample("Question to confirm");
   await later(500);
-  await tap("Hold");
-  expect(shows()).toBe("Glasses show: Send? / Delete / hold = yes");
+  await tap("Speak");
+  expect(shows()).toBe("Glasses show: Send? / Delete / speak = yes");
   expect(mock.cards[0].status).toBe("delivered");
-  await tap("Press twice");
+  await tap("Back");
   expect(shows()).toContain("> Delete"); // back to the question
-  await tap("Hold");
-  await tap("Hold");
+  await tap("Speak");
+  await tap("Speak");
   expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
 });
 
@@ -92,40 +92,40 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   await later(8_500);
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, 1 waiting$/); // the bar first
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toContain("> Ship it");
-  await tap("Press twice");
+  await tap("Back");
   expect(mock.cards[0].status).toBe("held");
   expect(written()).toEqual(["arrived", "shown (drill)", "timeout (drill)", "looked (drill)", "shown (drill)", "later (drill)"]);
 });
 
 it("goes through what is held, then shows the last card again, and says when there is nothing", async () => {
   await wear();
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
-  expect(lens().getByText(/^Press again to go through what is waiting/)).toBeTruthy();
-  await tap("Press");
+  expect(lens().getByText(/^Next to go through what is waiting/)).toBeTruthy();
+  await tap("Next");
   expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
   await sendExample("Card");
   expect(screen.getByText("Held until you next press the button on the glasses.")).toBeTruthy();
   mock.add({ text: "PR 12 merged", status: "held" });
   await later(500);
   expect(shows()).toBe("Glasses are dark");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toContain("2 waiting");
   expect(mock.cards.map((card) => card.status)).toEqual(["held", "held"]); // counted, not shown
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/, 1 waiting \/ /);
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ /);
   expect(mock.cards.map((card) => card.status)).toEqual(["delivered", "delivered"]);
   const shown = shows();
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toBe("Glasses are dark"); // past the last one
-  await tap("Press");
-  await tap("Press");
+  await tap("Next");
+  await tap("Next");
   expect(shows()).toBe(shown);
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
   await sendExample("Urgent card"); // waits until the glasses are dark again
@@ -135,26 +135,26 @@ it("goes through what is held, then shows the last card again, and says when the
 
 it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
   await wear();
-  await tap("Hold");
-  expect(shows()).toMatch(/\d \/ microphone \/ press = send$/);
+  await tap("Speak");
+  expect(shows()).toMatch(/\d \/ microphone \/ speak = send$/);
   expect(lens().getByText(/^Type “helm” and then your message\. The/)).toBeTruthy(); // the to-do list is off
   say("Helm, what is next today?");
-  await tap("Press");
+  await tap("Next");
   expect(lens().getByText("Sent to your agents.")).toBeTruthy();
   await sendExample("Urgent card");
   await later(500);
-  await tap("Hold");
+  await tap("Speak");
   expect(lens().getByLabelText(/^Your reply to “Site is down since 9:40”/)).toBeTruthy();
   say("Roll it back");
-  await tap("Press");
+  await tap("Next");
   expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
   await later(3_500);
-  await tap("Hold");
+  await tap("Speak");
   say("Oh, never mind");
-  await tap("Press twice");
+  await tap("Back");
   expect(shows()).toBe("Glasses are dark");
-  await tap("Hold");
-  await tap("Press");
+  await tap("Speak");
+  await tap("Next");
   expect(lens().getByText("Nothing was said, so nothing was sent.")).toBeTruthy();
   expect(mock.log.filter((entry) => entry.what === "said")).toHaveLength(2);
 });
@@ -162,119 +162,102 @@ it("holds to talk, about something new or to a card, and drops what is not meant
 it("brings up the to-do list, goes round it, and speaks about an item", async () => {
   mock.features = { ...mock.features, todo: true };
   await wear();
-  await tap("Hold");
+  await tap("Speak");
   expect(lens().getByText(/^Type “helm” and then your message, or “todo” for your list\./)).toBeTruthy();
   say("todo");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/\d \/ Nothing to do$/);
-  expect(lens().getByText(/^Press twice to leave\. Hold/)).toBeTruthy();
-  await tap("Hold");
+  expect(lens().getByText(/^Back to leave\. Speak/)).toBeTruthy();
+  await tap("Speak");
   expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
   say("What was on it yesterday?");
-  await tap("Press");
-  await tap("Press"); // nothing to go on to yet
+  await tap("Next");
+  await tap("Next"); // nothing to go on to yet
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(3_000);
   mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 6 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
-  await tap("Hold");
+  await tap("Speak");
   say("To-do!");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 1\/2$/);
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/\d \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
-  await tap("Hold");
+  await tap("Speak");
   expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
-  await tap("Press twice");
+  await tap("Back");
   expect(shows()).toMatch(/2\/2$/);
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/1\/2$/);
-  await tap("Press twice");
+  await tap("Back");
   expect(shows()).toBe("Glasses are dark");
   expect(mock.log.filter((entry) => entry.drill).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["command", "To-do!"]]);
 });
 
-it("taps the frame, and presses the button as it was set up", async () => {
+it("has just Next, Speak and Back, whatever the real glasses are set to", async () => {
   mock.features = { ...mock.features, taps: true };
   mock.watch = { ...mock.watch, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
   await wear();
-  expect(lens().getByText("Dark, and waiting. Press for the time. Press twice to speak.")).toBeTruthy();
-  await tap("Tap three times"); // only goes back, and there is nothing to leave
+  const names = within(lens().getByRole("group", { name: "Controls" })).getAllByRole("button").map((button) => button.textContent);
+  expect(names).toEqual(["Next", "Speak", "Back"]);
+  await tap("Back"); // there is nothing to leave
   expect(shows()).toBe("Glasses are dark");
-  await tap("Tap twice");
+  await tap("Next");
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
-  await tap("Tap three times");
+  await tap("Back");
   expect(shows()).toBe("Glasses are dark");
-  await sendExample("Question to confirm");
-  await later(500);
-  const question = shows();
-  expect(lens().getByText("Hold for the next answer, and then past the question. Press twice to answer.")).toBeTruthy();
-  await tap("Tap"); // speaks elsewhere, but never answers
-  expect(shows()).toBe(question);
-  await tap("Press twice");
-  expect(shows()).toMatch(/^Glasses show: Send\? .* double press = yes$/);
-  await tap("Tap");
-  expect(mock.cards[0].status).toBe("delivered");
-  await tap("Press twice");
-  expect(mock.cards[0].status).toBe("answered");
-  await tap("Tap");
-  expect(shows()).toMatch(/microphone \/ hold = send$/);
-  expect(lens().getByText("Listening. Hold to send it, or press to go back.")).toBeTruthy();
-  await tap("Press");
-  expect(shows()).toBe("Glasses are dark");
-});
-
-it("has no taps while they are switched off", async () => {
-  await wear();
-  expect(screen.queryByRole("group", { name: "Taps on the frame" })).toBeNull();
+  await tap("Speak");
+  say("helm hello");
+  await tap("Speak"); // sends it too
+  expect(lens().getByText("Sent to your agents.")).toBeTruthy();
 });
 
 it("says why nothing happened, and hints only at what is on", async () => {
   await wear();
-  await tap("Hold");
+  await tap("Speak");
   say("Good morning");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/ \/ Say "helm" first, or \/ "todo"$/);
-  expect(lens().getByText("Press to go past it. Hold to speak again.")).toBeTruthy();
-  await tap("Press");
+  expect(lens().getByText("Next to go past it. Speak to try again.")).toBeTruthy();
+  await tap("Next");
   expect(shows()).toBe("Glasses are dark");
   mock.features = { ...mock.features, agents: false, todo: true };
   await later(POLL_MS);
-  await tap("Hold");
+  await tap("Speak");
   expect(lens().getByText(/^Type “todo” for your list\./)).toBeTruthy();
   say("helm, good morning");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/ \/ Agents are off$/);
   await later(8_500);
   await sendExample("Urgent card");
   await later(500);
-  expect(lens().getByText("Press to go past it.")).toBeTruthy();
+  expect(lens().getByText("Next to go past it.")).toBeTruthy();
   await later(4_000);
   mock.features = { ...mock.features, todo: false };
-  await tap("Hold"); // the page doesn't know yet, but the reply says so
+  await tap("Speak"); // the page doesn't know yet, but the reply says so
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(POLL_MS);
-  expect(lens().getByText("Dark, and waiting. Press for the time.")).toBeTruthy();
+  expect(lens().getByText("Dark, and waiting. Next for the time.")).toBeTruthy();
 });
 
 it("shows a quick answer, with the bar still up, and goes dark without one", async () => {
   mock.features = { ...mock.features, helper: true };
   await wear();
-  await tap("Hold");
+  await tap("Speak");
   say("helm hello");
-  await tap("Press");
+  await tap("Next");
   expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/);
   await later(3_000);
   expect(shows()).toBe("Glasses are dark"); // there is no key for Helm's own agent
   mock.helper.ready = true;
-  await tap("Hold");
+  await tap("Speak");
   say("helm hello");
-  await tap("Press");
+  await tap("Next");
   await later(500);
   expect(shows()).toMatch(/\d \/ Aye, captain\.$/);
-  await tap("Hold");
+  await tap("Speak");
   say("Thanks");
   mock.failNext = { match: "/drill/events", status: 500 };
-  await tap("Press");
+  await tap("Next");
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
 });
 
@@ -344,7 +327,7 @@ it("says when the server cannot be reached, and goes on by itself", async () => 
   await later(500);
   expect(lens().queryByRole("alert")).toBeNull();
   mock.failNext = { match: "/drill/events", status: 500 };
-  await tap("Hold");
+  await tap("Speak");
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
 });
 
@@ -438,8 +421,8 @@ it("lights the time by itself at every full and half hour, unless that is off", 
   await wear();
   const almost = () => vi.setSystemTime(Date.now() + untilHalfHour(new Date()) - 3_000); // not every second up to it
   almost();
-  await tap("Press"); // the wait is worked out anew when they go dark
-  await tap("Press twice");
+  await tap("Next"); // the wait is worked out anew when they go dark
+  await tap("Back");
   await later(2_000);
   expect(shows()).toBe("Glasses are dark");
   await later(1_500);
@@ -448,8 +431,8 @@ it("lights the time by itself at every full and half hour, unless that is off", 
   expect(shows()).toBe("Glasses are dark");
   mock.watch = { ...mock.watch, chime: false };
   almost();
-  await tap("Press");
-  await tap("Press twice");
+  await tap("Next");
+  await tap("Back");
   await later(4_000);
   expect(shows()).toBe("Glasses are dark");
   await tap("Half-hour clock"); // to try it, it need not be on
