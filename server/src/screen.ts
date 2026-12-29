@@ -99,9 +99,9 @@ export class Screen {
       await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
       const { rows } = await sql.query<CardRow>(
         `select * from cards
-         where (${QUESTION} and status in ('held', 'delivered') and not id = any($1)) or (not ${QUESTION} and status = 'held')
+         where (${QUESTION} and status in ('held', 'delivered') and id not in (select value from json_each($1))) or (not ${QUESTION} and status = 'held')
          order by ${QUESTION} desc, case when ${QUESTION} then seq end, urgency = 'high' desc, seq desc limit 1`,
-        [seen],
+        [JSON.stringify(seen)],
       );
       const card = rows[0] ? toCard(rows[0]) : null;
       if (card && !isQuestion(card)) {
@@ -173,8 +173,8 @@ export class Screen {
     return this.#turns.locked(async ({ sql }) => {
       if (filter.before) await findCard(sql, filter.before);
       const { rows } = await sql.query<CardRow>(
-        `select * from cards where ($1::text is null or status = $1) and ($2::boolean is null or (${QUESTION}) = $2)
-          and ($3::text is null or seq < (select seq from cards where id = $3))
+        `select * from cards where ($1 is null or status = $1) and ($2 is null or (${QUESTION}) = $2)
+          and ($3 is null or seq < (select seq from cards where id = $3))
          order by seq desc limit $4`,
         [filter.status ?? null, filter.questions ?? null, filter.before ?? null, filter.limit],
       );
@@ -292,7 +292,7 @@ async function insert({ sql, now }: Turn, module: ModuleId, draft: Draft, { stat
 
 /** How many cards the gate let through in the last hour, whatever happened to them since. */
 export async function countLit(sql: Sql, now: Date): Promise<number> {
-  const { rows } = await sql.query<{ n: number }>("select count(*)::int as n from cards where lit and created_at > $1", [
+  const { rows } = await sql.query<{ n: number }>("select count(*) as n from cards where lit and created_at > $1", [
     new Date(now.getTime() - 60 * MINUTE).toISOString(),
   ]);
   return rows[0].n;

@@ -172,7 +172,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   return app;
 }
 
-/** IDs are UUIDs. Anything else cannot exist, and may hold characters that Postgres refuses. */
+/** IDs are UUIDs. Anything else cannot exist. */
 function id(value: string): string {
   if (!/^[0-9a-f-]{36}$/.test(value)) throw new HTTPException(404, { message: "There is nothing with this ID." });
   return value;

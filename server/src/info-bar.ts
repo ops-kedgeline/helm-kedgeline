@@ -37,8 +37,8 @@ export class InfoBar {
       const battery = reported ?? state.battery;
       await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
       const { rows } = await sql.query<{ questions: number; cards: number }>(
-        `select count(*) filter (where ${QUESTION})::int as questions,
-          count(*) filter (where not ${QUESTION})::int as cards
+        `select count(*) filter (where ${QUESTION}) as questions,
+          count(*) filter (where not ${QUESTION}) as cards
          from cards where status = 'held' or (${QUESTION} and status = 'delivered')`,
       );
       const show = { ...INFO_BAR_DEFAULT, ...state.info_bar };

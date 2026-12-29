@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
-      postgres: # the server's tests use it, because production does
+      postgres: # for the tests of the backup, which goes to Neon
         image: postgres:18-alpine
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # empty, and gone after the run

@@ -286,6 +286,7 @@ export interface LogEntry {
     | "gate" // the gate's settings were changed
     | "info-bar" // the info bar's settings were changed
     | "feature" // one was switched; note = its name and "on" or "off"
+    | "backup" // the hourly copy of the database failed
     | "on" // the server started
     | "off"; // the server stopped; note = why, if it did so by itself
   note: string | null;

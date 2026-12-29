@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import { Backup, COPIES_KEPT, type OpenVault, postgres, restore } from "../src/backup.ts";
+import { openDatabase } from "../src/db.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "helm-backup-"));
+after(() => rmSync(dir, { recursive: true }));
+
+/** Postgres to copy to: a throwaway schema on TEST_DATABASE_URL, as in production, or else one in memory. */
+async function vault(t: { after(work: () => Promise<unknown>): void }) {
+  const url = process.env.TEST_DATABASE_URL;
+  let opened = 0;
+  let open: OpenVault;
+  if (url) {
+    const schema = `helm_test_${randomUUID().replaceAll("-", "")}`;
+    const admin = async (statement: string) => {
+      const client = new pg.Client({ connectionString: url });
+      await client.connect();
+      await client.query(statement).finally(() => client.end());
+    };
+    await admin(`create schema ${schema}`);
+    t.after(() => admin(`drop schema ${schema} cascade`));
+    const scoped = new URL(url);
+    scoped.searchParams.set("options", `-c search_path=${schema}`);
+    open = postgres(scoped.href);
+  } else {
+    const lite = await PGlite.create("memory://");
+    t.after(() => lite.close());
+    open = async () => ({ query: (text, params) => lite.query(text, params), end: async () => {} });
+  }
+  const counted: OpenVault = () => (opened++, open());
+  const copies = async () => {
+    const client = await open();
+    return (await client.query("select count(*)::int as n from backups").finally(() => client.end())).rows[0].n as number;
+  };
+  return { open: counted, opened: () => opened, copies };
+}
+const down: OpenVault = async () => {
+  throw new Error("no connection");
+};
+const file = () => join(dir, randomUUID(), "helm.db");
+const add = (db: ReturnType<typeof openDatabase>, text: string) =>
+  db.query("insert into todos (id, text, created_at) values ($1, $1, '2026-01-15T12:00:00.000Z')", [text]);
+const texts = async (db: ReturnType<typeof openDatabase>) => (await db.query<{ text: string }>("select text from todos order by seq")).rows.map(({ text }) => text);
+
+test("a lost disk gets the newest copy back, with everything in it", async (t) => {
+  const { open } = await vault(t);
+  const db = openDatabase(file());
+  const backup = new Backup(db, open);
+  await add(db, "Milk");
+  await backup.copy();
+  await add(db, "Eggs");
+  const image = Buffer.from([0xff, 0xd8, 0xff, 0, 1]);
+  await db.query("insert into photos (id, image, created_at) values ('p', $1, '2026-01-15T12:00:00.000Z')", [image]);
+  await backup.copy();
+  await db.close();
+
+  const fresh = file();
+  assert.equal(await restore(open, fresh), true);
+  const back = openDatabase(fresh);
+  assert.deepEqual(await texts(back), ["Milk", "Eggs"]);
+  assert.deepEqual(Buffer.from((await back.query<{ image: Uint8Array }>("select image from photos")).rows[0].image), image);
+  await add(back, "Bread");
+  await back.close();
+  assert.equal(await restore(open, fresh), false, "a database that is there stays");
+  const again = openDatabase(fresh);
+  assert.deepEqual(await texts(again), ["Milk", "Eggs", "Bread"]);
+  await again.close();
+});
+
+test("connects only when something changed, and looking changes nothing", async (t) => {
+  const { open, opened } = await vault(t);
+  const db = openDatabase(file());
+  const backup = new Backup(db, open);
+  await add(db, "Milk");
+  assert.deepEqual([await backup.copy(), await backup.copy()], [true, false]);
+  await texts(db);
+  assert.equal(await backup.copy(), false);
+  assert.equal(opened(), 1);
+  await add(db, "Eggs");
+  assert.deepEqual(await Promise.all([backup.copy(), backup.copy()]), [true, false]);
+  await db.close();
+});
+
+test("keeps the newest copies only", async (t) => {
+  const { open, copies } = await vault(t);
+  const db = openDatabase(file());
+  const backup = new Backup(db, open);
+  for (let i = 0; i < COPIES_KEPT + 2; i++) {
+    await add(db, `To-do ${i}`);
+    await backup.copy();
+  }
+  assert.equal(await copies(), COPIES_KEPT);
+  await db.close();
+  const fresh = file();
+  await restore(open, fresh);
+  const back = openDatabase(fresh);
+  assert.equal((await texts(back)).length, COPIES_KEPT + 2);
+  await back.close();
+});
+
+test("starts empty when there is no copy, but not when the copies can't be reached", async (t) => {
+  const { open } = await vault(t);
+  const path = file();
+  assert.equal(await restore(open, path), false);
+  await assert.rejects(restore(down, path), /no connection/);
+  assert.equal(existsSync(path), false);
+});
+
+test("a copy that fails is tried again, and told about once", async (t) => {
+  const { open } = await vault(t);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const db = openDatabase(":memory:");
+  let up = false;
+  const backup = new Backup(db, () => (up ? open() : down()));
+  const failures: unknown[] = [];
+  backup.hourly((error) => failures.push(error));
+  const hour = async () => {
+    t.mock.timers.tick(60 * 60_000);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  };
+  await hour();
+  await hour();
+  assert.equal(failures.length, 1);
+  up = true;
+  await hour();
+  assert.equal(await backup.copy(), false, "the third try made it");
+  up = false;
+  await add(db, "Milk");
+  await hour();
+  assert.equal(failures.length, 2);
+  await db.close();
+});
+
+test("a copy leaves no files behind", async () => {
+  const db = openDatabase(":memory:");
+  assert.equal((await db.snapshot()).subarray(0, 15).toString(), "SQLite format 3");
+  assert.deepEqual(readdirSync(tmpdir()).filter((name) => /^helm-[0-9a-f-]{36}\.db/.test(name)), []);
+  await db.close();
+});

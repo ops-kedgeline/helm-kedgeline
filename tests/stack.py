@@ -49,7 +49,7 @@ class Server:
         self.url = f"http://127.0.0.1:{self.port}"
         self._folder = folder
         self._env = os.environ | {"HELM_DEV": "1", "PORT": str(self.port), "HELM_DATA_DIR": str(folder / "db")}
-        self._env.pop("DATABASE_URL", None)
+        self._env.pop("BACKUP_URL", None)
         self._env.pop("DEEPSEEK_API_KEY", None)  # a test never spends tokens
         self._env.pop("ICLOUD_ACCOUNT", None)  # or reads a real calendar
         self._env.pop("ICLOUD_PASSWORD", None)

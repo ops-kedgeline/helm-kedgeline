@@ -3,17 +3,22 @@ import { serve } from "@hono/node-server";
 import { createHelmClient } from "../../mcp/src/client.ts";
 import { createMcpHttpHandler } from "../../mcp/src/http.ts";
 import { createApp } from "./app.ts";
+import { Backup, postgres, restore } from "./backup.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { offWhenUnused } from "./idle.ts";
 import { writeLog } from "./log.ts";
 import { readFeatures } from "./turns.ts";
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : error);
+
 try {
   const config = loadConfig(process.env);
-  const db = await openDatabase(
-    config.databaseUrl ? { url: config.databaseUrl } : { dir: process.env.HELM_DATA_DIR || join(import.meta.dirname, "..", ".data") },
-  );
+  const file = join(process.env.HELM_DATA_DIR || join(import.meta.dirname, "..", ".data"), "helm.db");
+  const vault = config.backupUrl ? postgres(config.backupUrl) : undefined;
+  if (vault && (await restore(vault, file))) console.log("There was no database here, so the newest backup was brought back");
+  const db = openDatabase(file);
+  const backup = vault && new Backup(db, vault);
   const minutes = config.idleOffMinutes;
   const idle = minutes
     ? offWhenUnused(minutes, () => {
@@ -37,16 +42,21 @@ try {
   const stop = async (why?: string) => {
     if (stopping) return;
     stopping = true;
-    // A database that does not answer must not keep the server on.
-    const written = writeLog(db, new Date(), { what: "off", note: why }).catch(() => {});
-    await Promise.race([written, new Promise((resolve) => setTimeout(resolve, 2_000))]);
+    await writeLog(db, new Date(), { what: "off", note: why }).catch(() => {});
+    // The last hour goes into the backup too, but one that can't be reached must not keep the server on.
+    const copied = backup?.copy().catch((error) => console.error("The last backup failed:", messageOf(error)));
+    await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     server.close(() => db.close().then(() => process.exit(0)));
     if ("closeAllConnections" in server) server.closeAllConnections(); // ends long polls
   };
   process.once("SIGINT", () => void stop());
   process.once("SIGTERM", () => void stop());
   await writeLog(db, new Date(), { what: "on" });
+  backup?.hourly((error) => {
+    console.error("The backup failed:", messageOf(error));
+    void writeLog(db, new Date(), { what: "backup" }).catch(() => {});
+  });
 } catch (error) {
-  console.error("Could not start:", error instanceof Error ? error.message : error);
+  console.error("Could not start:", messageOf(error));
   process.exit(1);
 }

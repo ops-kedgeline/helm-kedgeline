@@ -207,7 +207,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
     wasLost.current = lost;
   }, [server.error, recheck]);
   const left = useActivity(api, server, off, recheck);
-  const offline = `The server is ${power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later. It turns itself off when you have not used this page for a while.`;
+  const offline = `The server is ${power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later.`;
 
   return (
     <div className="book">

@@ -33,14 +33,14 @@ export async function writeLog(sql: Sql, at: Date, { what, card, photo, note, dr
 export function readLog(turns: Turns, { limit, before }: z.output<typeof LogQuery>): Promise<LogEntry[]> {
   return turns.locked(async ({ sql }) => {
     const { rows: entries } = await sql.query<LogRow>(
-      `select log.seq::text as id, at, what, card_id, photos.id as photo_id, log.note, drill
+      `select cast(log.seq as text) as id, at, what, card_id, photos.id as photo_id, log.note, drill
         from log left join photos on photos.id = photo_id
-        where $1::bigint is null or (at, log.seq) < (select at, seq from log where seq = $1::bigint)
+        where $1 is null or (at, log.seq) < (select at, seq from log where seq = $1)
         order by at desc, log.seq desc limit $2`,
       [before ?? null, limit],
     );
     const ids = [...new Set(entries.map((entry) => entry.card_id))];
-    const { rows } = await sql.query<CardRow>("select * from cards where id = any($1::text[])", [ids]);
+    const { rows } = await sql.query<CardRow>("select * from cards where id in (select value from json_each($1))", [JSON.stringify(ids)]);
     const cards = new Map(rows.map((row) => [row.id, toCard(row)]));
     return entries.map(({ card_id, at, ...entry }) => {
       const card = cards.get(card_id ?? "");

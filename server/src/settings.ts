@@ -42,9 +42,9 @@ export class Settings {
   status() {
     return this.#turns.locked(async ({ sql, now, state, on }) => {
       const { rows } = await sql.query<{ queued: number; held: number; open_asks: number }>(
-        `select count(*) filter (where status = 'queued')::int as queued,
-          count(*) filter (where status = 'held')::int as held,
-          count(*) filter (where ${QUESTION})::int as open_asks
+        `select count(*) filter (where status = 'queued') as queued,
+          count(*) filter (where status = 'held') as held,
+          count(*) filter (where ${QUESTION}) as open_asks
          from cards where status in ('queued', 'held', 'delivered')`,
       );
       return {

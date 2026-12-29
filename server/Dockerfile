@@ -9,6 +9,7 @@ RUN npm ci --omit=dev --prefix /app/mcp
 COPY shared /app/shared
 COPY mcp/src /app/mcp/src
 COPY server/src ./src
-USER node
-# Not through npm, so that the stop signal reaches the server.
-CMD ["node", "src/index.ts"]
+ENV HELM_DATA_DIR=/data
+# A new Fly.io volume belongs to root. Hand it over, then go on as an ordinary user.
+# "exec", and not through npm, so that the stop signal reaches the server.
+CMD ["sh", "-c", "mkdir -p $HELM_DATA_DIR && chown node:node $HELM_DATA_DIR && exec setpriv --reuid=node --regid=node --init-groups node src/index.ts"]

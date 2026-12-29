@@ -25,7 +25,7 @@ export class TodoModule implements Module {
   todos({ add, remove }: z.output<typeof TodoChange> = { add: [], remove: [] }): Promise<Todo[]> {
     return this.#turns.locked(async ({ sql, now, on }) => {
       if (!on.todo) throw new HTTPException(403, { message: "To-dos are switched off in Helm." });
-      const done = await sql.query<{ text: string }>("delete from todos where id = any($1::text[]) returning text", [remove]);
+      const done = await sql.query<{ text: string }>("delete from todos where id in (select value from json_each($1)) returning text", [JSON.stringify(remove)]);
       const known = new Set((await readTodos(sql)).map(({ text }) => text.toLowerCase()));
       const added = add.filter((text) => !known.has(text.toLowerCase()) && known.add(text.toLowerCase()));
       if (added.length && known.size > TODOS_MAX) throw new HTTPException(422, { message: `The list would have more than ${TODOS_MAX} to-dos.` });

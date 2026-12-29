@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { after } from "node:test";
-import pg from "pg";
 import type { Card, Response, ScreenCard, Todo } from "../../shared/contract.ts";
 import { createApp, type AppOptions } from "../src/app.ts";
 import { openDatabase } from "../src/db.ts";
@@ -11,24 +10,8 @@ export const DEVICE = "device-token";
 export const KEY = "deepseek-key";
 export const WEB = "https://web.example";
 
-/** One database per test file: PGlite in memory, or a throwaway schema on TEST_DATABASE_URL. */
-async function testDatabase() {
-  const url = process.env.TEST_DATABASE_URL;
-  if (!url) return openDatabase({ dir: "memory://" });
-  const schema = `helm_test_${randomUUID().replaceAll("-", "")}`;
-  const admin = async (statement: string) => {
-    const client = new pg.Client({ connectionString: url });
-    await client.connect();
-    await client.query(statement).finally(() => client.end());
-  };
-  await admin(`create schema ${schema}`);
-  const scoped = new URL(url);
-  scoped.searchParams.set("options", `-c search_path=${schema}`);
-  const db = await openDatabase({ url: scoped.href });
-  return { ...db, close: () => db.close().then(() => admin(`drop schema ${schema} cascade`)) };
-}
-
-const db = await testDatabase();
+// One database per test file
+const db = openDatabase(":memory:");
 after(() => db.close());
 
 /** A fresh app with an empty database and a clock that only moves when told to. `makeHelper` comes with a key. */

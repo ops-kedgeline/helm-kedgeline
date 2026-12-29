@@ -205,7 +205,7 @@ test("webhooks: secrets, templates and fallbacks", async () => {
 
 test("work that fails halfway leaves nothing behind", async () => {
   const { db } = await setup();
-  const add = "insert into hooks (id, name, secret_hash, created_at) values ($1, 'x', 'y', now())";
+  const add = "insert into hooks (id, name, secret_hash, created_at) values ($1, 'x', 'y', '2026-01-15T12:00:00.000Z')";
   await assert.rejects(db.transaction(async (sql) => {
     await sql.query(add, ["half"]);
     await sql.query("select nothing from nowhere");

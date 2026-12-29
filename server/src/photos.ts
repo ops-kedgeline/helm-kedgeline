@@ -27,7 +27,7 @@ export class Photos {
   /** `null` = the newest one. */
   async get(id: string | null): Promise<Photo> {
     const { rows } = await this.#turns.db.query<{ id: string; note: string | null; created_at: Date; image: Uint8Array }>(
-      "select id, note, created_at, image from photos where $1::text is null or id = $1 order by seq desc limit 1",
+      "select id, note, created_at, image from photos where $1 is null or id = $1 order by seq desc limit 1",
       [id],
     );
     if (!rows[0]) throw new HTTPException(404, { message: id ? "There is no such photo." : "There are no photos." });

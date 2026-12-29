@@ -164,7 +164,7 @@ test("the server notes when it comes on and goes off, and why", async () => {
   const run = async (idle: string, signal?: "SIGTERM") => {
     const child = spawn(process.execPath, ["src/index.ts"], {
       cwd: new URL("..", import.meta.url),
-      env: { ...process.env, HELM_DEV: "1", PORT: String(20_000 + Math.floor(Math.random() * 20_000)), HELM_DATA_DIR: join(dir, "db"), HELM_IDLE_OFF_MIN: idle, DATABASE_URL: "" },
+      env: { ...process.env, HELM_DEV: "1", PORT: String(20_000 + Math.floor(Math.random() * 20_000)), HELM_DATA_DIR: join(dir, "db"), HELM_IDLE_OFF_MIN: idle, BACKUP_URL: "" },
       stdio: ["ignore", "pipe", "inherit"],
     });
     const ended = once(child, "exit");
@@ -176,7 +176,7 @@ test("the server notes when it comes on and goes off, and why", async () => {
   };
   await run("0.02");
   await run("", "SIGTERM");
-  const db = await openDatabase({ dir: join(dir, "db") });
+  const db = openDatabase(join(dir, "db", "helm.db"));
   assert.deepEqual((await readLog(new Turns(db, () => new Date()), { limit: 10 })).reverse().map((entry) => [entry.what, entry.note]), [
     ["on", null], ["off", "not used for 0.02 minutes"], ["on", null], ["off", null],
   ]);

@@ -139,7 +139,7 @@ export const LogQuery = z.object({
   before: z.string().regex(/^\d{1,18}$/, "must be the id of a log entry").optional(),
 });
 
-/** Postgres cannot store NUL characters or half emoji, so take them out where text comes in. */
+/** The glasses and other programs can't take NUL characters or half emoji, so take them out where text comes in. */
 export const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();
 
 /** 400 when the body is not JSON. */

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { CONTROLS_DEFAULT, ICON, INFO_BAR_DEFAULT, barParts, offsetMinutes } from "../../shared/contract.ts";
-import { prepare } from "../src/db.ts";
 import { HOUR, setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -75,19 +74,6 @@ test("knows each time zone's offset, in summer and winter", () => {
   for (const [zone, inWinter, inSummer] of [["UTC", 0, 0], ["Europe/London", 0, 60], ["America/St_Johns", -210, -150], ["Asia/Kathmandu", 345, 345]] as const) {
     assert.deepEqual([offsetMinutes(zone, winter), offsetMinutes(zone, summer)], [inWinter, inSummer], zone);
   }
-});
-
-test("settings and log lines from when it was called the watch are kept", async () => {
-  const t = await setup();
-  const old = { ...INFO_BAR_DEFAULT, battery: false };
-  await t.db.query("alter table state rename column info_bar to watch");
-  await t.db.query("update state set watch = $1", [JSON.stringify(old)]);
-  await t.db.query("insert into log (at, what, drill) values (now(), 'watch', false)");
-  for (let start = 0; start < 2; start++) {
-    await prepare(t.db);
-    assert.deepEqual((await t.api("GET", "/v1/info-bar")).body, old);
-  }
-  assert.equal((await t.api("GET", "/v1/log")).body.entries[0].what, "info-bar");
 });
 
 test("a setting that is newer than what was saved has its default", async () => {

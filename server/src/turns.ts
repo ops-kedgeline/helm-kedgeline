@@ -19,6 +19,7 @@ export interface Turn {
   state: State;
   on: Features;
 }
+const GONE = `expires_at <= $1 and (status in ('queued', 'held') or (${QUESTION} and status = 'delivered'))`;
 type Work<T> = (turn: Turn) => Promise<T>;
 
 /** What was switched, or else its default. A switch that no longer exists is left out. */
@@ -49,21 +50,18 @@ export class Turns {
   }
 
   /**
-   * Every use of cards takes the lock on the one `state` row, so they happen one at a time:
+   * Every use of cards is a transaction, and those happen one at a time:
    * no two answers, repeats or gate counts can race. Expired cards are closed on the way in.
    */
   locked<T>(work: Work<T>): Promise<T> {
     return this.db.transaction(async (sql) => {
-      const { rows } = await sql.query<State>("select gate, info_bar, features, last_seen_at, battery from state where id = 1 for update");
+      const { rows } = await sql.query<State>("select gate, info_bar, features, last_seen_at, battery from state where id = 1");
       const now = this.clock();
       await sql.query(
-        `with gone as (
-          update cards set status = 'expired' where expires_at <= $1
-            and (status in ('queued', 'held') or (${QUESTION} and status = 'delivered'))
-          returning id, expires_at)
-         insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from gone`,
+        `insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from cards where ${GONE}`,
         [now.toISOString()],
       );
+      await sql.query(`update cards set status = 'expired' where ${GONE}`, [now.toISOString()]);
       return work({ sql, now, state: rows[0], on: this.on(rows[0]) });
     });
   }

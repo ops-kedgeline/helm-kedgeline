@@ -11,7 +11,7 @@ export interface Config {
 type Env = Record<string, string | undefined>;
 
 /** Reads the settings, or throws a plain sentence saying what is wrong. */
-export function loadConfig(env: Env): Config & { dev: boolean; port: number; databaseUrl: string | undefined; idleOffMinutes: number | undefined } {
+export function loadConfig(env: Env): Config & { dev: boolean; port: number; backupUrl: string | undefined; idleOffMinutes: number | undefined } {
   const dev = env.HELM_DEV === "1";
   const port = Number(env.PORT || 8787);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be a number from 0 to 65535.");
@@ -36,5 +36,5 @@ export function loadConfig(env: Env): Config & { dev: boolean; port: number; dat
 
   const origins = env.WEB_ORIGINS || (dev ? "http://localhost:5173,http://127.0.0.1:5173" : "");
   const webOrigins = origins.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
-  return { dev, port, databaseUrl: env.DATABASE_URL || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey, icloud: user && password ? { user, password } : undefined };
+  return { dev, port, backupUrl: env.BACKUP_URL?.trim() || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey, icloud: user && password ? { user, password } : undefined };
 }

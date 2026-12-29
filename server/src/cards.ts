@@ -11,7 +11,7 @@ export type CardRow = Omit<Card, "created_at" | "delivered_at" | "answered_at" |
 };
 
 /** For `where`: a question that is out, or anything that still waits. */
-export const QUESTION = "options <> '[]'::jsonb";
+export const QUESTION = "options <> '[]'";
 export const isOpen = (card: { options: string[]; status: Status }) =>
   card.status === "queued" || card.status === "held" || (card.options.length > 0 && card.status === "delivered");
 

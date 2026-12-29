@@ -58,10 +58,10 @@ export class HelperModule implements Module {
   async #used(): Promise<Pick<Helper, "today" | "month">> {
     const today = this.#turns.clock().toISOString().slice(0, 10);
     const { rows } = await this.#turns.db.query<Helper["month"] & { today: number; tokens: number }>(
-      `select coalesce(sum(calls), 0)::int as calls, coalesce(sum(input), 0)::int as input,
-        coalesce(sum(cached), 0)::int as cached, coalesce(sum(output), 0)::int as output,
-        coalesce(sum(calls) filter (where day = $1), 0)::int as today,
-        coalesce(sum(input + output) filter (where day = $1), 0)::int as tokens
+      `select coalesce(sum(calls), 0) as calls, coalesce(sum(input), 0) as input,
+        coalesce(sum(cached), 0) as cached, coalesce(sum(output), 0) as output,
+        coalesce(sum(calls) filter (where day = $1), 0) as today,
+        coalesce(sum(input + output) filter (where day = $1), 0) as tokens
        from usage where day between $2 and $1`,
       [today, `${today.slice(0, 7)}-01`],
     );

@@ -36,7 +36,7 @@ export class Responses {
       const response = await this.#turns.locked(async (turn) => {
         if (!turn.on.agents) throw new HTTPException(403, { message: "Agents are switched off in Helm." });
         if (client.aborted) return null; // it would be lost
-        return this.#take(turn, "(source = $2 or (source is null and not $3::boolean))", [source, turn.on.helper]);
+        return this.#take(turn, "(source = $2 or (source is null and not $3))", [source, turn.on.helper]);
       });
       const left = deadline - performance.now();
       if (response || left <= 0 || client.aborted) return response;

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
@@ -59,9 +62,10 @@ test("is off by default and refuses nonsense", () => {
 
 test("the process ends cleanly although the bridge is waiting, so that Fly.io leaves it off", async () => {
   const port = 20_000 + Math.floor(Math.random() * 20_000);
+  const dir = mkdtempSync(join(tmpdir(), "helm-idle-"));
   const child = spawn(process.execPath, ["src/index.ts"], {
     cwd: new URL("..", import.meta.url),
-    env: { ...process.env, HELM_DEV: "1", PORT: String(port), HELM_DATA_DIR: "memory://", HELM_IDLE_OFF_MIN: "0.02" },
+    env: { ...process.env, HELM_DEV: "1", PORT: String(port), HELM_DATA_DIR: dir, BACKUP_URL: "", HELM_IDLE_OFF_MIN: "0.02" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const ended = once(child, "exit");
@@ -71,5 +75,6 @@ test("the process ends cleanly although the bridge is waiting, so that Fly.io le
   const waiting = fetch(`http://127.0.0.1:${port}/v1/device/next?wait=25`, { headers: { authorization: "Bearer dev-device" } }).catch(() => null);
   assert.deepEqual(await ended, [0, null]);
   await waiting;
+  rmSync(dir, { recursive: true });
   assert.match(log, /Turning off/);
 });

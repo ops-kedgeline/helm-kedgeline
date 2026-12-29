@@ -107,18 +107,19 @@ curl "http://localhost:8787/v1/responses/next?source=my-script&wait=25" -H "Auth
 
 ## Host it
 
-The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Postgres.
+The web app runs on Vercel and the server on Fly.io. The data is one SQLite file on the server's disk, with a copy in Neon Postgres every hour.
 
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
+- **Backup:** set `BACKUP_URL` to the address of a Neon database. A server that starts with an empty disk gets its newest copy back.
 - **Calendar:** set `ICLOUD_ACCOUNT` to your Apple Account's email address and `ICLOUD_PASSWORD` to an app-specific password from [account.apple.com](https://account.apple.com), then switch it on under **Config**.
 - **Web app:** import the repo in Vercel with `web` as the root directory. Set `VITE_API_URL` to the server's address, `API_TOKEN` to the server's token, and `LOGIN_EMAIL` and `LOGIN_PASSWORD` to what you want to sign in with.
-- **On/off button:** the web app can switch the server on and off, and the server turns itself off when you stop using it. Set `FLY_APP` and `FLY_API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
+- **On/off button:** the web app can switch the server on and off. Set `FLY_APP` and `FLY_API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
 
 ## Inside the repo
 
 | Folder | What's in it |
 |---|---|
-| `server/` | The screen, its modules and the API (TypeScript, Hono, Postgres) |
+| `server/` | The screen, its modules and the API (TypeScript, Hono, SQLite) |
 | `web/` | The web app (React, Vite) |
 | `mcp/` | The tools agents use |
 | `bridge/` | The link between the server and the glasses (Python) |

@@ -124,6 +124,8 @@ export function logLine({ what, card, note }: LogEntry): Line {
       const [feature, state] = (note ?? "").split(" ");
       return { words: `You switched ${FEATURE_NAMES[feature as Feature] ?? feature} ${state}.`, said: null, remark: null };
     }
+    case "backup":
+      return { words: "The backup copy could not be made.", said: null, remark: "It is tried again every hour" };
     case "on":
       return { words: "The server came on.", said: null, remark: null };
     case "off":
