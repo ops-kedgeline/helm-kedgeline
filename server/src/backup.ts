@@ -1,4 +1,4 @@
-// A copy of the database in Postgres (Neon), in case the server's disk is lost.
+// A copy of the database in Postgres (Neon), in case the server's disk is lost. Photos are never in it.
 // It connects only for as long as a copy takes, so that Neon can sleep in between.
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";

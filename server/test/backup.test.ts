@@ -49,23 +49,26 @@ const add = (db: ReturnType<typeof openDatabase>, text: string) =>
   db.query("insert into todos (id, text, created_at) values ($1, $1, '2026-01-15T12:00:00.000Z')", [text]);
 const texts = async (db: ReturnType<typeof openDatabase>) => (await db.query<{ text: string }>("select text from todos order by seq")).rows.map(({ text }) => text);
 
-test("a lost disk gets the newest copy back, with everything in it", async (t) => {
+test("a lost disk gets the newest copy back, with everything but the photos", async (t) => {
   const { open } = await vault(t);
   const db = openDatabase(file());
   const backup = new Backup(db, open);
   await add(db, "Milk");
   await backup.copy();
   await add(db, "Eggs");
-  const image = Buffer.from([0xff, 0xd8, 0xff, 0, 1]);
+  const image = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(50_000)]);
   await db.query("insert into photos (id, image, created_at) values ('p', $1, '2026-01-15T12:00:00.000Z')", [image]);
+  const bytes = await db.snapshot();
+  assert.ok(!bytes.includes(image.subarray(0, 100)) && !bytes.includes(image.subarray(-100)), "not even as leftovers in the file");
   await backup.copy();
+  assert.equal((await db.query("select 1 from photos")).rows.length, 1, "they stay on the server");
   await db.close();
 
   const fresh = file();
   assert.equal(await restore(open, fresh), true);
   const back = openDatabase(fresh);
   assert.deepEqual(await texts(back), ["Milk", "Eggs"]);
-  assert.deepEqual(Buffer.from((await back.query<{ image: Uint8Array }>("select image from photos")).rows[0].image), image);
+  assert.deepEqual((await back.query("select 1 from photos")).rows, []);
   await add(back, "Bread");
   await back.close();
   assert.equal(await restore(open, fresh), false, "a database that is there stays");
@@ -91,8 +94,9 @@ test("connects only when something changed, and looking changes nothing", async 
 test("keeps as many copies as there is room for, and always the newest", async (t) => {
   const { open, sizes } = await vault(t);
   const db = openDatabase(file());
-  await db.query("insert into photos (id, image, created_at) values ('p', $1, '2026-01-15T12:00:00.000Z')", [randomBytes(100_000)]); // so that all are about as big
-  const roomy = new Backup(db, open, 350_000);
+  await add(db, randomBytes(50_000).toString("hex")); // so that all are about as big
+  await new Backup(db, open).copy();
+  const roomy = new Backup(db, open, 3.5 * (await sizes())[0]);
   for (let i = 0; i < 6; i++) {
     await add(db, `To-do ${i}`);
     await roomy.copy();

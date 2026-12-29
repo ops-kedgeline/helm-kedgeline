@@ -12,7 +12,7 @@ export interface Db extends Sql {
   transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>;
   /** Goes up with every row that is written. */
   changes(): Promise<number>;
-  /** The whole database as the bytes of a file. */
+  /** The database as the bytes of a file, for the backup. Without the photos: those stay on this server. */
   snapshot(): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -174,6 +174,9 @@ export function openDatabase(path: string): Db {
         const copy = join(tmpdir(), `helm-${randomUUID()}.db`);
         try {
           db.prepare("vacuum into ?").run(copy);
+          const slim = new DatabaseSync(copy);
+          slim.exec("delete from photos; vacuum"); // vacuum, or their bytes would still be in the file
+          slim.close();
           return readFileSync(copy);
         } finally {
           rmSync(copy, { force: true });
