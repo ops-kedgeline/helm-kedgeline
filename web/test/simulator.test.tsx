@@ -347,6 +347,7 @@ describe("the watch remote", () => {
     await later(500);
     await watch(1, "choose");
     expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
+    expect(mock.log.at(-1)).toMatchObject({ what: "answered", note: "Yes" });
     await watch(1, "choose");
     expect(lens().getByRole("status").textContent).toBe("There is nothing to choose.");
     await tap("Next");

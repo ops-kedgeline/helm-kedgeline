@@ -39,6 +39,10 @@ it("a remote presses Next and Back like the buttons, and Choose only chooses", (
   for (const on of [DARK, info, open(infoBar)]) expect(remote(on, { move: "choose" })).toBe("There is nothing to choose.");
 });
 
+it("asks for a reload when a newer remote presses something it does not know", () => {
+  for (const on of [DARK, light(card())]) expect(remote(on, { move: "hoist" as "next" })).toBe("This page is older than the button you pressed. Reload it.");
+});
+
 it("a remote names an answer, and anything else chooses nothing", () => {
   const ask = light(card({ options: ["Ship it", "No"] }));
   const say = (text: string, on: Screen = ask) => remote(on, { move: "speak", text });

@@ -1,6 +1,6 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { type DeviceEvent, type InfoBarData, MIC, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+import { type DeviceEvent, type InfoBarData, MIC, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
 import { confirmLines, optionLines } from "./render.ts";
 
 export const CARD_S = 4;
@@ -108,6 +108,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").t
 
 /** A press of a remote, which does what the buttons do. Gives the reason when it does nothing. */
 export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "id">, talk = true): Step | string {
+  if (!REMOTE_MOVES.includes(move)) return "This page is older than the button you pressed. Reload it."; // not a guess: it could put a question off
   if (move === "next" || move === "back") return press(screen, move, talk);
   const unread = screen.on === "card" && isQuestion(screen.card); // the answers are on a later page
   if (move === "choose") return screen.on === "ask" || screen.on === "confirm" || unread ? press(screen, "speak", talk) : "There is nothing to choose.";
