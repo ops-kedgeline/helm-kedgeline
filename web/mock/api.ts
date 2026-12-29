@@ -2,7 +2,7 @@
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
   CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, INFO_BAR_DEFAULT, afterWakeWord, canTalk, fit, isQuestion, offsetMinutes, pagesOf, sayHint, toAscii, toScreen, todoPages, wrap,
-  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
+  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type RemotePress, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
 export interface MockOptions {
@@ -19,6 +19,7 @@ export class MockServer {
   cards: Card[] = []; // newest first
   log: LogEntry[] = []; // in the order it was written
   photos: Photo[] = [];
+  presses: RemotePress[] = []; // of a remote
   infoBar: InfoBarSettings = INFO_BAR_DEFAULT;
   features: Features = { ...FEATURES };
   todos: Todo[] = [];
@@ -121,6 +122,7 @@ export class MockServer {
       }
     }
     if (route.startsWith("GET /v1/drill/next")) return this.#next(Number(url.searchParams.get("wait") ?? 0));
+    if (route === "GET /v1/drill/remote") return this.#remote(Number(url.searchParams.get("after")), Number(url.searchParams.get("wait")));
     const photo = route.match(/^(GET|DELETE) \/v1\/photos\/([^/]+)$/);
     if (photo) return this.#onePhoto(photo[1], photo[2]);
     const one = route.match(/^(GET|POST) \/v1\/cards\/([^/]+)(?:\/(answer|dismiss))?$/);
@@ -222,6 +224,15 @@ export class MockServer {
       if (card) return json({ card: toScreen(card) });
       if (Date.now() >= end) return new Response(null, { status: 204 });
       await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  async #remote(after: number, wait: number): Promise<Response> {
+    const end = Date.now() + wait * 1000;
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 50)); // also with one there: a real one has some way to go
+      const press = this.presses.find(({ id }) => id > after) ?? null;
+      if (press || Date.now() >= end) return json({ press });
     }
   }
 

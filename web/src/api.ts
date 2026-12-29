@@ -1,4 +1,4 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, ScreenCard, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, RemotePress, ScreenCard, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface ServerStatus {
@@ -128,6 +128,11 @@ export class Api {
   /** What a press on the dark glasses shows. */
   drillInfoBar() {
     return this.#call<InfoBarData>("POST", "/v1/drill/info-bar", {});
+  }
+
+  /** The next press of a remote after this one, or null after `wait` seconds without one. */
+  async drillRemote(after: number, wait: number) {
+    return (await this.#call<{ press: RemotePress | null }>("GET", `/v1/drill/remote?after=${after}&wait=${wait}`)).press;
   }
 
   /** What Helm's own agent has used. */

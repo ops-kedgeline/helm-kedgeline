@@ -3,6 +3,7 @@ import type { Login } from "./icloud.ts";
 export interface Config {
   apiToken: string;
   deviceToken: string;
+  remoteToken?: string; // for a watch, which can only press. No remote without it
   webOrigins: string[];
   deepseekKey?: string; // for Helm's own agent, which is off without it
   icloud?: Login; // for the calendar, the same
@@ -26,6 +27,9 @@ export function loadConfig(env: Env): Config & { dev: boolean; port: number; bac
   if (!apiToken || !deviceToken) throw new Error("Set API_TOKEN and DEVICE_TOKEN, or HELM_DEV=1 to try it locally.");
   if (apiToken === deviceToken) throw new Error("API_TOKEN and DEVICE_TOKEN must be different.");
 
+  const remoteToken = dev ? "dev-remote" : env.REMOTE_TOKEN?.trim() || undefined;
+  if (remoteToken === apiToken || remoteToken === deviceToken) throw new Error("REMOTE_TOKEN must differ from API_TOKEN and DEVICE_TOKEN.");
+
   const deepseekKey = env.DEEPSEEK_API_KEY?.trim() || undefined;
   // Checked here because fetch would quote a malformed key in its own error.
   if (deepseekKey && !/^[\x21-\x7e]+$/.test(deepseekKey)) throw new Error("DEEPSEEK_API_KEY has characters that are not allowed.");
@@ -36,5 +40,5 @@ export function loadConfig(env: Env): Config & { dev: boolean; port: number; bac
 
   const origins = env.WEB_ORIGINS || (dev ? "http://localhost:5173,http://127.0.0.1:5173" : "");
   const webOrigins = origins.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
-  return { dev, port, backupUrl: env.BACKUP_URL?.trim() || undefined, idleOffMinutes, apiToken, deviceToken, webOrigins, deepseekKey, icloud: user && password ? { user, password } : undefined };
+  return { dev, port, backupUrl: env.BACKUP_URL?.trim() || undefined, idleOffMinutes, apiToken, deviceToken, remoteToken, webOrigins, deepseekKey, icloud: user && password ? { user, password } : undefined };
 }

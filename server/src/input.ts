@@ -126,6 +126,7 @@ export const NewPhoto = z.object({
 
 const wait = z.coerce.number().int().min(0).max(25).default(0);
 export const WaitQuery = z.object({ wait });
+export const RemoteQuery = z.object({ wait, after: z.coerce.number().int().min(0).default(0) });
 export const ResponseQuery = z.object({ wait, source: name });
 export const ListQuery = z.object({
   status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]).optional(),

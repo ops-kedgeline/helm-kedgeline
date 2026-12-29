@@ -121,6 +121,11 @@ export type Input = (typeof INPUTS)[number];
  *  next = on to the next one, option or page; speak = talk, or choose an answer; back = out. */
 export const MOVES = ["none", "next", "speak", "back"] as const;
 export type Move = (typeof MOVES)[number];
+/** A press that came from a remote, such as a watch. */
+export interface RemotePress {
+  id: number; // rises with every press
+  move: "next"; // the only one so far
+}
 export type Controls = Record<Input, Move>;
 export const CONTROLS_DEFAULT: Controls = { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "next", triple_tap: "back" };
 /** A knock counts as a tap, so a tap never answers a question. */
@@ -146,7 +151,7 @@ export interface InfoBarSettings {
 export const INFO_BAR_DEFAULT: InfoBarSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, helper: false, taps: false };
+export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, helper: false, taps: false, remote: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 

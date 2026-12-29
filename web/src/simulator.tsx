@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Card, FEATURES, type Features, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
+import { type Card, FEATURES, type Features, type RemotePress, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
 import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
@@ -10,6 +10,7 @@ const TEST_CARD = "Storm warning for tonight. The harbour master asks every crew
 const TEST_QUESTION = "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?";
 const WAIT_S = 10;
 const RETRY_MS = 5_000;
+const LATE_MS = 2_500; // about as long as a press from a watch takes to get here
 interface Props {
   api: Api;
   server: ServerState;
@@ -71,6 +72,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   const [words, setWords] = useState(""); // typed, in place of a voice
   const [problem, setProblem] = useState("");
   const [hidden, setHidden] = useState(document.hidden);
+  const wentDark = useRef(0); // when the time of the last screen was up
   const last = useRef<ScreenCard | null>(null); // the last card, which an empty look shows again
 
   useEffect(() => {
@@ -178,18 +180,56 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
 
   useEffect(() => {
     if (screen.on === "nothing") return;
-    const timer = setTimeout(() => void take(timeUp(screen)), secondsLit(screen) * 1000);
+    const timer = setTimeout(() => {
+      wentDark.current = Date.now();
+      void take(timeUp(screen));
+    }, secondsLit(screen) * 1000);
     return () => clearTimeout(timer);
   }, [screen, take]);
 
+  const { agents, todo, calendar, remote } = features ?? FEATURES;
+  const talk = canTalk(features ?? FEATURES);
   function push(kind: Parameters<typeof press>[1]) {
     setProblem("");
     setSaid("");
-    void take(press(screen, kind, talk));
+    return take(press(screen, kind, talk));
   }
 
-  const { agents, todo, calendar } = features ?? FEATURES;
-  const talk = canTalk(features ?? FEATURES);
+  // A remote presses the same buttons. The page asks for its presses only while it is in view.
+  async function fromRemote(move: RemotePress["move"]) {
+    // It was meant for what has just gone, and would light the glasses up again
+    if (screen.on === "nothing" && Date.now() - wentDark.current < LATE_MS) return setSaid("The watch's press came just after the glasses went dark, so it did nothing.");
+    await push(move);
+  }
+  const latest = useRef(fromRemote);
+  useEffect(() => {
+    latest.current = fromRemote;
+  });
+  const pressed = useRef(0); // the last press that counted
+  const remoteOn = worn && !hidden && remote;
+  useEffect(() => {
+    if (!remoteOn) return;
+    let ended = false;
+    void (async () => {
+      while (!ended) {
+        try {
+          const press = await api.drillRemote(pressed.current, WAIT_S);
+          if (ended) return;
+          if (!press) continue;
+          pressed.current = press.id;
+          await latest.current(press.move);
+        } catch (caught) {
+          if (ended) return;
+          setProblem(`The remote is not heard. ${reason(caught)} Trying again.`);
+          await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        }
+      }
+    })();
+    return () => {
+      ended = true;
+    };
+  }, [remoteOn, api]);
+
   const replying = screen.on === "talk" && Boolean(screen.from?.card.id);
   const hint =
     said ? said
@@ -220,9 +260,9 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       {worn ? (
         <>
           <div className="actions" role="group" aria-label="Controls">
-            <button onClick={() => push("next")}>Next</button>
-            <button onClick={() => push("speak")}>Speak</button>
-            <button onClick={() => push("back")}>Back</button>
+            <button onClick={() => void push("next")}>Next</button>
+            <button onClick={() => void push("speak")}>Speak</button>
+            <button onClick={() => void push("back")}>Back</button>
           </div>
           <button className="quiet" onClick={() => {
             setWorn(false);

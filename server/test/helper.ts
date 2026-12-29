@@ -7,6 +7,7 @@ import type { Login } from "../src/icloud.ts";
 
 export const API = "api-token";
 export const DEVICE = "device-token";
+export const REMOTE = "remote-token";
 export const KEY = "deepseek-key";
 export const WEB = "https://web.example";
 
@@ -30,7 +31,7 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   let now = new Date(start).getTime();
   const app = createApp({
     db,
-    config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB], deepseekKey: makeHelper && KEY, icloud: calendar?.icloud },
+    config: { apiToken: API, deviceToken: DEVICE, remoteToken: REMOTE, webOrigins: [WEB], deepseekKey: makeHelper && KEY, icloud: calendar?.icloud },
     clock: () => new Date(now),
     makeHelper,
     fetch: calendar?.fetch,
@@ -47,12 +48,14 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   };
   const api = call(API);
   const device = call(DEVICE);
+  const remote = call(REMOTE);
 
   return {
     app,
     db,
     api,
     device,
+    remote,
     pass: (ms: number) => void (now += ms),
     card: async (fields: object = {}): Promise<Card> =>
       (await api("POST", "/v1/cards", { text: "Hello", source: "test", ...fields })).body,

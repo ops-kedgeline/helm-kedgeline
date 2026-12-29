@@ -8,7 +8,7 @@ import type { Db } from "./db.ts";
 import { createHelper } from "./helper.ts";
 import type { Idle } from "./idle.ts";
 import { InfoBar } from "./info-bar.ts";
-import { Answer, Event, Gate, GlanceRequest, InfoBarInput, InfoBarRequest, ListQuery, LogQuery, NewCard, NewHook, NewPhoto, ResponseQuery, Switch, TodoChange, WaitQuery } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, InfoBarInput, InfoBarRequest, ListQuery, LogQuery, NewCard, NewHook, NewPhoto, RemoteQuery, ResponseQuery, Switch, TodoChange, WaitQuery } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { readLog } from "./log.ts";
 import { AgentsModule } from "./modules/agents.ts";
@@ -17,6 +17,7 @@ import { CalendarModule } from "./modules/calendar.ts";
 import { TodoModule } from "./modules/todo.ts";
 import { WebhooksModule } from "./modules/webhooks.ts";
 import { Photos } from "./photos.ts";
+import { Remote } from "./remote.ts";
 import { Responses } from "./responses.ts";
 import { Screen } from "./screen.ts";
 import { Settings } from "./settings.ts";
@@ -42,11 +43,13 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   const turns = new Turns(db, clock, {
     ...(!key && { helper: "Helm's own agent needs a DeepSeek key in the server's settings first." }),
     ...(!config.icloud && { calendar: "The calendar needs your Apple Account and an app-specific password in the server's settings first." }),
+    ...(!config.remoteToken && { remote: "The watch remote needs a REMOTE_TOKEN in the server's settings first." }),
   });
   const infoBar = new InfoBar(turns);
   const settings = new Settings(turns);
   const photos = new Photos(turns);
   const responses = new Responses(turns);
+  const remote = new Remote(turns);
   const screen = new Screen(turns, responses);
 
   const todo = new TodoModule(turns, responses);
@@ -135,6 +138,10 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   api.post("/drill/events", (c) => takeEvent(c, true));
   api.post("/drill/glance", async (c) => c.json(await screen.glance(await readBody(c, GlanceRequest), true)));
   api.post("/drill/info-bar", async (c) => c.json(await infoBar.now((await readBody(c, InfoBarRequest)).battery)));
+  api.get("/drill/remote", async (c) => {
+    const { wait, after } = readQuery(c, RemoteQuery);
+    return c.json({ press: await remote.next(after, wait * 1000, c.req.raw.signal) });
+  });
   api.post("/drill/hooks/:id", async (c) => {
     const hook = await webhooks.find(id(c.req.param("id")), null);
     return c.json(await webhooks.receive(hook, await readJson(c), true), 202);
@@ -155,6 +162,13 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   app.use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "The body is larger than 256 KB." }, 413) }));
   app.get("/healthz", (c) => c.json({ ok: true }));
   app.route("/v1/device", device);
+  // Before the API's routes: this key opens nothing else, because a shortcut keeps it in plain text
+  if (config.remoteToken) {
+    app.post("/v1/remote/next", requireToken(config.remoteToken), async (c) => {
+      await remote.press("next");
+      return c.json({ ok: true });
+    });
+  }
   app.route("/v1", api);
   app.post("/hooks/:id/:secret", async (c) => {
     const hook = await webhooks.find(id(c.req.param("id")), c.req.param("secret"));

@@ -112,6 +112,7 @@ The web app runs on Vercel and the server on Fly.io. The data is one SQLite file
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
 - **Backup:** set `BACKUP_URL` to the address of a Neon database. A server that starts with an empty disk gets its newest copy back.
 - **Calendar:** set `ICLOUD_ACCOUNT` to your Apple Account's email address and `ICLOUD_PASSWORD` to an app-specific password from [account.apple.com](https://account.apple.com), then switch it on under **Config**.
+- **Watch remote:** set `REMOTE_TOKEN` to a new random key and switch on **Watch remote** under **Config**. A shortcut that sends a `POST` to `/v1/remote/next` with the header `Authorization: Bearer <key>` then presses **Next** on the practice glasses.
 - **Web app:** import the repo in Vercel with `web` as the root directory. Set `VITE_API_URL` to the server's address, `API_TOKEN` to the server's token, and `LOGIN_EMAIL` and `LOGIN_PASSWORD` to what you want to sign in with.
 - **On/off button:** the web app can switch the server on and off. Set `FLY_APP` and `FLY_API_TOKEN` in Vercel. For database usage on the billing page, add `NEON_PROJECT_ID` and `NEON_API_KEY`.
 

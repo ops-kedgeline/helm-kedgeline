@@ -772,10 +772,10 @@ describe("menu and switches", () => {
   it("switches at once", async () => {
     open("config");
     const todo = await screen.findByRole("switch", { name: "To-do list" });
-    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["To-do list", "Calendar", "Helm's own agent", "Agents", "Taps on the frame"]);
+    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["To-do list", "Calendar", "Helm's own agent", "Agents", "Watch remote", "Taps on the frame"]);
     await user.click(todo);
     await waitFor(() => expect(screen.getByRole("switch", { name: "To-do list" })).toHaveProperty("checked", true));
-    expect(mock.features).toEqual({ agents: true, webhooks: true, todo: true, calendar: false, helper: false, taps: false });
+    expect(mock.features).toEqual({ agents: true, webhooks: true, todo: true, calendar: false, helper: false, taps: false, remote: false });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "todo on" });
   });
 

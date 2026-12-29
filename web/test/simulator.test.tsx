@@ -1,5 +1,5 @@
 import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
 import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
@@ -306,6 +306,79 @@ it("receives nothing while off or on a hidden page", async () => {
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
   await later(500);
   expect(mock.cards[0].status).toBe("delivered");
+});
+
+describe("the watch remote", () => {
+  let last = 0;
+  const watch = async (times = 1) => {
+    for (let i = 0; i < times; i++) mock.presses.push({ id: ++last, move: "next" });
+    for (let i = 0; i < 10; i++) await later(30); // the page is drawn in between
+  };
+  const asked = () => mock.requests.filter((request) => request === "GET /v1/drill/remote").length;
+  beforeEach(() => {
+    last = 0;
+    mock.features = { ...mock.features, remote: true };
+  });
+
+  it("presses Next, in the dark and on what is lit", async () => {
+    await wear();
+    await watch();
+    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+    await arrive({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
+    await tap("Back");
+    await later(500);
+    expect(below()).toBe("Glasses show: Ship it? / > Yes / No");
+    await watch();
+    expect(below()).toBe("Glasses show: Ship it? / Yes / > No");
+  });
+
+  it("takes quick presses one after the other", async () => {
+    await wear();
+    await arrive({ text: "Ship it?", options: ["Yes", "No", "Later"], status: "queued" });
+    await later(500);
+    await watch(2);
+    expect(below()).toBe("Glasses show: Ship it? / Yes / No / > Later");
+  });
+
+  it("ignores a press for a card that has just gone dark, and takes the next one", async () => {
+    await wear();
+    await arrive({ text: "Aye", status: "queued" });
+    await later(500);
+    expect(below()).toBe("Glasses show: Aye");
+    await later(4_000);
+    expect(shows()).toBe("Glasses are dark");
+    await watch();
+    expect(shows()).toBe("Glasses are dark");
+    expect(lens().getByRole("status").textContent).toBe("The watch's press came just after the glasses went dark, so it did nothing.");
+    await later(2_500);
+    await watch();
+    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+  });
+
+  it("is not asked for while it is switched off, or the glasses are", async () => {
+    mock.features = { ...mock.features, remote: false };
+    await wear();
+    await later(11_000);
+    expect(asked()).toBe(0);
+    mock.features = { ...mock.features, remote: true };
+    await later(POLL_MS + 500);
+    expect(asked()).toBeGreaterThan(0);
+    await tap("Take off");
+    const before = asked();
+    await later(25_000);
+    expect(asked()).toBe(before);
+  });
+
+  it("says when it cannot be heard, and goes on by itself", async () => {
+    await wear();
+    mock.failNext = { match: "/drill/remote", status: 500 };
+    await later(11_000);
+    expect(lens().getByRole("alert").textContent).toBe("The remote is not heard. Made to fail. Trying again.");
+    await later(5_500);
+    await watch();
+    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+    expect(lens().queryByRole("alert")).toBeNull();
+  });
 });
 
 it("says when the server cannot be reached, and goes on by itself", async () => {
