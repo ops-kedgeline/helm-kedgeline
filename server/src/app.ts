@@ -166,7 +166,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   if (config.remoteToken) {
     app.post("/v1/remote/next", requireToken(config.remoteToken), async (c) => {
       await remote.press("next");
-      return c.json({ ok: true });
+      return c.json({ ok: true, pressed: "next" }); // the watch shows this
     });
   }
   app.route("/v1", api);

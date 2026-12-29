@@ -19,7 +19,7 @@ test("a press reaches the glasses that wait for it, once", async () => {
   const t = await on();
   const waiting = heard(t, 0, 20);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(await press(t), { status: 200, body: { ok: true } });
+  assert.deepEqual(await press(t), { status: 200, body: { ok: true, pressed: "next" } });
   const first = await waiting;
   assert.equal(first!.move, "next");
   assert.equal(await heard(t, first!.id), null);
