@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, TODO_COLS, TODO_LINES, TODO_MAX, WORDS_MAX, wrap } from "../../shared/contract.ts";
+import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, TODO_COLS, TODO_LINES, TODO_MAX, WORDS_MAX, pagesOf, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -35,7 +35,7 @@ export const NewCard = z
   .superRefine(({ text, options, confirm, dedupe_key }, context) => {
     const problem = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
     if (options.length) {
-      if (wrap(tidy(text)).length > ASK_LINES) problem("text", `needs more than ${ASK_LINES} lines on the glasses, make it shorter`);
+      if (pagesOf({ text: tidy(text), pages: null, options }).length > CARD_PAGES) problem("text", `needs more than ${CARD_PAGES} pages on the glasses, make it shorter`);
       if (dedupe_key) problem("dedupe_key", "is for cards without options");
     } else if (confirm) problem("confirm", "is for cards with options");
   })

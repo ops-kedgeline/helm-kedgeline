@@ -13,6 +13,10 @@
       "Ship",
       "Wait"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -28,6 +32,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -36,6 +41,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -44,6 +50,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -52,6 +59,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -60,6 +68,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -74,6 +83,7 @@
       "Site is down: 502\nfrom checkout"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -89,6 +99,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -97,6 +108,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -105,6 +117,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -113,6 +126,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -121,6 +135,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -129,6 +144,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -147,6 +163,11 @@
       "No",
       "Later"
      ],
+     "rows": [
+      1,
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -162,6 +183,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -170,6 +192,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -178,6 +201,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -186,6 +210,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -194,6 +219,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -202,6 +228,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -210,6 +237,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -224,6 +252,7 @@
       "Build failed on main"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -242,6 +271,10 @@
       "Retry",
       "Skip"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -257,6 +290,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -265,6 +299,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -273,6 +308,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -281,6 +317,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -289,6 +326,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -297,6 +335,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -311,6 +350,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -319,6 +359,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -327,6 +368,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -335,6 +377,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -343,6 +386,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -351,6 +395,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -368,6 +413,10 @@
       "Delete",
       "Keep"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -383,6 +432,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -391,6 +441,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -399,6 +450,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -407,6 +459,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -415,6 +468,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -423,6 +477,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -431,6 +486,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -445,6 +501,7 @@
       "Meeting moved to\n3pm, room 4"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -462,6 +519,10 @@
      "options": [
       "Ship",
       "Wait"
+     ],
+     "rows": [
+      1,
+      1
      ],
      "confirm": true,
      "loops": false
@@ -481,6 +542,10 @@
       "Ship",
       "Wait"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     },
@@ -489,6 +554,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -497,6 +563,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -505,6 +572,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -513,6 +581,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -521,6 +590,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -529,6 +599,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -543,6 +614,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -551,6 +623,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -559,6 +632,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -567,6 +641,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -575,6 +650,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -583,6 +659,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -591,6 +668,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -609,6 +687,11 @@
       "No",
       "Later"
      ],
+     "rows": [
+      1,
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -624,6 +707,7 @@
       "Card payment was\nrefused"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -639,6 +723,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -647,6 +732,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -655,6 +741,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -663,6 +750,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -671,6 +759,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -679,6 +768,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -696,6 +786,10 @@
       "Retry",
       "Skip"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -711,6 +805,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -719,6 +814,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -727,6 +823,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -735,6 +832,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -743,6 +841,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -751,6 +850,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -759,6 +859,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -773,6 +874,7 @@
       "Site is down: 502\nfrom checkout"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -791,6 +893,10 @@
       "Delete",
       "Keep"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -806,6 +912,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -814,6 +921,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -822,6 +930,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -830,6 +939,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -838,6 +948,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -846,6 +957,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -860,6 +972,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -868,6 +981,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -876,6 +990,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -884,6 +999,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -892,6 +1008,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -900,6 +1017,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -917,6 +1035,10 @@
       "Ship",
       "Wait"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -932,6 +1054,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -940,6 +1063,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -948,6 +1072,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -956,6 +1081,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -964,6 +1090,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -972,6 +1099,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -980,6 +1108,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -994,6 +1123,7 @@
       "Build failed on main"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1012,6 +1142,11 @@
       "Yes",
       "No",
       "Later"
+     ],
+     "rows": [
+      1,
+      1,
+      1
      ],
      "confirm": false,
      "loops": false
@@ -1032,6 +1167,11 @@
       "No",
       "Later"
      ],
+     "rows": [
+      1,
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     },
@@ -1040,6 +1180,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1048,6 +1189,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1056,6 +1198,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1064,6 +1207,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1072,6 +1216,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1080,6 +1225,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1098,6 +1244,11 @@
       "No",
       "Later"
      ],
+     "rows": [
+      1,
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     },
@@ -1106,6 +1257,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1114,6 +1266,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1122,6 +1275,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1130,6 +1284,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1138,6 +1293,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1146,6 +1302,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1154,6 +1311,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1171,6 +1329,10 @@
       "Retry",
       "Skip"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -1186,6 +1348,7 @@
       "Meeting moved to\n3pm, room 4"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1201,6 +1364,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1209,6 +1373,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1217,6 +1382,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1225,6 +1391,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1233,6 +1400,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1241,6 +1409,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1258,6 +1427,10 @@
       "Delete",
       "Keep"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -1273,6 +1446,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1281,6 +1455,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1289,6 +1464,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1297,6 +1473,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1305,6 +1482,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1313,6 +1491,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1321,6 +1500,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1335,6 +1515,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1343,6 +1524,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1351,6 +1533,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1359,6 +1542,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1367,6 +1551,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1375,6 +1560,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1392,6 +1578,10 @@
       "Ship",
       "Wait"
      ],
+     "rows": [
+      1,
+      1
+     ],
      "confirm": true,
      "loops": false
     }
@@ -1407,6 +1597,7 @@
       "Card payment was\nrefused"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1422,6 +1613,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1430,6 +1622,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1438,6 +1631,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1446,6 +1640,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1454,6 +1649,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1462,6 +1658,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1480,6 +1677,11 @@
       "No",
       "Later"
      ],
+     "rows": [
+      1,
+      1,
+      1
+     ],
      "confirm": false,
      "loops": false
     }
@@ -1495,6 +1697,7 @@
       "Backup finished in\n4m 12s"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1503,6 +1706,7 @@
       "New signup: Kim"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1511,6 +1715,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1519,6 +1724,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1527,6 +1733,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1535,6 +1742,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1543,6 +1751,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }
@@ -1557,6 +1766,7 @@
       "Site is down: 502\nfrom checkout"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1565,6 +1775,7 @@
       "Rain from 4pm"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1573,6 +1784,7 @@
       "Invoice 881 was paid"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1581,6 +1793,7 @@
       "PR 12 merged"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1589,6 +1802,7 @@
       "Ana replied in\n#design"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1597,6 +1811,7 @@
       "Build 42 passed"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     },
@@ -1605,6 +1820,7 @@
       "Tests are green\nagain"
      ],
      "options": [],
+     "rows": [],
      "confirm": false,
      "loops": false
     }

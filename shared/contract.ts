@@ -7,8 +7,7 @@ export const COLS = 23; // characters on a line
 export const END_COLS = 20; // on the first and the last line, where the display is narrower
 export const CARD_PAGES = 3; // longer text is cut, and kept whole for the web app
 export const CARD_LINES = (PAGE_LINES - 1) * CARD_PAGES; // the last line of each says 1/3
-export const ASK_LINES = 7; // for a question, which leaves a line for each option
-export const OPTION_MAX = 11; // short, so that it reads at a glance
+export const OPTION_MAX = END_COLS - 2; // a whole line, next to its mark
 
 export type Urgency = "low" | "normal" | "high";
 export type Status =
@@ -51,24 +50,45 @@ export const isQuestion = (card: Pick<Card, "options">) => card.options.length >
 /** What the glasses get of a card. */
 export interface ScreenCard {
   id: string | null; // null = a note from the server, such as why nothing happened
-  pages: string[]; // each at most PAGE_LINES, as they are shown
+  pages: string[]; // each at most PAGE_LINES, as they are shown. A question's options are below the last
   options: string[];
+  rows: number[]; // how many of the options are side by side on each line
   confirm: boolean;
   loops: boolean; // after the last page comes the first, not the next card
 }
 
-/** A card's text as the glasses show it, page by page. The last line of a long one says 1/3. */
+/** How a question's options share the screen with `lines` lines of text: a line for each while there is room,
+ *  else side by side, on as few lines as it takes. Gives how many go on each line. */
+export function optionRows(options: string[], lines: number): number[] {
+  const ways = [[[]], [[1]], [[1, 1], [2]], [[1, 1, 1], [2, 1], [1, 2], [3]]][options.length];
+  const fit = ways.filter((rows) => {
+    const left = [...options];
+    return rows.every((count) => left.splice(0, count).reduce((sum, option) => sum + 3 + option.length, -1) <= END_COLS);
+  });
+  return fit.find((rows) => lines + rows.length <= PAGE_LINES) ?? fit.at(-1) ?? ways[0];
+}
+
+/** A card's text as the glasses show it, page by page. A page that has more after it ends in 1/3. The last
+ *  one of a question has the options too, and the end of the text above them. */
 export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | "options">): string[] {
   if (pages) return pages;
   const lines = wrap(text);
-  if (options.length || lines.length <= PAGE_LINES) return [lines.join("\n")];
+  const last = PAGE_LINES - optionRows(options, PAGE_LINES).length; // the most that fits above the options
+  if (lines.length <= last) return [lines.join("\n")];
   const each = PAGE_LINES - 1;
-  const count = Math.ceil(lines.length / each);
-  return Array.from({ length: count }, (_, i) => [...lines.slice(i * each, (i + 1) * each), `${i + 1}/${count}`].join("\n"));
+  const count = options.length ? 1 + Math.ceil((lines.length - last) / each) : Math.ceil(lines.length / each);
+  const end = options.length ? Math.min((count - 1) * each, lines.length - 2) : Infinity; // options are never on their own
+  return Array.from({ length: count }, (_, i) => {
+    if (i * each >= end || i === count - 1 && options.length) return lines.slice(end).join("\n");
+    return [...lines.slice(i * each, Math.min((i + 1) * each, end)), `${i + 1}/${count}`].join("\n");
+  });
 }
-export const toScreen = (card: Card): ScreenCard => ({
-  id: card.id, pages: pagesOf(card), options: card.options, confirm: card.confirm, loops: card.pages !== null,
-});
+export function toScreen(card: Card): ScreenCard {
+  const pages = pagesOf(card);
+  return {
+    id: card.id, pages, options: card.options, rows: optionRows(card.options, pages.at(-1)!.split("\n").length), confirm: card.confirm, loops: card.pages !== null,
+  };
+}
 
 /** What the wearer did with a card, or said with none on the screen. Goes back to whoever published the card. */
 export interface Response {

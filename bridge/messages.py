@@ -1,11 +1,12 @@
 """The bytes exchanged with the glasses."""
 
 CARD, INFO_BAR, EVENT = 0x0A, 0x0C, 0x20
-CONFIRM, MORE, KEEP = 1, 2, 4  # flags of a card
+CONFIRM, MORE, KEEP, QUESTION = 1, 2, 4, 8  # flags of a card
 INFO_BAR_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
 INPUTS = ("press", "hold", "double_press", "tap", "double_tap", "triple_tap")  # both as in shared/contract.ts
 MOVES = ("none", "next", "speak", "back")
-SEPARATOR = b"\x1f"
+NEW_LINE, BESIDE = b"\x1f", b"\x1e"  # before an option: on a line of its own, or next to the one before
+OPTION_MAX = 18  # as in shared/contract.ts
 PACKET_MAX = 240  # bytes. A full page needs 238, and this still goes out as one radio packet
 ARGUMENTS = {"awake": 0, "bar": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
@@ -13,12 +14,16 @@ ARGUMENTS = {"awake": 0, "bar": 1, "glance": 0, "got": 2, "answer": 2, "later": 
 def encode(seq: int, card: dict, page: int = 0) -> bytes:
     """One page of a ScreenCard as one packet. The server already fits text to the screen; the cuts
     here only make sure that nothing can go over PACKET_MAX."""
-    options = [_ascii(option, 11) for option in card["options"][:3]]
-    text = _ascii(card["pages"][page], PACKET_MAX - 5 - sum(len(option) + 1 for option in options))
-    flags = CONFIRM * card["confirm"] + MORE * has_more(card, page)
-    if card["id"] and page == 0 and not options and not card["loops"]:
+    question = bool(card["options"])
+    signs = [sign for count in card["rows"] for sign in [NEW_LINE, *[BESIDE] * (count - 1)]]
+    options = b"".join(sign + _ascii(option, OPTION_MAX) for sign, option in zip(signs, card["options"]))
+    if has_more(card, page):  # they come with the last page
+        options = b""
+    text = _ascii(card["pages"][page], PACKET_MAX - 5 - len(options))
+    flags = CONFIRM * card["confirm"] + MORE * has_more(card, page) + QUESTION * question
+    if card["id"] and page == 0 and not question and not card["loops"]:
         flags += KEEP
-    return _packet(CARD, bytes([seq, flags]) + SEPARATOR.join([text, *options]))
+    return _packet(CARD, bytes([seq, flags]) + text + options)
 
 
 def has_more(card: dict, page: int) -> bool:

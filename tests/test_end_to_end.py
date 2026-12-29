@@ -190,6 +190,22 @@ def test_an_agent_gets_the_answer_with_its_own_context(server, bridge):
     assert response["card"]["text"] == "Tea is ready"
 
 
+def test_a_long_question_is_read_to_its_end_and_answered(server, bridge):
+    text = ("Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. It can be undone for a day, and nobody is "
+            "signed in right now. The last one took 3 tries, because the database was busy. Ship it now all the same?")
+    asked = call(f"{server}/v1/cards", {"text": text, "options": ["Ship it", "Wait", "Ask later"], "source": "builds"})
+    assert shows(bridge, "1/2"), bridge.wearer.lines
+    time.sleep(1.5)
+    bridge.emulator.inject_button_single()
+    assert shows(bridge, "the same?", "> Ship it", "  Wait", "  Ask later"), bridge.wearer.lines
+    time.sleep(1.5)
+    bridge.emulator.inject_button_long()
+    response = call(f"{server}/v1/responses/next?source=builds&wait=8")["response"]
+    assert (response["option"], response["card"]["id"]) == ("Ship it", asked["id"])
+    log = [e["what"] for e in call(f"{server}/v1/log")["entries"]]
+    assert log.count("shown") == 1 and "timeout" not in log
+
+
 def test_a_long_card_goes_on_with_the_next_press(server, bridge):
     text = ("The storm comes in from the west tonight. Take the sails down before eight, double the mooring lines, and tie up every loose rope on deck. "
             "High water is at twenty to twelve, so the last boat goes ashore at eleven. The cook keeps the soup warm until then.")

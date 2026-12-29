@@ -43,8 +43,8 @@ class Lit:
 
     @property
     def chimes(self):
-        """It lit up for the full or half hour."""
-        return self.by == "timeout"
+        """It lit up for the full or half hour. A packet that woke Halo just then and got lost lights nothing itself."""
+        return self.by == "timeout" or self.by == "ble" and not self.lines
 
 
 class SimulatedGlasses:

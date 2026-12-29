@@ -1,15 +1,18 @@
 // Draws what the glasses draw, pixel for pixel: the letters and layout in device/main.lua. No DOM in here.
-import { SMALL } from "../../shared/contract.ts";
+import { type ScreenCard, SMALL } from "../../shared/contract.ts";
 import text from "../../shared/text13.json";
 
 export const SIZE = 256;
 const LINE_HEIGHT = 16;
 const ROWS = [18, 32]; // where the bar's two rows go, from the top
 
-/** All of them, with a mark at the chosen one. Filled up with spaces, so that they begin below each other. */
-export function optionLines(options: string[], chosen: number): string[] {
-  const wide = Math.max(...options.map((option) => option.length));
-  return options.map((option, i) => (i === chosen ? "> " : "  ") + option.padEnd(wide));
+/** A question's options with a mark at the chosen one, `rows` of them side by side. The lines are filled up
+ *  with spaces, so that they begin below each other. */
+export function optionLines({ options, rows }: Pick<ScreenCard, "options" | "rows">, chosen: number): string[] {
+  const marked = options.map((option, i) => (i === chosen ? "> " : "  ") + option);
+  const lines = rows.map((count) => marked.splice(0, count).join(" "));
+  const wide = Math.max(...lines.map((line) => line.length));
+  return lines.map((line) => line.padEnd(wide));
 }
 
 /** `hint` says what sends it. The glasses name the press that is set to do so, a hold at first. */

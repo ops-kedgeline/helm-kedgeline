@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { PAGE_LINES, isQuestion, pagesOf, toScreen, type Card } from "../../shared/contract.ts";
+import { PAGE_LINES, isQuestion, optionRows, pagesOf, toScreen, type Card } from "../../shared/contract.ts";
 import type { Module, Reaction } from "../src/modules/module.ts";
 import { Responses } from "../src/responses.ts";
 import { Screen } from "../src/screen.ts";
@@ -26,7 +26,7 @@ test("a module publishes, gets the response with its context, and can answer wit
     if (reaction.option) return { source: "Timer", text: `Set: ${reaction.option}` };
   });
   const { card } = await screen.publish("webhooks", { source: "Timer", text: "Tea is ready", options: ["OK", "Again"], context: { minutes: 5 } });
-  assert.deepEqual(await next(), { id: card.id, pages: ["Tea is ready"], options: ["OK", "Again"], confirm: false, loops: false });
+  assert.deepEqual(await next(), { id: card.id, pages: ["Tea is ready"], options: ["OK", "Again"], rows: [1, 1], confirm: false, loops: false });
   const reply = await screen.event({ event_id: "1", type: "answer", card_id: card.id, option: 1 });
   assert.deepEqual([reply.applied, reply.card?.pages, reply.card?.options], [true, ["Set: Again"], []]);
   assert.deepEqual([got[0].option, got[0].text, got[0].card.context], ["Again", null, { minutes: 5 }]);
@@ -57,7 +57,27 @@ test("a module that fails leaves the question open, so that the glasses can send
   assert.deepEqual(await screen.event(event), { applied: true });
 });
 
-test("long text has pages with a number, a question never does", async () => {
+test("a question and its options share the screen by how long they are", () => {
+  const [short, wide] = [["Yes", "No", "Later"], ["Ship it", "Wait", "Ask later"]];
+  assert.deepEqual([1, 7, 8, 9, 10].map((lines) => optionRows(short, lines)), [[1, 1, 1], [1, 1, 1], [2, 1], [3], [3]]);
+  assert.deepEqual([7, 8].map((lines) => optionRows(wide, lines)), [[1, 1, 1], [2, 1]]);
+  assert.equal(optionRows(wide, PAGE_LINES).length, 2, "never wider than the line");
+  assert.deepEqual([8, 9].map((lines) => optionRows(["Yes", "No"], lines)), [[1, 1], [2]]);
+  assert.deepEqual([optionRows([], 10), optionRows(["OK"], 9)], [[], [1]]);
+  assert.deepEqual(optionRows(["x".repeat(18), "y".repeat(18), "z".repeat(18)], 9), [1, 1, 1]);
+  const pages = (lines: number, options: string[]) => pagesOf({ text: Array(lines).fill("x").join("\n"), pages: null, options }).map((page) => page.split("\n").length);
+  assert.deepEqual([9, 10, 11, 18, 19, 27, 28].map((lines) => pages(lines, short)), [[9], [9, 2], [10, 2], [10, 9], [10, 9, 2], [10, 10, 9], [10, 10, 9, 2]]);
+  for (let lines = 1; lines < 40; lines++) for (const options of [["OK"], short, wide]) {
+    const text = Array.from({ length: lines }, (_, i) => `${i}`).join("\n");
+    const card = toScreen({ text, options, pages: null } as unknown as Card);
+    const last = card.pages.at(-1)!.split("\n");
+    assert.ok(last.length + card.rows.length <= PAGE_LINES && last.length >= Math.min(lines, 2));
+    assert.equal(card.rows.reduce((sum, count) => sum + count, 0), options.length);
+    assert.equal(card.pages.flatMap((page) => page.split("\n")).filter((line) => !line.includes("/")).join("\n"), text, "nothing is lost");
+  }
+});
+
+test("long text has pages with a number, a question has its options on the last", async () => {
   const t = await setup();
   const long = await t.card({ text: [..."abcdefghijk"].join("\n"), urgency: "high" });
   assert.deepEqual(pagesOf(long), ["a\nb\nc\nd\ne\nf\ng\nh\ni\n1/2", "j\nk\n2/2"]);

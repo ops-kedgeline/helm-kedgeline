@@ -257,7 +257,7 @@ export class Screen {
 }
 
 const NAMES: Record<ModuleId, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-dos", helper: "Agents" };
-const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], options: [], confirm: false, loops: false });
+const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], options: [], rows: [], confirm: false, loops: false });
 
 /** Nothing is lost silently: text that was cut goes above the publisher's own details. */
 function fitting({ text: given, body, pages, options }: Draft): { text: string; body: string | null } {

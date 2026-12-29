@@ -1,7 +1,7 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, afterWakeWord, fit, isQuestion, offsetMinutes, toAscii, toScreen, todoPages, wrap,
+  CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, afterWakeWord, fit, isQuestion, offsetMinutes, pagesOf, toAscii, toScreen, todoPages, wrap,
   type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
@@ -148,13 +148,12 @@ export class MockServer {
         if (!text(body.text).trim() || !text(body.source)) return fail(400, "A card needs text and a source.");
         const lines = wrap(toAscii(body.text));
         const options: string[] = (body.options ?? []).map((o: unknown) => toAscii(text(o)).trim());
-        const max = options.length ? ASK_LINES : CARD_LINES;
-        if (options.length && lines.length > max) return fail(422, `The question needs ${lines.length} lines and only ${max} fit.`);
         if (options.length > 3 || new Set(options).size < options.length || options.some((o) => !o || o.length > OPTION_MAX)) {
           return fail(422, `Give up to 3 different options of at most ${OPTION_MAX} characters.`);
         }
+        if (options.length && pagesOf({ text: toAscii(body.text), pages: null, options }).length > CARD_PAGES) return fail(422, `The question needs more than ${CARD_PAGES} pages.`);
         return this.#create({
-          text: fit(toAscii(body.text), max).join("\n"), body: body.body ?? (lines.length > max ? body.text : null),
+          text: fit(toAscii(body.text), CARD_LINES).join("\n"), body: body.body ?? (lines.length > CARD_LINES ? body.text : null),
           source: body.source, urgency: body.urgency, options, confirm: body.confirm === true,
           expires_at: options.length ? new Date(Date.now() + (body.ttl_s ?? 3600) * 1000).toISOString() : null,
         }, body.idempotency_key);
@@ -234,7 +233,7 @@ export class MockServer {
       this.write(what, { card, note: what === "said" ? (called ?? words) : words, drill: true });
       return json({ applied: true, ...(shown && { card: shown }) } satisfies EventReply);
     };
-    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], options: [], confirm: false, loops: false });
+    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], options: [], rows: [], confirm: false, loops: false });
     if (!card && !called) {
       if (!/^to-?do/i.test(words)) return note(`Say "${WAKE_WORD}" first, or "todo"`);
       if (!todo) return note("To-dos are off");

@@ -80,7 +80,8 @@ local FONT = ('00000000000000000000000000000010101010101010001000000000242424000
     '000010101010101010101000000000700808100C10080870000000002454480000000000000000000018242424A599423C183C00'):gsub('..', function(byte) return string.char(tonumber(byte, 16)) end)
 
 local CARD, INFO_BAR, EVENT = 0x0a, 0x0c, 0x20 -- message codes
-local CONFIRM, MORE, KEEP = 1, 2, 4 -- of a card: confirm the answer, it has more pages, show it again when nothing waits
+-- Of a card: confirm the answer, it has more pages, show it again when nothing waits, it is part of a question
+local CONFIRM, MORE, KEEP, QUESTION = 1, 2, 4, 8
 local TIME, TALK, BATTERY, WAITING, HOURS24, CHIME = 1, 2, 4, 8, 16, 32 -- what the bar shows, and what else is on
 
 local pending, last_seq = nil, nil -- message to show next, newest seq seen
@@ -287,6 +288,12 @@ local function time_for(message, least)
     return math.max(least, (message.size or 0) / READ)
 end
 
+-- The wearer left a question, or its time ran out
+local function put_off(seq, key)
+    asking = false
+    send((key and 'later ' or 'timeout ') .. seq)
+end
+
 -- These two return 'single' if the wearer wants to go on
 local function show_card(card)
     local key
@@ -294,19 +301,29 @@ local function show_card(card)
     repeat
         light(card.lines)
         key = wait_here(time_for(card, card.more and ASK_S or CARD_S))
-    until key ~= 'long' or show & TALK == 0 or not talk(card.seq or 0)
+    until key ~= 'long' or card.question or show & TALK == 0 or not talk(card.seq or 0)
+    if card.question and key == 'long' then return 'single' end -- there is nothing to choose yet, so on to the options
+    if card.question and key ~= 'single' then put_off(card.seq, key) end
     return key == 'single' and key or nil
 end
 
 local function show_ask(ask)
     local lines = ask.lines
-    local first, choice, wide, key = #lines + 1, 1, 0, nil
-    for _, option in ipairs(ask.options) do wide = math.max(wide, #option) end
-    -- Every option has a line. They are filled up with spaces, so that they begin below each other
+    local first, choice, key = #lines + 1, 1, nil
+    -- The options on the lines the server gave them, filled up with spaces to begin below each other
     local function mark()
+        local row, wide = first - 1, 0
         for i, option in ipairs(ask.options) do
-            lines[first + i - 1] = (i == choice and '> ' or '  ') .. option .. (' '):rep(wide - #option)
+            option = (i == choice and '> ' or '  ') .. option
+            if ask.beside[i] then
+                lines[row] = lines[row] .. ' ' .. option
+            else
+                row = row + 1
+                lines[row] = option
+            end
+            wide = math.max(wide, #lines[row])
         end
+        for i = first, row do lines[i] = lines[i] .. (' '):rep(wide - #lines[i]) end
     end
     mark()
     light(lines)
@@ -325,10 +342,12 @@ local function show_ask(ask)
             break -- past the last option is past the ask
         end
     end
-    asking = false
-    if key == 'long' then send(('answer %d %d'):format(ask.seq, choice - 1))
-    elseif key then send('later ' .. ask.seq)
-    else send('timeout ' .. ask.seq) end
+    if key == 'long' then
+        asking = false
+        send(('answer %d %d'):format(ask.seq, choice - 1))
+    else
+        put_off(ask.seq, key)
+    end
     return key == 'single' and key or nil
 end
 
@@ -341,14 +360,14 @@ local function ask_for_next(more)
     if not await() then return false end
     if more then return true end
     if left then left = left - 1 end
-    if cards and not pending.options then cards = math.max(0, cards - 1) end
+    if cards and not pending.question then cards = math.max(0, cards - 1) end
     return true
 end
 
 -- Lights the screen, for a message that came, a press or the half hour, until it is dark again.
 -- What waits is not known until the phone says so: at once for a message, else because it is asked
 local function be_lit()
-    local key, some, more
+    local key, some, more, open -- the number of a question whose next page is still to come
     charge = frame.battery_level() // 1
     questions, cards, left = nil, nil, nil
     if not pending then
@@ -361,13 +380,17 @@ local function be_lit()
     while true do
         if pending then
             local message = pending
-            asking = message.options ~= nil -- before it stops being pending: the info bar may come right now
+            asking = message.question -- before it stops being pending: the info bar may come right now
             pending = nil
             some, more = true, message.more
             if message.options then key = show_ask(message) else key = show_card(message) end
+            open = message.question and more and message.seq
         elseif key == 'single' then
             key = nil
-            if not ask_for_next(more) and not some and last and press ~= 'double' then
+            local found = ask_for_next(more)
+            if not found and open then
+                put_off(open, press == 'double')
+            elseif not found and not some and last and press ~= 'double' then
                 some, last.more = true, nil -- its other pages are gone
                 key = show_card(last)
             end
@@ -387,13 +410,16 @@ frame.bluetooth.receive_callback(function(data)
     local message = { seq = data:byte(4), size = size - 2 }
     if code == CARD and size > 2 then -- a page of it, as lines that fit, and the options
         local flags, text, options = data:byte(5), data:sub(6):match('^([^\x1f]*)(.*)$')
+        message.beside = {} -- the options that go on the same line as the one before
         message.confirm, message.more, message.keep = flags & CONFIRM > 0, flags & MORE > 0, flags & KEEP > 0
         message.lines = {}
         for line in text:gmatch('[^\n]+') do table.insert(message.lines, line) end
-        for option in options:gmatch('[^\x1f]+') do
+        for sign, option in options:gmatch('([\x1e\x1f])([^\x1e\x1f]+)') do
             message.options = message.options or {}
             table.insert(message.options, option)
+            message.beside[#message.options] = sign == '\x1e'
         end
+        message.question = flags & QUESTION > 0
     elseif code == INFO_BAR then
         local utc, minutes, asks, infos, chosen = data:sub(5):match('^(%d+) (-?%d+) (%d+) (%d+) (%d%d%d%d%d%d)$')
         if not utc then return end
@@ -402,7 +428,7 @@ frame.bluetooth.receive_callback(function(data)
         frame.time.utc(tonumber(utc))
         show, offset, questions, cards = data:byte(4), minutes * 60, tonumber(asks), tonumber(infos)
         left = questions + cards
-        if asking or pending and pending.options then left = left - 1 end -- the one that is lit is one of them
+        if asking or pending and pending.question then left = left - 1 end -- the one that is lit is one of them
         for i = 1, #INPUTS do moves[i] = KINDS[tonumber(chosen:sub(i, i))] end
         return
     else

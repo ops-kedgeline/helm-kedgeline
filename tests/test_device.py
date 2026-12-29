@@ -5,13 +5,14 @@ import time
 
 import numpy as np
 import pytest
-from conftest import ROOT, ask, card, info, main_lua, note, page, wait_for
+from conftest import ROOT, ask, card, info, long_ask, main_lua, note, page, wait_for
 
 from bridge.messages import encode_info_bar
 
 # The pictograms in the bar, as in shared/contract.ts
 FULL, MAIL, NO_PHONE, MIC = "\x01", "\x08", "\x0c", "\x7f"
 
+QUESTIONS = json.loads((ROOT / "shared" / "fixtures" / "questions.json").read_text(encoding="utf-8"))
 FIXTURES = json.loads((ROOT / "shared" / "fixtures" / "wrap.json").read_text(encoding="utf-8"))
 W = "W" * 20
 # A full page as the server makes it: 10 lines, filled up with spaces to the longest
@@ -93,7 +94,6 @@ def test_lines_are_shown_as_they_come(glasses):
     for case in FIXTURES:
         for want, shown in (
             (case["card"], card("\n".join(case["card"]))),
-            (case["ask"] + ["> ok"], card("\n".join(case["ask"]), options=["ok"])),
         ):
             if not case["card"]:
                 continue  # the server refuses an empty text
@@ -564,6 +564,72 @@ def test_pages_are_not_counted_among_the_cards_that_wait(glasses):
         g.send(seq, page("- Mend the sail", f"{seq}/3"))
         assert g.draws(f"{seq}/3")
     assert g.bar == ["21:41", f"{FULL}85  {MAIL}2"]
+
+
+@pytest.mark.parametrize("question", QUESTIONS, ids=lambda q: q["name"])
+def test_options_go_where_the_server_puts_them(glasses, question):
+    g = glasses(ASK_S=5)
+    g.show(1, card(question["pages"][-1], options=question["options"], rows=question["rows"]))
+    text = question["pages"][-1].split("\n")
+    lines = g.drawn[len(text):]
+    assert g.drawn[:len(text)] == text and len(lines) == len(question["rows"])
+    assert len({len(line) for line in lines}) == 1 and len(lines[0]) <= 20, "all as wide as the widest, and on the display"
+    assert lines[0].startswith("> " + question["options"][0]) and "".join(lines).count("> ") == 1
+    ys, xs = np.nonzero(np.asarray(g.emu.get_framebuffer().convert("L")))
+    assert np.hypot(xs - 127.5, ys - 127.5).max() < 128
+    if len(question["options"]) > 1:
+        g.press()
+        assert wait_for(lambda: len(g.drawn) == len(text) + 2 * len(lines))
+        again = "".join(g.drawn[-len(lines):])
+        assert "> " + question["options"][1] in again and again.count("> ") == 1
+        g.hold()
+        assert g.says("answer 1 1")
+
+
+@pytest.mark.parametrize("go_on", ["single", "long"])
+def test_a_long_question_is_answered_on_its_last_page(glasses, go_on):
+    g = glasses(ASK_S=5, GLANCE_S=2)
+    long = long_ask("yes", "no")
+    g.look(questions=1, cards=1)
+    assert g.says("glance")
+    g.send(1, long)
+    assert g.draws("1/2")
+    assert g.bar == ["21:41", f"{FULL}85  {MAIL}2"], "the question still waits"
+    time.sleep(0.4)
+    g.press(go_on)  # there is nothing to choose yet
+    assert wait_for(lambda: g.said.count("glance") == 2)
+    g.send(2, long, page=1)
+    assert g.draws("> yes")
+    time.sleep(0.4)
+    g.hold()
+    assert g.says("answer 2 0")
+    assert g.rests()
+    assert not any(words.startswith(("later", "timeout", "talk")) for words in g.said)
+
+
+@pytest.mark.parametrize("end, words", [("double", "later 1"), (None, "timeout 1"), ("tap", "timeout 1")])
+def test_a_question_left_on_its_first_page_waits(glasses, end, words):
+    g = glasses(ASK_S=1.5)
+    g.show(1, long_ask("yes", "no"))
+    if end == "tap":
+        g.send_info_bar(questions=1, controls={"tap": "speak"})
+        g.tap()  # a knock must not take it further
+    elif end:
+        g.press(end)
+    assert g.says(words)
+    assert g.rests()
+    assert "glance" not in g.said
+    g.look()
+    assert g.rests() and g.drawn.count("one") == 1, "it is not kept as the last card"
+
+
+def test_the_rest_of_a_question_does_not_come(glasses):
+    g = glasses(ASK_S=5)
+    g.show(1, long_ask("yes", "no"))
+    g.press()
+    assert g.says("glance")
+    assert g.says("timeout 1"), "so that the server knows it still waits"
+    assert g.rests()
 
 
 def test_a_double_press_puts_a_page_out(glasses):

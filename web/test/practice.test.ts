@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { CONTROLS_DEFAULT, MIC, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
 import { ASK_S, CARD_S, READ, HALF_HOUR_S, DARK, GLANCE_S, arrived, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
 
-const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], options: ["Yes", "No"], confirm: false, loops: false, ...fields });
+const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], options: ["Yes", "No"], rows: (fields.options ?? ["Yes", "No"]).map(() => 1), confirm: false, loops: false, ...fields });
 
 it("keeps the times of the script on the glasses", () => {
   const lua = readFileSync(new URL("../../device/main.lua", import.meta.url), "utf8");
@@ -127,6 +127,20 @@ it("stays lit for as long as reading takes", () => {
   expect(secondsLit(light(card({ options: [], pages: [text(200), "end"] })))).toBe(200 / READ);
   const question = card({ pages: [text(150)], options: [text(10), text(10), text(10)] });
   expect(secondsLit(light(question))).toBe(183 / READ); // the options are read too, and what stands between them
+});
+
+it("reads a long question page by page, and answers it on the last", () => {
+  const { look } = open(infoBar);
+  const long = card({ pages: ["The first part\n1/2", "and the end?"], rows: [2] });
+  const first = light(long, look);
+  expect([linesOn(first), secondsLit(first)]).toEqual([["The first part", "1/2"], ASK_S]);
+  const last = press(first, "next").screen;
+  expect(linesOn(last)).toEqual(["and the end?", "> Yes   No"]);
+  expect(press(first, "speak")).toEqual({ screen: last }); // there is nothing to choose yet
+  expect(press(first, "back")).toEqual({ screen: DARK, report: { type: "later", card_id: "c" } });
+  expect(timeUp(first)).toEqual({ screen: DARK, report: { type: "timeout", card_id: "c" } });
+  expect(press(press(last, "next").screen, "speak").report).toEqual({ type: "answer", card_id: "c", option: 1 });
+  expect(keep(long)).toBeNull();
 });
 
 it("keeps the first page of the last card, but no question, list or note", () => {

@@ -226,8 +226,11 @@ def texts(link):
 
 def test_packets_match_the_contract():
     assert encode(7, info("Hi")) == b"\x0a\x00\x04\x07\x04Hi"
-    assert encode(255, ask("Ship it?", "yes", "no", confirm=True)) == b"\x0a\x00\x11\xff\x01Ship it?\x1fyes\x1fno"
-    assert encode(255, ask("Ship it?", "yes"))[4] == 0
+    assert encode(255, ask("Ship it?", "yes", "no", confirm=True)) == b"\x0a\x00\x11\xff\x09Ship it?\x1fyes\x1fno"
+    assert encode(255, ask("Ship it?", "yes"))[4] == 8
+    assert encode(1, card("Now?", options=["yes", "no", "later"], rows=[2, 1])).endswith(b"Now?\x1fyes\x1eno\x1flater")
+    two = card("one", "two", options=["yes"])
+    assert [encode(1, two, n)[4:] for n in (0, 1)] == [b"\x0aone", b"\x08two\x1fyes"], "the options come with the last page"
     assert len(encode(1, card("x" * 500, options=["y" * 50] * 3))) <= 240
     assert len(encode(1, card("\u00e9" * 500))) <= 240
     long = card("one", "two")
@@ -653,6 +656,41 @@ def test_a_full_screen_gets_the_time_to_read_it(server, run, monkeypatch):
     shown = link.sent[0][0]
     assert wait_for(lambda: after["status"] == "delivered")
     assert link.sent[1][0] - shown >= 2.4, "150 characters, and a second for the way there"
+
+
+def test_a_long_question_goes_on_to_its_options(server, run):
+    link = run(ScriptedLink(got))
+    question = server.add("one", "two", options=["Yes", "No"])
+    after = server.add("After")
+    assert wait_for(lambda: question["status"] == "delivered")
+    link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert texts(link) == ["one", "two"]
+    time.sleep(0.5)
+    assert after["status"] == "queued", "nothing comes in between"
+    link.say(f"answer {link.sent[1][1][3]} 1")
+    assert wait_for(lambda: question["status"] == "answered") and question["answer"] == 1
+    assert [e["type"] for e in server.events if e.get("card_id") == question["id"]] == ["delivered", "answer"], "shown once"
+    assert wait_for(lambda: after["status"] == "delivered")
+
+
+@pytest.mark.parametrize("word", ["later", "timeout"])
+def test_a_long_question_put_off_on_its_first_page(server, run, word):
+    link = run(ScriptedLink(got))
+    question = server.add("one", "two", options=["Yes", "No"])
+    assert wait_for(lambda: question["status"] == "delivered")
+    link.say(f"{word} {link.sent[0][1][3]}")
+    assert wait_for(lambda: question["status"] == "held")
+    time.sleep(0.3)
+    assert texts(link) == ["one"]
+
+
+def test_the_glasses_leave_in_the_middle_of_a_question(server, run):
+    link = run(ScriptedLink(lambda p, seq: got(p, seq) if len(link.sent) == 1 else []))
+    question = server.add("one", "two", options=["Yes", "No"])
+    assert wait_for(lambda: question["status"] == "delivered")
+    link.say("glance")
+    assert wait_for(lambda: question["status"] == "held", 4), "it waits again"
 
 
 # The whole way: server, bridge, emulator ---------------------------------------

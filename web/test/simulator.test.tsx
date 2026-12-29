@@ -343,6 +343,19 @@ it("says when a test was not sent", async () => {
   expect(mock.cards).toHaveLength(1);
 });
 
+it("reads a long question to its end before answering it", async () => {
+  await wear();
+  await arrive({ text: [..."abcdefghijk"].join("\n"), options: ["Yes", "No"], status: "queued" });
+  await later(500);
+  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / 1/2");
+  expect(lens().getByText("Next for the rest of the question. Back to put it off.")).toBeTruthy();
+  await tap("Next");
+  expect(below()).toBe("Glasses show: j / k / > Yes / No");
+  expect(mock.cards[0].status).toBe("delivered");
+  await tap("Speak");
+  expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
+});
+
 it("turns the pages of a long card before it goes past it", async () => {
   await wear();
   await arrive({ text: [..."abcdefghijk"].join("\n"), options: [], status: "queued" });
@@ -364,7 +377,7 @@ it("shows what an answer brings up, also a note, which has no id to report", asy
   vi.spyOn(Api.prototype, "drillEvent").mockImplementation(async function (this: Api, event) {
     sent.push(event.type);
     const reply = await real.call(this, event);
-    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], options: [], confirm: false, loops: false } } : reply;
+    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], options: [], rows: [], confirm: false, loops: false } } : reply;
   });
   await tap("Speak");
   await later(200);

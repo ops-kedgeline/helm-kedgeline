@@ -12,7 +12,7 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 
 ## What it does
 
-- **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice. You see the question and every option at once.
+- **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice. The question and the options share the screen: short options move side by side to make room for a long question, and a very long one goes on to a second page.
 - **Anything can send a card.** Your own scripts and services can, with one request to the API.
 - **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button. About 35 words fit on the screen at once, and only a longer message comes in pages.
 - **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.

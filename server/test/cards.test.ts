@@ -36,7 +36,7 @@ test("bad input gets a plain error", async () => {
   const ask = (fields: object) =>
     t.api("POST", "/v1/cards", { text: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
   for (const bad of [
-    { text: "This question is far too long for the glasses. ".repeat(4) },
+    { text: "This question is far too long for the glasses. ".repeat(13) },
     { options: ["Yes", 5] },
     { options: [], confirm: true },
     { dedupe_key: "k" },
@@ -44,10 +44,11 @@ test("bad input gets a plain error", async () => {
     { options: ["1", "2", "3", "4"] },
     { options: ["Yes", "Yes"] },
     { options: ["Yes", " "] },
-    { options: ["Yes", "twelve chars"] },
+    { options: ["Yes", "nineteen characters"] },
   ])
     assert.equal((await ask(bad)).status, 422, JSON.stringify(bad));
-  assert.equal((await ask({ options: ["Yes", "11 chars ok"] })).status, 201);
+  assert.equal((await ask({ options: ["Yes", "18 characters fit."] })).status, 201);
+  assert.equal((await ask({ text: "A long question is read page by page. ".repeat(12) })).status, 201);
   assert.equal((await ask({ options: ["OK"] })).status, 201, "one option is enough, such as OK");
 
   assert.equal((await t.api("GET", "/v1/cards?limit=lots")).status, 400);

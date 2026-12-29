@@ -179,10 +179,12 @@ class Relay:
             if got is None:
                 log.warning("the glasses do not answer, next card in %s s", AWAY_S)
                 self._away_until = time.monotonic() + AWAY_S
+                if question and page:  # it was on the glasses, but not to its end
+                    self._report(type="timeout", card_id=card_id)
                 return False
             self._hear_out()  # it is lit only after that
             shown_at = time.monotonic()
-            if question or not asked_for:
+            if question and page == 0 or not asked_for:
                 battery = {"battery": got[2]} if got[0] == "got" else {}
                 self._report(type="delivered", card_id=card_id, **battery)
             if not asked_for:  # it came by itself, so nobody asked for the info bar yet
@@ -190,8 +192,9 @@ class Relay:
                 if got[0] == "got":
                     self._send_info_bar(got[2])
             if question:
-                self._seen.append(card_id)
-                self._report_outcome(card_id, got[1])
+                if page == 0:
+                    self._seen.append(card_id)
+                self._report_outcome(card_id, got[1], has_more(card, page))
             else:
                 lit = max(PAGE_LIT_S if has_more(card, page) else CARD_LIT_S, len(card["pages"][page]) / READ + 1)
                 self._wait_for((), None, shown_at + lit)
@@ -228,10 +231,13 @@ class Relay:
         self._unsure = same, seq
         return None
 
-    def _report_outcome(self, card_id: str, seq: int) -> None:
+    def _report_outcome(self, card_id: str, seq: int, more: bool) -> None:
+        """`more`: the wearer may also go on to the question's next page, and nothing is decided yet."""
         deadline = time.monotonic() + ASK_LIMIT_S
-        words = self._outcomes.get(seq) or self._wait_for(OUTCOMES, seq, deadline)
-        if words and words[0] == "answer":
+        words = self._outcomes.get(seq) or self._wait_for((*OUTCOMES, "glance") if more else OUTCOMES, seq, deadline)
+        if words and words[0] == "glance":
+            self._inbox.put((time.monotonic(), words))  # for run()
+        elif words and words[0] == "answer":
             if card := self._report(type="answer", card_id=card_id, option=words[2]):
                 self._inbox.put((self._round + 1, card))  # the glasses go dark now, so it lights up by itself
         else:
@@ -254,11 +260,11 @@ class Relay:
             if words[0] == "reply":
                 self._replies.append(item)
                 continue
+            if words[0] in names and words[1:2] in ((), (seq,)):
+                return words
             if words[0] in ("bar", "glance", "talk") and "got" not in names:
                 self._inbox.put(item)  # for run(); before "got", our message is the reply
                 return None
-            if words[0] in names and words[1:2] in ((), (seq,)):
-                return words
         return None
 
     # Server ----------------------------------------------------------------

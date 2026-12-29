@@ -1,0 +1,115 @@
+[
+  {
+    "name": "short",
+    "text": "Ship it?",
+    "options": [
+      "Yes",
+      "No"
+    ],
+    "pages": [
+      "Ship it?"
+    ],
+    "rows": [
+      1,
+      1
+    ]
+  },
+  {
+    "name": "long-options",
+    "text": "When should build 42 go out?",
+    "options": [
+      "Ship it right now",
+      "Tonight at eleven",
+      "Not this week"
+    ],
+    "pages": [
+      "When should build 42\ngo out?"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "options-on-two-lines",
+    "text": "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. It can be undone for a day, and nobody is signed in right now. Ship it?",
+    "options": [
+      "Ship it",
+      "Wait",
+      "Ask later"
+    ],
+    "pages": [
+      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\nright now. Ship it?"
+    ],
+    "rows": [
+      2,
+      1
+    ]
+  },
+  {
+    "name": "options-on-one-line",
+    "text": "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. It can be undone for a day, and nobody is signed in right now. The last one took 3 tries. Ship it?",
+    "options": [
+      "Yes",
+      "No",
+      "Later"
+    ],
+    "pages": [
+      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\nright now. The last one\ntook 3 tries. Ship it?"
+    ],
+    "rows": [
+      3
+    ]
+  },
+  {
+    "name": "two-pages",
+    "text": "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. It can be undone for a day, and nobody is signed in right now. The last one took 3 tries, because the database was busy, so the night is a better time for it. Ship it now all the same?",
+    "options": [
+      "Ship it",
+      "Wait",
+      "Ask later"
+    ],
+    "pages": [
+      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\nright now. The last one\ntook 3 tries, because\n1/2",
+      "the database was\nbusy, so the night is a\nbetter time for it.\nShip it now all the\nsame?"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "last-page-has-text",
+    "text": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10",
+    "options": [
+      "Yes"
+    ],
+    "pages": [
+      "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n1/2",
+      "line 9\nline 10"
+    ],
+    "rows": [
+      1
+    ]
+  },
+  {
+    "name": "widest",
+    "text": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    "options": [
+      "WWWWWWWWWWWWWWWWWW",
+      "XXXXXXXXXXXXXXXXXX",
+      "YYYYYYYYYYYYYYYYYY"
+    ],
+    "pages": [
+      "WWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\n1/2",
+      "WWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWWWWWWWWWWWWWWWWWW\nWWWWWWW"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  }
+]

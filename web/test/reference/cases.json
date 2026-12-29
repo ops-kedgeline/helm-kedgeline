@@ -154,6 +154,120 @@
     "press": "long"
   },
   {
+    "name": "ask-long-options",
+    "lines": [
+      "When should build 42",
+      "go out?"
+    ],
+    "options": [
+      "Ship it right now",
+      "Tonight at eleven",
+      "Not this week"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "ask-options-on-two-lines",
+    "lines": [
+      "Build 42 passed all",
+      "318 tests. It changes",
+      "the log and the billing",
+      "page, and takes about 2",
+      "minutes. It can be",
+      "undone for a day, and",
+      "nobody is signed in",
+      "right now. Ship it?"
+    ],
+    "options": [
+      "Ship it",
+      "Wait",
+      "Ask later"
+    ],
+    "rows": [
+      2,
+      1
+    ]
+  },
+  {
+    "name": "ask-options-on-one-line",
+    "lines": [
+      "Build 42 passed all",
+      "318 tests. It changes",
+      "the log and the billing",
+      "page, and takes about 2",
+      "minutes. It can be",
+      "undone for a day, and",
+      "nobody is signed in",
+      "right now. The last one",
+      "took 3 tries. Ship it?"
+    ],
+    "options": [
+      "Yes",
+      "No",
+      "Later"
+    ],
+    "rows": [
+      3
+    ]
+  },
+  {
+    "name": "ask-two-pages",
+    "lines": [
+      "the database was",
+      "busy, so the night is a",
+      "better time for it.",
+      "Ship it now all the",
+      "same?"
+    ],
+    "options": [
+      "Ship it",
+      "Wait",
+      "Ask later"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "ask-last-page-has-text",
+    "lines": [
+      "line 9",
+      "line 10"
+    ],
+    "options": [
+      "Yes"
+    ],
+    "rows": [
+      1
+    ]
+  },
+  {
+    "name": "ask-widest",
+    "lines": [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWWWWWWWWWWWWWWWWWW",
+      "WWWWWWW"
+    ],
+    "options": [
+      "WWWWWWWWWWWWWWWWWW",
+      "XXXXXXXXXXXXXXXXXX",
+      "YYYYYYYYYYYYYYYYYY"
+    ],
+    "rows": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
     "name": "bar-full",
     "bar": 0
   },

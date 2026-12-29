@@ -1,6 +1,6 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, PAGE_LINES, CONTROLS_DEFAULT, SMALL, INFO_BAR_DEFAULT, type InfoBarData, fit, toAscii, barParts, wrap } from "./contract.ts";
+import { PAGE_LINES, CONTROLS_DEFAULT, SMALL, INFO_BAR_DEFAULT, type InfoBarData, fit, toAscii, barParts, optionRows, pagesOf, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
@@ -20,9 +20,26 @@ const texts = [
 ];
 const cases = texts.map((input) => {
   const ascii = toAscii(input);
-  return { input, ascii, wrap: wrap(ascii), card: fit(ascii, PAGE_LINES), ask: fit(ascii, ASK_LINES) };
+  return { input, ascii, wrap: wrap(ascii), card: fit(ascii, PAGE_LINES) };
 });
 writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(cases, null, 2) + "\n");
+
+// A question and its options share the screen, depending on how long both are
+const release = "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes.";
+const undo = "It can be undone for a day, and nobody is signed in right now.";
+const questions: [name: string, text: string, options: string[]][] = [
+  ["short", "Ship it?", ["Yes", "No"]],
+  ["long-options", "When should build 42 go out?", ["Ship it right now", "Tonight at eleven", "Not this week"]],
+  ["options-on-two-lines", `${release} ${undo} Ship it?`, ["Ship it", "Wait", "Ask later"]],
+  ["options-on-one-line", `${release} ${undo} The last one took 3 tries. Ship it?`, ["Yes", "No", "Later"]],
+  ["two-pages", `${release} ${undo} The last one took 3 tries, because the database was busy, so the night is a better time for it. Ship it now all the same?`, ["Ship it", "Wait", "Ask later"]],
+  ["last-page-has-text", Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"), ["Yes"]],
+  ["widest", "W".repeat(300), ["W".repeat(18), "X".repeat(18), "Y".repeat(18)]],
+];
+writeFileSync(new URL("./fixtures/questions.json", import.meta.url), JSON.stringify(questions.map(([name, text, options]) => {
+  const pages = pagesOf({ text, pages: null, options });
+  return { name, text, options, pages, rows: optionRows(options, pages.at(-1)!.split("\n").length) };
+}), null, 2) + "\n");
 
 // Each at half past a minute, so that a slow test still sees the same time
 const at = (iso: string) => Date.parse(iso) / 1000;

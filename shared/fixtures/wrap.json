@@ -7,9 +7,6 @@
     ],
     "card": [
       "Hi"
-    ],
-    "ask": [
-      "Hi"
     ]
   },
   {
@@ -22,10 +19,6 @@
     "card": [
       "Build 42 passed.",
       "Ship it?"
-    ],
-    "ask": [
-      "Build 42 passed.",
-      "Ship it?"
     ]
   },
   {
@@ -36,10 +29,6 @@
       "3pm, room 4"
     ],
     "card": [
-      "Meeting moved to",
-      "3pm, room 4"
-    ],
-    "ask": [
       "Meeting moved to",
       "3pm, room 4"
     ]
@@ -65,15 +54,6 @@
       "WWWWWWWWWWWWW",
       "WWWWWWWWWWWWW",
       "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW",
-      "WWWWWWWWWWWWW.."
-    ],
-    "ask": [
       "WWWWWWWWWWWWW",
       "WWWWWWWWWWWWW",
       "WWWWWWWWWWWWW",
@@ -107,15 +87,6 @@
       "tie up all loose rope",
       "on deck. High water is",
       "at 23:40."
-    ],
-    "ask": [
-      "Storm warning for",
-      "tonight. The harbour",
-      "master asks every crew",
-      "to take the sails down",
-      "before eight, double",
-      "the mooring lines and",
-      "tie up all loose rope.."
     ]
   },
   {
@@ -129,13 +100,6 @@
       "minutes. Ship it?"
     ],
     "card": [
-      "Build 42 passed all",
-      "318 tests. It changes",
-      "the log and the billing",
-      "page, and takes about 2",
-      "minutes. Ship it?"
-    ],
-    "ask": [
       "Build 42 passed all",
       "318 tests. It changes",
       "the log and the billing",
@@ -173,15 +137,6 @@
       "WWWWWWWWWWWWWWWWWWWWWWW",
       "WWWWWWWWWWWWWWWWWWWWWWW",
       "WWWWWWWWWWWWWWWWWW.."
-    ],
-    "ask": [
-      "WWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWWWW",
-      "WWWWWWWWWWWWWWWWWWWWW.."
     ]
   },
   {
@@ -192,10 +147,6 @@
       "expialidocious ok"
     ],
     "card": [
-      "Supercalifragilistic",
-      "expialidocious ok"
-    ],
-    "ask": [
       "Supercalifragilistic",
       "expialidocious ok"
     ]
@@ -214,12 +165,6 @@
       "deploy ok",
       "PR 12 merged",
       "rain at 4pm"
-    ],
-    "ask": [
-      "3 new",
-      "deploy ok",
-      "PR 12 merged",
-      "rain at 4pm"
     ]
   },
   {
@@ -229,9 +174,6 @@
       "spaces between words"
     ],
     "card": [
-      "spaces between words"
-    ],
-    "ask": [
       "spaces between words"
     ]
   },
@@ -243,9 +185,6 @@
     ],
     "card": [
       "blank lines"
-    ],
-    "ask": [
-      "blank lines"
     ]
   },
   {
@@ -255,9 +194,6 @@
       "exactly13char next"
     ],
     "card": [
-      "exactly13char next"
-    ],
-    "ask": [
       "exactly13char next"
     ]
   },
@@ -271,17 +207,12 @@
     "card": [
       "Cafe \"resume\" -",
       "done... ?"
-    ],
-    "ask": [
-      "Cafe \"resume\" -",
-      "done... ?"
     ]
   },
   {
     "input": "",
     "ascii": "",
     "wrap": [],
-    "card": [],
-    "ask": []
+    "card": []
   }
 ]

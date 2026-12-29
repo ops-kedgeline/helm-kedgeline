@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, ICON, PAGE_LINES, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import { ICON, PAGE_LINES, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import questions from "../../shared/fixtures/questions.json";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, confirmLines, lightScore, optionLines, render } from "../src/render.ts";
 import drawn from "../../shared/fixtures/info-bar.json";
@@ -28,11 +29,10 @@ const WIDEST = fit("W".repeat(300), PAGE_LINES);
 const LETTER_L = [...Array(8).fill("#....."), "######"];
 
 describe("text", () => {
-  it.each(fixtures)("fits $input", ({ input, ascii, wrap: wrapped, card, ask }) => {
+  it.each(fixtures)("fits $input", ({ input, ascii, wrap: wrapped, card }) => {
     expect(toAscii(input)).toBe(ascii);
     expect(wrap(ascii)).toEqual(wrapped);
     expect(fit(ascii, PAGE_LINES)).toEqual(card);
-    expect(fit(ascii, ASK_LINES)).toEqual(ask);
   });
 });
 
@@ -75,22 +75,25 @@ it("keeps the bar inside the round display, and cards out of the bar", () => {
   const widest = ["23:59", `${ICON.battery}100  ${ICON.mail}9+`];
   expect(outside([], widest)).toEqual([]);
   expect(outside(WIDEST, [])).toEqual([]);
+  for (const question of questions) expect(outside([...question.pages.at(-1)!.split("\n"), ...optionLines(question, 0)], [])).toEqual([]);
   expect(rows([], widest)[1]).toBeLessThan(42);
   expect(rows(WIDEST, [])[0]).toBeGreaterThan(42);
 });
 
 it("shows every option at once, with a mark at the chosen one", () => {
-  expect(optionLines(["Yes", "Not now"], 0)).toEqual(["> Yes    ", "  Not now"]);
-  expect(optionLines(["Yes", "Not now"], 1)).toEqual(["  Yes    ", "> Not now"]);
+  const options = ["Yes", "Not now", "Later"];
+  expect(optionLines({ options, rows: [1, 1, 1] }, 0)).toEqual(["> Yes    ", "  Not now", "  Later  "]);
+  expect(optionLines({ options, rows: [2, 1] }, 1)).toEqual(["  Yes > Not now", "  Later        "]);
+  expect(optionLines({ options: ["Yes", "No"], rows: [2] }, 1)).toEqual(["  Yes > No"]);
 });
 
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
-    const { name, lines: text = [], options = [], press, bar } = reference as { name: string; lines?: string[]; options?: string[]; press?: string; bar?: number };
+    const { name, lines: text = [], options = [], rows = options.map(() => 1), press, bar } = reference as { name: string; lines?: string[]; options?: string[]; rows?: number[]; press?: string; bar?: number };
     const lines = bar !== undefined ? []
       : options.length === 0 ? text
       : press === "long" ? confirmLines(options[0])
-      : [...text, ...optionLines(options, press === "single" ? 1 : 0)];
+      : [...text, ...optionLines({ options, rows }, press === "single" ? 1 : 0)];
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
     const mine = render(lines, bar !== undefined ? bars[bar].bar : ["--:--", `${ICON.battery}85`]);

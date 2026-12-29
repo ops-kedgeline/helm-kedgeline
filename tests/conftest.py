@@ -55,9 +55,9 @@ def fit(text, lines):
     return "\n".join(wrapped if len(wrapped) <= lines else [*wrapped[:lines - 1], wrapped[lines - 1][:18] + ".."])
 
 
-def card(*pages, id="c", options=(), confirm=False, loops=False):
+def card(*pages, id="c", options=(), rows=None, confirm=False, loops=False):
     """What the server sends of a card, in the contract a ScreenCard."""
-    return {"id": id, "pages": list(pages), "options": list(options), "confirm": confirm, "loops": loops}
+    return {"id": id, "pages": list(pages), "options": list(options), "rows": rows or [1] * len(options), "confirm": confirm, "loops": loops}
 
 
 def info(text):
@@ -72,6 +72,11 @@ def page(*lines):
 def note(text):
     """From the server itself, such as why nothing happened."""
     return card(text, id=None)
+
+
+def long_ask(*options, confirm=False):
+    """A question of two pages, with the options on the second."""
+    return card("one\ntwo\n1/2", "three", options=options, confirm=confirm)
 
 
 def ask(text, *options, confirm=False):
@@ -212,7 +217,9 @@ class Glasses:
 
     def draws(self, line, timeout=5):
         """Wait until this is the last line drawn, or, with a > in front, the option chosen last."""
-        return wait_for(lambda: self.drawn and (self.chosen if line.startswith("> ") else self.drawn[-1]) == line, timeout)
+        found = wait_for(lambda: self.drawn and (self.chosen if line.startswith("> ") else self.drawn[-1]) == line, timeout)
+        time.sleep(0.05)  # until the script listens again: with CLICK_S = 0 a press right now would be lost
+        return found
 
     @property
     def chosen(self):

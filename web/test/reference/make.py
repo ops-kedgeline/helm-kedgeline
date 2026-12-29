@@ -16,6 +16,7 @@ ROOT = HERE.parents[2]
 ASCII = "".join(map(chr, range(33, 127)))
 BARS = json.loads((ROOT / "shared/fixtures/info-bar.json").read_text(encoding="utf-8"))
 WRAPPED = {case["input"]: case["card"] for case in json.loads((ROOT / "shared/fixtures/wrap.json").read_text(encoding="utf-8"))}
+QUESTIONS = json.loads((ROOT / "shared/fixtures/questions.json").read_text(encoding="utf-8"))
 CASES = [
     {"name": "card-1-line", "lines": ["Hi"]},
     {"name": "card-2-lines", "lines": WRAPPED["Meeting moved to 3pm, room 4"]},
@@ -31,6 +32,7 @@ CASES = [
     {"name": "ask-full", "lines": next(lines for text, lines in WRAPPED.items() if text.startswith("Build 42 passed all")), "options": ["Ship it", "Wait", "Ask later"]},
     {"name": "ask-second-option", "lines": ["Delete the old", "backups?"], "options": ["Delete", "Keep", "Ask later"], "press": "single"},
     {"name": "ask-confirm", "lines": ["Delete the old", "backups?"], "options": ["Delete", "Keep"], "press": "long"},
+    *({"name": f"ask-{q['name']}", "lines": q["pages"][-1].split("\n"), "options": q["options"], "rows": q["rows"]} for q in QUESTIONS if q["name"] != "short"),
     {"name": "bar-full", "bar": 0},
     {"name": "bar", "bar": 6},
     {"name": "bar-12h", "bar": 5},
@@ -55,7 +57,9 @@ def packet(case):
         body = bytes([flags]) + f"{numbers} 123000".encode()
         return b"\x0c" + len(body).to_bytes(2, "big") + body
     flags = 1 if case.get("press") == "long" else 0
-    body = bytes([1, flags]) + "\x1f".join(["\n".join(case["lines"]), *case.get("options", [])]).encode()
+    options = case.get("options", [])
+    signs = [sign for count in case.get("rows", [1] * len(options)) for sign in "\x1f" + "\x1e" * (count - 1)]
+    body = bytes([1, flags]) + ("\n".join(case["lines"]) + "".join(map("".join, zip(signs, options)))).encode()
     return b"\x0a" + len(body).to_bytes(2, "big") + body
 
 

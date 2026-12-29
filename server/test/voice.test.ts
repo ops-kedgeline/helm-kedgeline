@@ -49,8 +49,8 @@ test("on the bar: agents after the wake word, the list after todo, and a note fo
   const todos = await t.todos({ add: ["Milk", "Eggs"] });
   assert.deepEqual((await t.say("Helm, what now?")).body, { applied: true });
   const { card } = (await t.say("Todo")).body;
-  assert.deepEqual(card, { id: card.id, pages: ["- Milk\n- Eggs"], options: [], confirm: false, loops: true });
-  assert.deepEqual((await t.say("what now?")).body, { applied: true, card: { id: null, pages: [HINT], options: [], confirm: false, loops: false } });
+  assert.deepEqual(card, { id: card.id, pages: ["- Milk\n- Eggs"], options: [], rows: [], confirm: false, loops: true });
+  assert.deepEqual((await t.say("what now?")).body, { applied: true, card: { id: null, pages: [HINT], options: [], rows: [], confirm: false, loops: false } });
   assert.equal((await t.heard())!.text, "what now?");
   assert.equal(await t.heard(), null, "only the first was for the agents");
   assert.deepEqual(await told(t), [["said", "what now?"], ["command", "Todo"], ["unheard", "what now?"]]);

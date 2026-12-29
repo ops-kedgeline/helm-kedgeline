@@ -198,6 +198,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     : screen.on === "talk" ? "Listening. Speak again to send it, or Back to drop it."
     : screen.on === "confirm" ? "Speak once more to send your answer. Next to go back to the question."
     : screen.on === "wait" ? "Waiting for an answer."
+    : screen.on === "card" && isQuestion(screen.card) ? "Next for the rest of the question. Back to put it off."
     : screen.on === "card" ? [
         !hasMore(screen) ? "Next to go past it." : screen.card.pages.length > 1 ? "Next to turn the page. Back to leave." : "Back to leave.",
         screen.card.id ? agents && "Speak to reply." : talk && "Speak to try again.",
