@@ -160,7 +160,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
     cors({ origin: config.webOrigins, allowHeaders: ["Authorization", "Content-Type"], maxAge: 86_400 }),
   );
   app.use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "The body is larger than 256 KB." }, 413) }));
-  app.get("/healthz", (c) => c.json({ ok: true }));
+  app.get("/healthz", (c) => c.json({ ok: true, checked: "health" }));
   app.route("/v1/device", device);
   // Before the API's routes: this key opens nothing else, because a shortcut keeps it in plain text
   if (config.remoteToken) {

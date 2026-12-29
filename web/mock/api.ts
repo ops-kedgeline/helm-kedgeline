@@ -101,7 +101,7 @@ export class MockServer {
       if (status === 0) throw new TypeError("Failed to fetch");
       return fail(status, "Made to fail.");
     }
-    if (route === "GET /healthz") return json({ ok: true });
+    if (route === "GET /healthz") return json({ ok: true, checked: "health" });
     if (request.headers.get("Authorization") !== `Bearer ${this.#token}`) return fail(401, "Wrong or missing token.");
     if (route === "POST /v1/active") return json({ off_in_s: this.offInS });
     const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : {};

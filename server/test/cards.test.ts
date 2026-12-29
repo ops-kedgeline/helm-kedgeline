@@ -138,6 +138,7 @@ test("each token opens only its own routes", async () => {
   const status = async (path: string, token?: string) =>
     (await t.app.request(path, { headers: token ? { authorization: `Bearer ${token}` } : {} })).status;
   assert.equal(await status("/healthz"), 200);
+  assert.deepEqual(await (await t.app.request("/healthz")).json(), { ok: true, checked: "health" });
   for (const path of ["/v1/cards", "/v1/gate", "/v1/hooks", "/v1/status"]) {
     assert.equal(await status(path, API), 200, path);
     for (const wrong of [DEVICE, "nope", undefined]) assert.equal(await status(path, wrong), 401, path);
