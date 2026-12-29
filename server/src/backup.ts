@@ -8,7 +8,8 @@ import pg from "pg";
 import type { Db } from "./db.ts";
 
 export const COPIES_KEPT = 24;
-const HOUR_MS = 60 * 60_000;
+// Each copy wakes Neon for about 5 minutes. Twelve a day use at most 8 of the 100 free compute hours a month.
+export const EVERY_MS = 2 * 60 * 60_000;
 
 export interface Vault {
   query(text: string, params?: unknown[]): Promise<{ rows: any[] }>;
@@ -73,8 +74,8 @@ export class Backup {
     return true;
   }
 
-  /** Every hour. `failed` is called once when the copies start to fail, not again until one works. */
-  hourly(failed: (error: unknown) => void): void {
+  /** Every 2 hours. `failed` is called once when the copies start to fail, not again until one works. */
+  repeat(failed: (error: unknown) => void): void {
     let failing = false;
     setInterval(async () => {
       try {
@@ -84,6 +85,6 @@ export class Backup {
         if (!failing) failed(error);
         failing = true;
       }
-    }, HOUR_MS).unref();
+    }, EVERY_MS).unref();
   }
 }

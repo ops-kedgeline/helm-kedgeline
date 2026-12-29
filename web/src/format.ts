@@ -125,7 +125,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return { words: `You switched ${FEATURE_NAMES[feature as Feature] ?? feature} ${state}.`, said: null, remark: null };
     }
     case "backup":
-      return { words: "The backup copy could not be made.", said: null, remark: "It is tried again every hour" };
+      return { words: "The backup copy could not be made.", said: null, remark: "It is tried again every 2 hours" };
     case "on":
       return { words: "The server came on.", said: null, remark: null };
     case "off":

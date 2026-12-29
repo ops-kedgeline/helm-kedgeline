@@ -43,7 +43,7 @@ try {
     if (stopping) return;
     stopping = true;
     await writeLog(db, new Date(), { what: "off", note: why }).catch(() => {});
-    // The last hour goes into the backup too, but one that can't be reached must not keep the server on.
+    // What is new since the last copy goes into the backup too, but one that can't be reached must not keep the server on.
     const copied = backup?.copy().catch((error) => console.error("The last backup failed:", messageOf(error)));
     await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     server.close(() => db.close().then(() => process.exit(0)));
@@ -52,7 +52,7 @@ try {
   process.once("SIGINT", () => void stop());
   process.once("SIGTERM", () => void stop());
   await writeLog(db, new Date(), { what: "on" });
-  backup?.hourly((error) => {
+  backup?.repeat((error) => {
     console.error("The backup failed:", messageOf(error));
     void writeLog(db, new Date(), { what: "backup" }).catch(() => {});
   });

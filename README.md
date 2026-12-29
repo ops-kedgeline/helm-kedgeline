@@ -107,7 +107,7 @@ curl "http://localhost:8787/v1/responses/next?source=my-script&wait=25" -H "Auth
 
 ## Host it
 
-The web app runs on Vercel and the server on Fly.io. The data is one SQLite file on the server's disk, with a copy in Neon Postgres every hour.
+The web app runs on Vercel and the server on Fly.io. The data is one SQLite file on the server's disk, with a copy in Neon Postgres every 2 hours.
 
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
 - **Backup:** set `BACKUP_URL` to the address of a Neon database. A server that starts with an empty disk gets its newest copy back.

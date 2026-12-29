@@ -95,7 +95,7 @@ it("writes every kind of log line in plain words", () => {
   expect(line("feature", { note: "todo on" })).toBe("You switched To-do list on.");
   expect(line("feature", { note: "helper off" })).toBe("You switched Helm's own agent off.");
   expect(line("feature", { note: "sextant on" })).toBe("You switched sextant on."); // removed since
-  expect(line("backup")).toBe("The backup copy could not be made. (It is tried again every hour)");
+  expect(line("backup")).toBe("The backup copy could not be made. (It is tried again every 2 hours)");
   expect(line("on")).toBe("The server came on.");
   expect(line("off", { note: "not used for 5 minutes" })).toBe("The server went off. (Not used for 5 minutes)");
   expect(line("off")).toBe("The server went off.");

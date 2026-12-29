@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
-import { Backup, COPIES_KEPT, type OpenVault, postgres, restore } from "../src/backup.ts";
+import { Backup, COPIES_KEPT, EVERY_MS, type OpenVault, postgres, restore } from "../src/backup.ts";
 import { openDatabase } from "../src/db.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "helm-backup-"));
@@ -120,20 +120,20 @@ test("a copy that fails is tried again, and told about once", async (t) => {
   let up = false;
   const backup = new Backup(db, () => (up ? open() : down()));
   const failures: unknown[] = [];
-  backup.hourly((error) => failures.push(error));
-  const hour = async () => {
-    t.mock.timers.tick(60 * 60_000);
+  backup.repeat((error) => failures.push(error));
+  const round = async () => {
+    t.mock.timers.tick(EVERY_MS);
     await new Promise((resolve) => setTimeout(resolve, 300));
   };
-  await hour();
-  await hour();
+  await round();
+  await round();
   assert.equal(failures.length, 1);
   up = true;
-  await hour();
+  await round();
   assert.equal(await backup.copy(), false, "the third try made it");
   up = false;
   await add(db, "Milk");
-  await hour();
+  await round();
   assert.equal(failures.length, 2);
   await db.close();
 });
@@ -144,3 +144,28 @@ test("a copy leaves no files behind", async () => {
   assert.deepEqual(readdirSync(tmpdir()).filter((name) => /^helm-[0-9a-f-]{36}\.db/.test(name)), []);
   await db.close();
 });
+
+test("a day full of changes wakes Neon 12 times, and a day without any not at all", async (t) => {
+  const { open, opened } = await vault(t);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const db = openDatabase(":memory:");
+  const backup = new Backup(db, open);
+  backup.repeat((error) => assert.fail(String(error)));
+  const day = async (busy: boolean) => {
+    const before = opened();
+    for (let hour = 0; hour < 24; hour++) {
+      if (busy) await add(db, `To-do ${hour}`);
+      t.mock.timers.tick(60 * 60_000);
+      if (hour % 2) await until(() => opened() > before + (hour >> 1) || !busy);
+    }
+    return opened() - before;
+  };
+  assert.deepEqual([await day(true), await day(false)], [12, 0]);
+  await db.close();
+});
+
+/** Waits for the copy that a timer began, for up to 2 seconds. */
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
