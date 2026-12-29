@@ -1,8 +1,7 @@
 // The database: one SQLite file on the server's own disk.
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 
 export interface Sql {
@@ -171,7 +170,8 @@ export function openDatabase(path: string): Db {
     changes: () => alone(() => run<{ n: number }>("select total_changes() as n").rows[0].n),
     snapshot: () =>
       alone(() => {
-        const copy = join(tmpdir(), `helm-${randomUUID()}.db`);
+        const folder = mkdtempSync(join(tmpdir(), "helm-copy-"));
+        const copy = join(folder, "helm.db");
         try {
           db.prepare("vacuum into ?").run(copy);
           const slim = new DatabaseSync(copy);
@@ -179,7 +179,7 @@ export function openDatabase(path: string): Db {
           slim.close();
           return readFileSync(copy);
         } finally {
-          rmSync(copy, { force: true });
+          rmSync(folder, { recursive: true });
         }
       }),
     close: () => alone(() => db.close()),

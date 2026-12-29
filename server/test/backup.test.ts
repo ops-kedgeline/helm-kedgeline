@@ -146,10 +146,14 @@ test("a copy that fails is tried again, and told about once", async (t) => {
   await db.close();
 });
 
-test("a copy leaves no files behind", async () => {
+test("a copy leaves no files behind", async (t) => {
+  const before = process.env.TMPDIR;
+  const own = (process.env.TMPDIR = mkdtempSync(join(dir, "tmp-"))); // the computer's own holds files of others
+  t.after(() => (before === undefined ? delete process.env.TMPDIR : (process.env.TMPDIR = before)));
   const db = openDatabase(":memory:");
   assert.equal((await db.snapshot()).subarray(0, 15).toString(), "SQLite format 3");
-  assert.deepEqual(readdirSync(tmpdir()).filter((name) => /^helm-[0-9a-f-]{36}\.db/.test(name)), []);
+  assert.equal(tmpdir(), own);
+  assert.deepEqual(readdirSync(own), []);
   await db.close();
 });
 
