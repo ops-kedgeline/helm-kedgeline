@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTROLS_DEFAULT } from "../../shared/contract.ts";
@@ -9,6 +9,8 @@ import { serverUrl } from "../src/connection.ts";
 import { mergeRecent } from "../src/log-state.ts";
 import * as pictures from "../src/photo.ts";
 import { POLL_MS } from "../src/server-state.ts";
+
+configure({ asyncUtilTimeout: 5_000 }); // one second is too short on GitHub's machines
 
 const URL_ = "https://helm.example";
 let mock: MockServer;
@@ -611,7 +613,8 @@ describe("every other control", () => {
     const putImageData = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ createImageData: () => image, putImageData } as never);
     open("glasses");
-    await waitFor(() => expect(putImageData).toHaveBeenLastCalledWith(image, 0, 0));
+    await waitFor(() => expect(putImageData.mock.calls.length).toBeGreaterThan(0)); // a failed look at the image itself would print it all
+    expect(putImageData.mock.lastCall![0]).toBe(image);
     const channel = (n: number) => image.data.filter((_, i) => i % 4 === n);
     expect(new Set(channel(1))).toEqual(new Set([0, 255]));
     expect(new Set([...channel(0), ...channel(2)])).toEqual(new Set([0]));

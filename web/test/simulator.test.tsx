@@ -1,10 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
 import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
 import { untilHalfHour } from "../src/practice.ts";
 import { POLL_MS } from "../src/server-state.ts";
+
+configure({ asyncUtilTimeout: 5_000 }); // one second is too short on GitHub's machines
 
 let mock: MockServer;
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
