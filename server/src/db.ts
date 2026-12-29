@@ -106,9 +106,13 @@ const SCHEMA = [
   )`,
   `insert into state (id, gate) values (1, '{"rules": [], "quiet": null, "max_now_per_hour": 12}')
     on conflict (id) do nothing`,
-  "alter table state add column if not exists watch jsonb", // null = as in the contract's WATCH_DEFAULT
-  // The top bar has no room for the date. Those who had the choice get the whole bar, once
-  `update state set watch = (watch - 'date') || '{"battery": true, "waiting": true}' where jsonb_exists(watch, 'date')`,
+  // It was called the watch until December 2026
+  `do $$ begin
+    if exists (select from information_schema.columns where table_schema = current_schema() and table_name = 'state' and column_name = 'watch')
+    then alter table state rename column watch to info_bar; end if;
+  end $$`,
+  "alter table state add column if not exists info_bar jsonb", // null = as in the contract's INFO_BAR_DEFAULT
+  "update log set what = 'info-bar' where what = 'watch'",
   "alter table state add column if not exists features jsonb", // only those that were ever switched; the rest is as in FEATURES
 ];
 

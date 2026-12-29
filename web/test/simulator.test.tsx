@@ -8,7 +8,9 @@ import { POLL_MS } from "../src/server-state.ts";
 let mock: MockServer;
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const lens = () => within(screen.getByRole("region", { name: "Practice glasses" }));
-const shows = () => lens().getByRole("img").getAttribute("aria-label");
+const shows = () => lens().getByRole("img").getAttribute("aria-label")!;
+/** The same without the info bar. */
+const below = () => shows().replace(/\d\d:\d\d[^/]*\/ /, "");
 const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
@@ -59,7 +61,7 @@ it("receives a question on the practice glasses and answers it", async () => {
   await wear();
   await tap("Question");
   await later(500);
-  expect(shows()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
+  expect(below()).toBe("Glasses show: Build 42 passed. / Ship it? / > Ship it");
   await tap("Next");
   expect(shows()).toContain("> Wait");
   await tap("Speak");
@@ -74,7 +76,7 @@ it("asks once more when the question wants it", async () => {
   await arrive({ ...toConfirm, options: [...toConfirm.options] });
   await later(500);
   await tap("Speak");
-  expect(shows()).toBe("Glasses show: Send? / Delete / speak = yes");
+  expect(below()).toBe("Glasses show: Send? / Delete / speak = yes");
   expect(mock.cards[0].status).toBe("delivered");
   await tap("Back");
   expect(shows()).toContain("> Delete"); // back to the question
@@ -126,7 +128,7 @@ it("goes through what is held, then shows the last card again, and says when the
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
   await tap("Card"); // waits until the glasses are dark again
   await later(4_500);
-  expect(shows()).toBe("Glasses show: Site is down since / 9:40"); // no bar: you did not press for it
+  expect(below()).toBe("Glasses show: Site is down since / 9:40");
 });
 
 it("holds to talk, about something new or to a card, and drops what is not meant", async () => {
@@ -191,7 +193,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
 
 it("has just Next, Speak and Back, whatever the real glasses are set to", async () => {
   mock.features = { ...mock.features, taps: true };
-  mock.watch = { ...mock.watch, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
+  mock.infoBar = { ...mock.infoBar, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
   await wear();
   const names = within(lens().getByRole("group", { name: "Controls" })).getAllByRole("button").map((button) => button.textContent);
   expect(names).toEqual(["Next", "Speak", "Back"]);
@@ -288,7 +290,7 @@ it("says when the server cannot be reached, and goes on by itself", async () => 
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
 });
 
-it("lights the time by itself at every full and half hour, unless that is off", async () => {
+it("lights the info bar by itself at every full and half hour, unless that is off", async () => {
   await wear();
   const almost = () => vi.setSystemTime(Date.now() + untilHalfHour(new Date()) - 3_000); // not every second up to it
   almost();
@@ -298,9 +300,9 @@ it("lights the time by itself at every full and half hour, unless that is off", 
   expect(shows()).toBe("Glasses are dark");
   await later(1_500);
   expect(shows()).toMatch(/^Glasses show: \d\d:[03]0$/);
-  await later(10_000);
+  await later(5_000);
   expect(shows()).toBe("Glasses are dark");
-  mock.watch = { ...mock.watch, chime: false };
+  mock.infoBar = { ...mock.infoBar, chime: false };
   almost();
   await tap("Next");
   await tap("Back");
@@ -308,17 +310,17 @@ it("lights the time by itself at every full and half hour, unless that is off", 
   expect(shows()).toBe("Glasses are dark");
   await tap("Card"); // takes over
   await later(500);
-  expect(shows()).toBe("Glasses show: Site is down since / 9:40");
+  expect(below()).toBe("Glasses show: Site is down since / 9:40");
 });
 
-it("says when the time could not be shown", async () => {
+it("says when the info bar could not be shown", async () => {
   await wear();
   vi.setSystemTime(Date.now() + untilHalfHour(new Date()) - 2_000);
   await tap("Next");
   await tap("Back");
-  mock.failNext = { match: "/drill/watch", status: 500 };
+  mock.failNext = { match: "/drill/info-bar", status: 500 };
   await later(3_000);
-  expect(lens().getByText(/^The time could not be shown\./)).toBeTruthy();
+  expect(lens().getByText(/^The info bar could not be shown\./)).toBeTruthy();
   expect(shows()).toBe("Glasses are dark");
 });
 

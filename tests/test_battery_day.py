@@ -7,10 +7,10 @@ import itertools
 import json
 
 import pytest
-from conftest import ROOT, page, watch
+from conftest import ROOT, page, info_bar
 from simulator import SimulatedGlasses
 
-from bridge.messages import encode, encode_watch
+from bridge.messages import encode, encode_info_bar
 
 DAY = json.loads((ROOT / "shared/fixtures/day.json").read_text(encoding="utf-8"))
 MINUTE = 60
@@ -26,12 +26,12 @@ DISPLAY_MA = 20  # what the display adds, by Brilliant's own bench test
 # A little above today's totals. Lower a limit when a change saves something.
 # Raise one only on purpose.
 LIMITS = {
-    "screen on, seconds": 780,
-    "light, seconds of an all-white screen": 1.65,
-    "awake, seconds": 795,  # 15 of them dark, for holds that outlast the light
-    "packets to the glasses": 185,
-    "packets from the glasses": 340,
-    "wake-ups, without motion": 42,
+    "screen on, seconds": 645,
+    "light, seconds of an all-white screen": 1.1,
+    "awake, seconds": 660,  # 15 of them dark, for holds that outlast the light
+    "packets to the glasses": 237,  # 31 for the half hours, and one after each card that comes by itself
+    "packets from the glasses": 370,
+    "wake-ups, without motion": 40,
 }
 
 
@@ -40,8 +40,11 @@ def live_through(day, motion_every_s=MINUTE, **constants):
     waiting = []  # what the next presses bring up
     numbers = itertools.count(1)
 
-    def show(card, wearer):
-        glasses.send(encode(next(numbers) % 255 + 1, card))
+    def show(card, wearer, asked_for=False):
+        number = next(numbers) % 255 + 1
+        if not asked_for:
+            by_itself.add(number)
+        glasses.send(encode(number, card))
         kinds = [] if wearer == "nothing" else wearer.split(", ")
         if kinds and card["confirm"] and kinds[-1] == "long":
             kinds.append("long")
@@ -50,16 +53,18 @@ def live_through(day, motion_every_s=MINUTE, **constants):
 
     def reply(words):
         """The first press lights the bar. When something waits, the wearer goes through all of it."""
-        if words[0] == "watch":
+        if words[0] == "bar" or words[0] == "got" and words[1] in by_itself:
+            by_itself.discard(words[1])
             asks = sum(card["kind"] == "ask" for card in waiting)
-            glasses.after(REPLY_S, lambda: glasses.send(encode_watch(watch(asks, len(waiting) - asks, utc=round(MORNING + glasses.now)))))
-            if waiting:
+            glasses.after(REPLY_S, lambda: glasses.send(encode_info_bar(info_bar(asks, len(waiting) - asks, utc=round(MORNING + glasses.now)))))
+            if words[0] == "bar" and waiting:
                 glasses.after(READ_S, lambda: glasses.press("single"))
         elif words[0] == "glance":
             card = waiting.pop(0)
             past = ", ".join(["single"] * max(1, len(card["options"])))
-            glasses.after(REPLY_S, lambda: show(card, past))
+            glasses.after(REPLY_S, lambda: show(card, past, asked_for=True))
 
+    by_itself = set()  # cards nobody asked for: the bridge sends the info bar right after them
     glasses.on_say = reply
     free = 0
     for light in day:
@@ -98,7 +103,7 @@ def test_the_day_went_as_planned(glasses):
     assert [words[2] for words in answers] == [1 if "single" in light["wearer"] else 0 for light in expected]
 
 
-def test_the_time_lights_up_every_half_hour(glasses):
+def test_the_info_bar_lights_up_every_half_hour(glasses):
     assert sum(lit.chimes for lit in glasses.lit) == 31  # from 07:30 to 22:30
 
 

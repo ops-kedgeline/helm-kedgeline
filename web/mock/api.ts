@@ -1,8 +1,8 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, WATCH_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
-  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type Todo, type Watch, type WatchSettings,
+  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
+  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
 export interface MockOptions {
@@ -19,7 +19,7 @@ export class MockServer {
   cards: Card[] = []; // newest first
   log: LogEntry[] = []; // in the order it was written
   photos: Photo[] = [];
-  watch: WatchSettings = WATCH_DEFAULT;
+  infoBar: InfoBarSettings = INFO_BAR_DEFAULT;
   features: Features = { ...FEATURES };
   todos: Todo[] = [];
   helper: Omit<Helper, "on"> = { ready: false, limit: HELPER_TOKENS_A_DAY, today: { calls: 0, tokens: 0 }, month: { calls: 0, input: 0, cached: 0, output: 0 }, balance: null };
@@ -101,7 +101,7 @@ export class MockServer {
 
   /** Taps do nothing while they are switched off. */
   #controls(): Controls {
-    const { controls } = this.watch;
+    const { controls } = this.infoBar;
     return this.features.taps ? controls : { ...controls, tap: "none", double_tap: "none", triple_tap: "none" };
   }
 
@@ -172,13 +172,13 @@ export class MockServer {
         return this.#event(body as DeviceEvent);
       case "POST /v1/drill/glance":
         return this.#glance(body.seen as string[]);
-      case "POST /v1/drill/watch": {
+      case "POST /v1/drill/info-bar": {
         const waiting = this.cards.filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
         const questions = waiting.filter((c) => c.kind === "ask").length;
         return json({
-          show: this.watch, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.watch.timezone, new Date()),
+          show: this.infoBar, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.infoBar.timezone, new Date()),
           questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.agents || this.features.todo, controls: this.#controls(),
-        } satisfies Watch);
+        } satisfies InfoBarData);
       }
       case "PUT /v1/features": {
         const { feature, on } = body as { feature: Feature; on: boolean };
@@ -189,10 +189,10 @@ export class MockServer {
       }
       case "GET /v1/helper":
         return json({ ...this.helper, on: this.helper.ready && this.features.helper });
-      case "PUT /v1/watch":
-        this.watch = body as WatchSettings;
-        this.write("watch");
-        return json(this.watch);
+      case "PUT /v1/info-bar":
+        this.infoBar = body as InfoBarSettings;
+        this.write("info-bar");
+        return json(this.infoBar);
       default:
         return fail(404, "No such route.");
     }

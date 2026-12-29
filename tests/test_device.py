@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from conftest import ROOT, ask, info, main_lua, page, wait_for
 
-from bridge.messages import encode_watch
+from bridge.messages import encode_info_bar
 
 # The pictograms in the bar, as in shared/contract.ts
 FULL, MAIL, NO_PHONE, MIC = "\x01", "\x08", "\x0c", "\x7f"
@@ -37,7 +37,7 @@ def test_dark_and_asleep_at_rest_and_through_head_movement(glasses):
 def test_real_times(glasses):
     """With the numbers as they are in the file: 4 s for a card, 8 s for an ask."""
     g = glasses(CARD_S=4, ASK_S=8)
-    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, WATCH_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
+    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
     for seq, card, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
         g.show(seq, card)
         start = time.monotonic()
@@ -57,13 +57,13 @@ def test_real_times(glasses):
     ],
 )
 def test_picture_of_a_card(glasses, name, card):
-    g = glasses()
+    g = glasses(CARD_S=5, ASK_S=5)
     g.show(1, card)
     g.save(name)
 
 
 def test_picture_of_an_option_and_the_confirm_screen(glasses):
-    g = glasses()
+    g = glasses(CARD_S=5, ASK_S=5)
     g.show(1, ask("Delete the old backups?", "no", "delete them", confirm=True))
     g.press()
     assert g.draws("> delete them")
@@ -266,17 +266,17 @@ def test_a_new_message_replaces_an_ask(glasses):
 
 # The bar ---------------------------------------------------------------------
 
-WATCHES = json.loads((ROOT / "shared" / "fixtures" / "watch.json").read_text(encoding="utf-8"))
+BARS = json.loads((ROOT / "shared" / "fixtures" / "info-bar.json").read_text(encoding="utf-8"))
 
 
 def test_the_bar_says_what_the_contract_says(glasses):
-    g = glasses(WATCH_S=0.7)
-    for case in WATCHES:
-        g.emu.set_battery_level(case["watch"]["battery"])
+    g = glasses(BAR_S=0.7)
+    for case in BARS:
+        g.emu.set_battery_level(case["infoBar"]["battery"])
         g.emu.clear_bluetooth_sent()
         g.press()
-        assert g.says(f"watch {case['watch']['battery']}")
-        g.emu.inject_bluetooth_data(encode_watch(case["watch"]))
+        assert g.says(f"bar {case['infoBar']['battery']}")
+        g.emu.inject_bluetooth_data(encode_info_bar(case["infoBar"]))
         parts = [part for part in case["bar"] if part]
         assert wait_for(lambda: g.bar == parts, 1), (g.bar, parts)
         assert g.rests()
@@ -286,16 +286,16 @@ def test_the_time_is_there_at_once_and_the_rest_follows(glasses):
     g = glasses()
     g.press()
     assert g.bar_is("--:--", f"{FULL}85"), "the time is not known before the first message"
-    g.send_watch(cards=3)
+    g.send_info_bar(cards=3)
     assert g.bar_is("21:41", f"{FULL}85  {MAIL}3")
     assert g.rests()
     g.press()
     assert g.bar_is("21:41", f"{FULL}85"), "its own clock, but no old counts"
-    g.send_watch(hours24=False, battery=False, offset_min=-330)
+    g.send_info_bar(hours24=False, battery=False, offset_min=-330)
     assert g.bar_is("4:11"), "nothing waits"
     assert g.rests()
     assert g.drawn == [], "no words below the bar"
-    assert g.said == ["watch 85", "watch 85"], "looking at the time asks for nothing else"
+    assert g.said == ["bar 85", "bar 85"], "looking at the time asks for nothing else"
 
 
 def test_the_bar_without_a_phone(glasses):
@@ -313,8 +313,8 @@ def test_picture_of_the_bar(glasses):
     g = glasses(CARD_S=5)
     g.emu.set_battery_level(100)
     g.press()
-    assert g.says("watch 100")
-    g.send_watch(questions=100, cards=100, utc=1798189710)  # 09:08
+    assert g.says("bar 100")
+    g.send_info_bar(questions=100, cards=100, utc=1798189710)  # 09:08
     assert g.bar_is("09:08", f"{FULL}100  {MAIL}9+")
     g.send(1, info("Build 4218 failed: 37 of 904 checks went wrong, most of them in checkout"))
     assert g.says("got 1 100")
@@ -325,27 +325,47 @@ def test_picture_of_the_bar(glasses):
 def test_a_card_that_comes_while_the_bar_is_lit_goes_below_it(glasses):
     g = glasses()
     g.press()
-    assert g.says("watch 85")
-    g.send_watch(cards=1)
+    assert g.says("bar 85")
+    g.send_info_bar(cards=1)
     assert g.bar_is("21:41", f"{FULL}85  {MAIL}1")
     g.send(1, info("Hi"))
     assert g.draws("Hi")
     assert g.bar == ["21:41", f"{FULL}85  {MAIL}1"], "the bar stays, and that card was not one of those that wait"
     assert g.rests()
-    assert g.said == ["watch 85", "got 1 85"]
+    assert g.said == ["bar 85", "got 1 85"]
 
 
-def test_a_card_by_itself_has_no_bar(glasses):
+def test_a_card_by_itself_has_the_bar_too(glasses):
     g = glasses()
     g.show(1, info("Hi"))
+    assert g.bar_is("21:41", f"{FULL}85") and g.drawn == ["Hi"]
+    g.send_info_bar(cards=2)
+    assert g.bar_is("21:41", f"{FULL}85  {MAIL}2")
     assert g.rests()
-    assert g.bar == [] and g.bars == []
+    g.show(2, info("Hi"))
+    assert g.bar_is("21:41", f"{FULL}85")
+
+
+def test_next_goes_on_from_a_card_that_came_by_itself(glasses):
+    g = glasses(CARD_S=5, ASK_S=5)
+    for seq, card in (1, info("Hi")), (2, ask("Ship it?", "yes")):
+        g.show(seq, card)
+        g.send_info_bar(questions=seq - 1, cards=1)
+        time.sleep(0.4)
+        g.press()
+        assert g.says("glance"), "one more waits"
+        g.send(seq + 10, info("Rain at 4"))
+        assert g.draws("Rain at 4")
+        time.sleep(0.4)
+        g.press()
+        assert g.rests(1), "that was all, and the glasses know it"
+        assert g.said.count("glance") == 1
 
 
 def test_junk_does_not_set_the_bar(glasses):
     g = glasses()
     g.press()
-    assert g.says("watch 85")
+    assert g.says("bar 85")
     for payload in b"\x1f", b"\x1f1 2 3", b"\x1fa b c d", b"\x1f-5 0 0 0", b"\x1f1 0 0 0 0":
         g.emu.inject_bluetooth_data(b"\x0c" + len(payload).to_bytes(2, "big") + payload)
     assert g.rests()
@@ -399,7 +419,7 @@ def test_no_reply_to_a_glance_shows_the_last_card(glasses):
     assert g.says("glance")
     assert g.draws("Hi")
     assert g.rests()
-    assert g.said == ["watch 85", "glance"]
+    assert g.said == ["bar 85", "glance"]
 
 
 def test_nothing_to_show_goes_dark(glasses):
@@ -420,7 +440,7 @@ def test_when_nothing_waits_a_press_shows_the_last_card_without_asking(glasses):
     assert g.draws("Hi", timeout=1)
     g.press()
     assert g.rests(timeout=0.5), "and it is shown once"
-    assert g.said == ["watch 85"]
+    assert g.said == ["bar 85"]
 
 
 def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
@@ -430,7 +450,7 @@ def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
     g.drawn.clear()
     g.emu.set_bluetooth_connected(False)
     g.press()
-    assert g.bar_is("--:--", f"{FULL}85  {NO_PHONE}")
+    assert g.bar_is("21:41", f"{FULL}85  {NO_PHONE}")
     time.sleep(1.6)
     g.press()
     assert g.draws("Hi", timeout=1)
@@ -440,11 +460,11 @@ def test_a_double_press_puts_the_bar_out(glasses):
     g = glasses(press_after=0)
     g.press()
     assert g.lit()
-    g.send_watch(questions=1)
+    g.send_info_bar(questions=1)
     time.sleep(0.5)
     g.press("double")
     assert g.rests(timeout=1)
-    assert g.said == ["watch 85"]
+    assert g.said == ["bar 85"]
 
 
 # The to-do list and notes ------------------------------------------------------
@@ -453,7 +473,7 @@ def test_a_double_press_puts_the_bar_out(glasses):
 def test_a_full_page_as_it_comes_and_inside_the_round_display(glasses):
     g = glasses(ASK_S=5)
     g.press()
-    assert g.says("watch 85")
+    assert g.says("bar 85")
     g.send(1, page(*FULL_PAGE))
     assert g.draws("1/3")
     assert g.drawn == FULL_PAGE, "not wrapped, trimmed or cut"
@@ -477,13 +497,11 @@ def test_a_press_always_asks_for_the_next_page(glasses):
     """Also when nothing else waits, and when the page lit up by itself."""
     g = glasses(ASK_S=5, GLANCE_S=2)
     g.show(1, page("- Buy rope", "1/2"))
-    assert g.bar == [], "it came by itself"
     g.press()
     assert g.says("glance")
-    assert g.bar_is("--:--", f"{FULL}85"), "the press was felt"
     g.send(2, page("- Mend the sail", "2/2"))
     assert g.draws("2/2")
-    g.send_watch()  # nothing waits
+    g.send_info_bar()  # nothing waits
     assert g.bar_is("21:41", f"{FULL}85")
     g.press()
     assert wait_for(lambda: g.said.count("glance") == 2)
@@ -527,10 +545,10 @@ def test_an_empty_look_after_a_note_shows_the_last_real_card(glasses):
 
 
 def test_hold_on_the_bar_starts_a_message_and_a_press_sends_it(glasses):
-    g = glasses(TALK_S=5, WATCH_S=5)
+    g = glasses(TALK_S=5, BAR_S=5)
     g.press()
-    assert g.says("watch 85")
-    g.send_watch()
+    assert g.says("bar 85")
+    g.send_info_bar()
     time.sleep(1.6)
     g.hold()
     assert g.draws("press = send")
@@ -544,7 +562,7 @@ def test_hold_on_the_bar_starts_a_message_and_a_press_sends_it(glasses):
     assert g.says("said 0")
     assert g.draws("Hi")
     assert g.rests()
-    assert g.said == ["watch 85", "talk 0", "got 1 85", "said 0"]
+    assert g.said == ["bar 85", "talk 0", "got 1 85", "said 0"]
 
 
 def test_hold_in_the_dark_starts_a_message(glasses):
@@ -587,15 +605,15 @@ def test_hold_on_a_page_and_back_to_it(glasses):
 
 
 def test_dropped_on_the_bar_is_dark(glasses):
-    g = glasses(TALK_S=5, WATCH_S=5, CARD_S=5)
+    g = glasses(TALK_S=5, BAR_S=5, CARD_S=5)
     g.press()
-    assert g.says("watch 85")
+    assert g.says("bar 85")
     time.sleep(1.6)
     g.hold()
     assert g.says("talk 0")
     g.press("double")
     assert g.rests(timeout=1)
-    assert g.said == ["watch 85", "talk 0", "hush 0"]
+    assert g.said == ["bar 85", "talk 0", "hush 0"]
 
 
 def test_after_sending_the_bar_waits_a_moment_for_a_quick_answer(glasses):
@@ -605,7 +623,7 @@ def test_after_sending_the_bar_waits_a_moment_for_a_quick_answer(glasses):
     assert g.says("talk 7")
     g.press()
     assert g.says("said 7")
-    assert g.bar_is("--:--", f"{FULL}85")
+    assert g.bar_is("21:41", f"{FULL}85")
     g.send(8, page("Agents are off"))
     assert g.draws("Agents are off")
     g.hold()
@@ -618,15 +636,15 @@ def test_after_sending_the_bar_waits_a_moment_for_a_quick_answer(glasses):
 
 
 def test_hold_does_nothing_when_talking_is_switched_off(glasses):
-    g = glasses(CARD_S=5, WATCH_S=5)
+    g = glasses(CARD_S=5, BAR_S=5)
     g.press()
-    assert g.says("watch 85")
-    g.send_watch(talk=False)
+    assert g.says("bar 85")
+    g.send_info_bar(talk=False)
     time.sleep(1.6)
     g.hold()
     assert g.rests(timeout=1)
     g.emu.clear_bluetooth_sent()
-    g.show(1, info("Hi"))
+    g.show(1, info("Hi"), talk=False)
     g.hold()
     assert g.rests(timeout=1)
     assert not any(words.startswith("talk") for words in g.said)
@@ -641,13 +659,13 @@ def test_hold_does_nothing_when_talking_is_switched_off(glasses):
 def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_after):
     g = glasses(press_after=press_after, HOLD_S=1, ASK_S=3)
     g.press(kind)
-    assert g.says("watch 85")
+    assert g.says("bar 85")
     time.sleep(0.1)
     g.send(1, ask("Ship it?", "yes", "no"))
     assert g.draws("> yes")
     time.sleep(2)
     assert g.drawn == ["Ship it?", "> yes"]
-    assert g.said == ["watch 85", "got 1 85"]
+    assert g.said == ["bar 85", "got 1 85"]
     g.press()  # and the next press counts
     assert g.draws("> no")
     time.sleep(1)
@@ -659,7 +677,7 @@ def test_the_press_that_wakes_is_one_look_and_no_answer(glasses, kind, press_aft
 def test_presses_while_waiting_for_the_reply_are_not_more_glances(glasses):
     g = glasses(press_after=0.1)
     g.press()
-    assert g.says("watch 85")
+    assert g.says("bar 85")
     time.sleep(0.3)
     g.press()
     assert g.says("glance")
@@ -667,7 +685,7 @@ def test_presses_while_waiting_for_the_reply_are_not_more_glances(glasses):
     g.press()
     assert g.rests()
     time.sleep(0.3)
-    assert g.said == ["watch 85", "glance"]
+    assert g.said == ["bar 85", "glance"]
 
 
 def test_press_reported_while_awake_and_dark_lights_the_bar(glasses):
@@ -675,7 +693,7 @@ def test_press_reported_while_awake_and_dark_lights_the_bar(glasses):
     g = glasses(press_after=0)
     g.emu.inject_imu_tap()
     g.press()
-    assert g.says("watch 85")
+    assert g.says("bar 85")
 
 
 # iPhone notifications ----------------------------------------------------------

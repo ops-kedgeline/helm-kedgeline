@@ -57,7 +57,7 @@ def test_a_webhook_waits_in_the_dark_until_the_button_is_pressed(server, halo):
     assert sent["status"] == "held"
     time.sleep(1)
     assert dark(halo)
-    halo.inject_button_single()  # the watch
+    halo.inject_button_single()  # the info bar
     assert wait_for(lambda: not dark(halo))
     time.sleep(1.5)
     assert call(f"{server}/v1/cards/{sent['id']}")["status"] == "held"  # counted, not shown
@@ -153,7 +153,7 @@ def test_an_empty_list_and_a_list_that_is_off(server, bridge):
 
 
 def test_controls_chosen_on_the_website_work_on_the_frame(server, bridge):
-    halo, url = bridge.emulator, f"{server}/v1/watch"
+    halo, url = bridge.emulator, f"{server}/v1/info-bar"
     chosen = {"press": "next", "hold": "back", "double_press": "speak", "tap": "next", "double_tap": "speak", "triple_tap": "back"}
     call(url, call(url) | {"controls": chosen}, method="PUT")
     halo.inject_button_single()  # the glasses take the choice over with the bar

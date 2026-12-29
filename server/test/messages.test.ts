@@ -45,5 +45,5 @@ test("refuses empty, long and misplaced messages, and all of them while agents a
   const refused = await t.event({ type: "message", text: "Hi" });
   assert.deepEqual([refused.status, refused.body.error], [403, "Agents and to-dos are switched off in Helm."]);
   assert.equal((await t.api("GET", "/v1/messages/next")).status, 403);
-  assert.equal((await t.device("POST", "/v1/device/watch", {})).body.talk, false);
+  assert.equal((await t.device("POST", "/v1/device/info-bar", {})).body.talk, false);
 });

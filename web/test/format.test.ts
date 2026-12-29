@@ -90,7 +90,7 @@ it("writes every kind of log line in plain words", () => {
   expect(line("photo", { note: "What is this?" })).toBe("You sent a photo and wrote “What is this?”");
   expect(line("photo")).toBe("You sent a photo.");
   expect(line("gate")).toBe("You changed what may light up.");
-  expect(line("watch")).toBe("You changed how the glasses work.");
+  expect(line("info-bar")).toBe("You changed how the glasses work.");
   expect(line("feature", { note: "webhooks off" })).toBe("You switched Webhooks off.");
   expect(line("feature", { note: "todo on" })).toBe("You switched To-do list on.");
   expect(line("feature", { note: "helper off" })).toBe("You switched Helm's own agent off.");

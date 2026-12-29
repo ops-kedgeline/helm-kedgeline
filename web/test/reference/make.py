@@ -14,7 +14,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 
 ASCII = "".join(map(chr, range(33, 127)))
-WATCHES = json.loads((ROOT / "shared/fixtures/watch.json").read_text(encoding="utf-8"))
+BARS = json.loads((ROOT / "shared/fixtures/info-bar.json").read_text(encoding="utf-8"))
 CASES = [
     {"name": "card-1-line", "text": "Hi"},
     {"name": "card-3-lines", "text": "Meeting moved to 3pm, room 4"},
@@ -27,13 +27,13 @@ CASES = [
     {"name": "ask-3-lines", "text": "Build 42 passed. Ship it?", "options": ["Ship it", "Wait"]},
     {"name": "ask-second-option", "text": "Delete the old backups?", "options": ["Delete", "Keep", "Ask later"], "press": "single"},
     {"name": "ask-confirm", "text": "Delete the old backups?", "options": ["Delete", "Keep"], "press": "long"},
-    {"name": "watch-full", "watch": 0},
-    {"name": "watch", "watch": 6},
-    {"name": "watch-12h", "watch": 5},
+    {"name": "bar-full", "bar": 0},
+    {"name": "bar", "bar": 6},
+    {"name": "bar-12h", "bar": 5},
 ]
 
 
-WATCH_FLAGS = {"time": 1, "battery": 4, "waiting": 8, "hours24": 16}
+INFO_BAR_FLAGS = {"time": 1, "battery": 4, "waiting": 8, "hours24": 16}
 
 
 def wait_for(check, timeout=5.0):
@@ -44,11 +44,11 @@ def wait_for(check, timeout=5.0):
 
 
 def packet(case):
-    if "watch" in case:
-        watch = WATCHES[case["watch"]]["watch"]
-        flags = sum(bit for name, bit in WATCH_FLAGS.items() if watch["show"][name])
-        numbers = " ".join(str(watch[name]) for name in ("utc", "offset_min", "questions", "cards"))
-        body = bytes([flags]) + numbers.encode()
+    if "bar" in case:
+        info_bar = BARS[case["bar"]]["infoBar"]
+        flags = sum(bit for name, bit in INFO_BAR_FLAGS.items() if info_bar["show"][name])
+        numbers = " ".join(str(info_bar[name]) for name in ("utc", "offset_min", "questions", "cards"))
+        body = bytes([flags]) + f"{numbers} 123000".encode()
         return b"\x0c" + len(body).to_bytes(2, "big") + body
     if "options" in case:
         flags = b"\x01" if case.get("press") == "long" else b"\x00"
@@ -67,8 +67,8 @@ for case in CASES:
         try:
             wait_for(lambda: "ready" in printed)
             time.sleep(0.2)
-            if "watch" in case:
-                emu.set_battery_level(WATCHES[case["watch"]]["watch"]["battery"])
+            if "bar" in case:
+                emu.set_battery_level(BARS[case["bar"]]["infoBar"]["battery"])
                 emu.inject_button_single()
                 wait_for(lambda: not emu._display.power_save())
             emu.inject_bluetooth_data(packet(case))

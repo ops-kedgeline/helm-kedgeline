@@ -52,7 +52,7 @@ test("on the bar: agents after the wake word, the list after todo, and a note fo
 
 test("on the bar: says what is switched off, and holding works while one of the two is on", async () => {
   const t = await setup();
-  const talk = async () => (await t.device("POST", "/v1/device/watch", {})).body.talk;
+  const talk = async () => (await t.device("POST", "/v1/device/info-bar", {})).body.talk;
   assert.deepEqual([await talk(), (await t.say("todo")).body.show], [true, "To-dos are off"]);
   assert.equal((await t.say("hello")).body.show, `Say "${WAKE_WORD}" first`);
   await t.flip("todo", true);

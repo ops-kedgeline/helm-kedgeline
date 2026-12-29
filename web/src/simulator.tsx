@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Card, type Features, MESSAGE_MAX, WAKE_WORD } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { DARK, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
@@ -86,12 +86,14 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     await send({ type: "delivered", card_id: card.id });
     if (card.kind === "info") last.current = card;
     setSaid("");
-    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look) : undefined));
-  }, [send]);
+    // The info bar comes with whatever lights up. Without it the card is still shown
+    const bar = look ? null : await api.drillInfoBar().catch(() => null);
+    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look) : bar ? arrived(bar, card) : undefined));
+  }, [api, send]);
 
   // While dark or waiting for an answer, ask for the next card, as the bridge does. A hidden page asks for nothing.
   const dark = worn && !hidden && screen.on === "nothing";
-  const waiting = dark || (worn && !hidden && (screen.on === "clock" || screen.on === "wait"));
+  const waiting = dark || (worn && !hidden && (screen.on === "wait" || (screen.on === "bar" && screen.byItself)));
   useEffect(() => {
     if (!waiting) return;
     let ended = false;
@@ -116,13 +118,13 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     };
   }, [waiting, api, show]);
 
-  /** Lights the time by itself, unless something else came up. */
+  /** Lights the info bar by itself, unless something else came up. */
   const strike = useCallback(async () => {
     try {
-      const watch = await api.drillWatch();
-      if (watch.show.chime) setScreen((now) => (now.on === "nothing" ? { on: "clock", watch } : now));
+      const infoBar = await api.drillInfoBar();
+      if (infoBar.show.chime) setScreen((now) => (now.on === "nothing" ? { ...open(infoBar), byItself: true } : now));
     } catch (caught) {
-      setProblem(`The time could not be shown. ${reason(caught)}`);
+      setProblem(`The info bar could not be shown. ${reason(caught)}`);
     }
   }, [api]);
 
@@ -154,8 +156,8 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       }
       if (report) await send(report);
       if (look) {
-        const lit = open(await api.drillWatch());
-        return setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.watch.talk ? { ...now, look: lit.look } : lit));
+        const lit = open(await api.drillInfoBar());
+        return setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.infoBar.talk ? { ...now, look: lit.look } : lit));
       }
       if (glance) {
         const found = await api.drillGlance(crypto.randomUUID(), glance.seen);
@@ -196,7 +198,6 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     : screen.on === "card" ? `Next to go past it.${agents ? " Speak to reply." : ""}`
     : screen.on === "note" ? `Next to go past it.${talk ? " Speak to try again." : ""}`
     : screen.on === "todo" ? `${screen.pages.length > 1 ? "Next to scroll. " : ""}Back to leave.${agents ? " Speak to tell your agents what to change." : ""}`
-    : screen.on === "clock" ? "The time, as at every full and half hour. Next for the rest."
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list"].filter(Boolean).join(", or ");

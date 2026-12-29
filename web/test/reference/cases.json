@@ -63,15 +63,15 @@
     "press": "long"
   },
   {
-    "name": "watch-full",
-    "watch": 0
+    "name": "bar-full",
+    "bar": 0
   },
   {
-    "name": "watch",
-    "watch": 6
+    "name": "bar",
+    "bar": 6
   },
   {
-    "name": "watch-12h",
-    "watch": 5
+    "name": "bar-12h",
+    "bar": 5
   }
 ]

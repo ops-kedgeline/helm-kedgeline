@@ -7,7 +7,7 @@ import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { offWhenUnused } from "./idle.ts";
 import { writeLog } from "./log.ts";
-import { readFeatures } from "./store.ts";
+import { readFeatures } from "./turns.ts";
 
 try {
   const config = loadConfig(process.env);

@@ -1,14 +1,14 @@
 """Random presses, messages, motion and junk in any order, on simulated time.
 Whatever happens, a few simple rules must hold. When one breaks, Hypothesis
 looks for the shortest sequence that breaks it and prints that."""
-from conftest import ask, info, page, watch
+from conftest import ask, info, page, info_bar
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from simulator import SimulatedGlasses
 
-from bridge.messages import encode, encode_watch
+from bridge.messages import encode, encode_info_bar
 
-CARD_S, ASK_S, WATCH_S, GLANCE_S, HOLD_S, TALK_S, CHIME_S, CLICK_S, LATE_S = 4, 8, 4, 3, 1, 30, 10, 0.4, 1.5  # as in device/main.lua
+CARD_S, ASK_S, BAR_S, GLANCE_S, HOLD_S, TALK_S, HALF_HOUR_S, CLICK_S, LATE_S = 4, 8, 4, 3, 1, 30, 5, 0.4, 1.5  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
@@ -21,7 +21,7 @@ actions = st.one_of(
     questions,
     st.tuples(st.just("card"), words),
     st.tuples(st.just("page"), st.lists(st.text("klmnop -", min_size=1, max_size=20), min_size=1, max_size=8)),
-    st.tuples(st.just("watch"), st.integers(0, 2), st.integers(0, 2)),
+    st.tuples(st.just("bar"), st.integers(0, 2), st.integers(0, 2)),
     st.tuples(st.just("again")),  # the bridge sends its last packet once more
     st.tuples(st.just("move")),
     st.tuples(st.just("junk"), st.binary(max_size=20)),
@@ -60,8 +60,8 @@ def play(sequence, loses_wake):
                 last = encode(number, info(rest[0]))
             elif what == "page":
                 last = encode(number, page(*rest[0]))
-            elif what == "watch":
-                last = encode_watch(watch(*rest, utc=1798149585))  # 15 seconds before ten
+            elif what == "bar":
+                last = encode_info_bar(info_bar(*rest, utc=1798149585))  # 15 seconds before ten
             if last:
                 glasses.at(when, lambda packet=last: glasses.send(packet))
     return glasses.run(), asks
@@ -124,7 +124,7 @@ def test_any_order_of_events(sequence, loses_wake):
     for lit, after in zip(glasses.lit, [*glasses.lit[1:], None]):
         last_press = max([lit.start, *(at for at, _ in lit.presses)])
         talks = "press = send" in lit.lines
-        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) else CHIME_S if lit.chimes else CARD_S
+        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) else HALF_HOUR_S if lit.chimes else CARD_S
         assert lit.end - last_press <= time_lit + SLACK
         held = not lit.lines and after and "press = send" in after.lines  # the press that woke Halo began a message
         if not talks and not held and not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):
@@ -137,7 +137,7 @@ def test_any_order_of_events(sequence, loses_wake):
 def test_motion_and_junk_cost_next_to_nothing(sequence, loses_wake):
     glasses, _ = play(sequence, loses_wake)
     assert glasses.lit == []
-    assert [words[0] for _, words in glasses.said if words[0] != "awake"] == ["watch"]  # asks for the time once
+    assert [words[0] for _, words in glasses.said if words[0] != "awake"] == ["bar"]  # asks for the time once
     assert glasses.awake_s <= GLANCE_S + len(glasses.arrivals) * (1 + SLACK) + SLACK  # motion costs no time at all
 
 

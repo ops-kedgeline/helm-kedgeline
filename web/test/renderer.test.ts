@@ -2,13 +2,13 @@
 import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { ASK_LINES, CARD_LINES, ICON, type Watch, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, ICON, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
 import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
-import drawn from "../../shared/fixtures/watch.json";
+import drawn from "../../shared/fixtures/info-bar.json";
 import cases from "./reference/cases.json";
 
-const watches = drawn as { watch: Watch; bar: string[] }[]; // JSON knows only strings
+const bars = drawn as { infoBar: InfoBarData; bar: string[] }[]; // JSON knows only strings
 
 /** The lit pixels as rows of # and . cut to the area that holds them. */
 function picture(pixels: Uint8Array): { left: number; top: number; rows: string[] } {
@@ -67,10 +67,10 @@ describe("pixels", () => {
 });
 
 it("writes the bar as the glasses do", () => {
-  for (const { watch, bar } of watches) expect(barParts(watch)).toEqual(bar);
-  const [{ watch }] = watches;
-  expect(barParts({ ...watch, battery: null })).toEqual(["21:41", `${ICON.mail}4`]);
-  expect(inWords(barParts(watch))).toBe("21:41, battery 85%, 4 waiting");
+  for (const { infoBar, bar } of bars) expect(barParts(infoBar)).toEqual(bar);
+  const [{ infoBar }] = bars;
+  expect(barParts({ ...infoBar, battery: null })).toEqual(["21:41", `${ICON.mail}4`]);
+  expect(inWords(barParts(infoBar))).toBe("21:41, battery 85%, 4 waiting");
   expect(inWords(["", `${ICON.battery}7  ${ICON.noPhone}`])).toBe("battery 7%, no phone");
 });
 
@@ -96,14 +96,14 @@ it("keeps the bar inside the round display, and cards out of the bar", () => {
 
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
-    const { name, text = "", options = [], press, watch } = reference as { name: string; text?: string; options?: string[]; press?: string; watch?: number };
-    const lines = watch !== undefined ? []
+    const { name, text = "", options = [], press, bar } = reference as { name: string; text?: string; options?: string[]; press?: string; bar?: number };
+    const lines = bar !== undefined ? []
       : options.length === 0 ? cardLines(text)
       : press === "long" ? confirmLines(options[0])
       : askLines(text, options[press === "single" ? 1 : 0]);
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
-    const mine = render(lines, watch !== undefined ? watches[watch].bar : []);
+    const mine = render(lines, bar !== undefined ? bars[bar].bar : ["--:--", `${ICON.battery}85`]);
     const different = [...mine.keys()].filter((i) => {
       const [r, g, b] = png.data.subarray(i * 4, i * 4 + 3);
       return r !== 0 || b !== 0 || g !== mine[i] * 255;

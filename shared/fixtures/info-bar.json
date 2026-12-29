@@ -1,6 +1,6 @@
 [
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": true,
@@ -38,7 +38,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": true,
@@ -76,7 +76,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": false,
@@ -114,7 +114,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": false,
@@ -152,7 +152,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": true,
@@ -190,7 +190,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": true,
@@ -228,7 +228,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": true,
         "hours24": false,
@@ -266,7 +266,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": false,
         "hours24": false,
@@ -304,7 +304,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": false,
         "hours24": false,
@@ -342,7 +342,7 @@
     ]
   },
   {
-    "watch": {
+    "infoBar": {
       "show": {
         "time": false,
         "hours24": false,

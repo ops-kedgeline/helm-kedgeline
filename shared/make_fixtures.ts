@@ -1,6 +1,6 @@
 // Regenerate with: node shared/make_fixtures.ts
 import { writeFileSync } from "node:fs";
-import { ASK_LINES, CARD_LINES, CONTROLS_DEFAULT, SMALL, WATCH_DEFAULT, type Watch, fit, toAscii, barParts, wrap } from "./contract.ts";
+import { ASK_LINES, CARD_LINES, CONTROLS_DEFAULT, SMALL, INFO_BAR_DEFAULT, type InfoBarData, fit, toAscii, barParts, wrap } from "./contract.ts";
 
 const texts = [
   "Hi",
@@ -23,9 +23,9 @@ writeFileSync(new URL("./fixtures/wrap.json", import.meta.url), JSON.stringify(c
 
 // Each at half past a minute, so that a slow test still sees the same time
 const at = (iso: string) => Date.parse(iso) / 1000;
-const all = WATCH_DEFAULT;
+const all = INFO_BAR_DEFAULT;
 const none = { time: false, hours24: false, battery: false, waiting: false, chime: false, timezone: "UTC", controls: CONTROLS_DEFAULT };
-const watches: Partial<Watch>[] = [
+const bars: Partial<InfoBarData>[] = [
   { questions: 1, cards: 3 },
   {},
   { show: { ...all, hours24: false }, offset_min: -300, questions: 2 },
@@ -37,9 +37,9 @@ const watches: Partial<Watch>[] = [
   { show: { ...none, battery: true } },
   { show: { ...none, waiting: true } }, // the bar is never empty
 ];
-const drawn = watches.map((given) => {
-  const watch: Watch = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, talk: true, controls: CONTROLS_DEFAULT, ...given };
-  return { watch, bar: barParts(watch) };
+const drawn = bars.map((given) => {
+  const infoBar: InfoBarData = { show: all, utc: at("2026-12-24T21:41:30Z"), offset_min: 0, questions: 0, cards: 0, battery: 85, talk: true, controls: CONTROLS_DEFAULT, ...given };
+  return { infoBar, bar: barParts(infoBar) };
 });
-writeFileSync(new URL("./fixtures/watch.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");
+writeFileSync(new URL("./fixtures/info-bar.json", import.meta.url), JSON.stringify(drawn, null, 2) + "\n");
 writeFileSync(new URL("./fixtures/small.json", import.meta.url), JSON.stringify(SMALL, null, 2) + "\n");

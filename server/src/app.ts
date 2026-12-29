@@ -7,9 +7,11 @@ import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import { createHelper } from "./helper.ts";
 import type { Idle } from "./idle.ts";
-import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, Switch, TodoChange, WaitQuery, Watch, WatchRequest } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, Switch, TodoChange, WaitQuery, InfoBarInput, InfoBarRequest } from "./input.ts";
 import { check, readBody, readJson, readQuery, storable } from "./input.ts";
-import { createStore, readFeatures } from "./store.ts";
+import { InfoBar } from "./info-bar.ts";
+import { createStore } from "./store.ts";
+import { Turns, readFeatures } from "./turns.ts";
 import { HELPER_TOKENS_A_DAY, type Helper } from "../../shared/contract.ts";
 
 const MAX_BODY = 256 * 1024;
@@ -27,7 +29,9 @@ export interface AppOptions {
 /** The whole HTTP API, without opening a port. */
 export function createApp({ db, config, clock, idle, makeHelper = createHelper }: AppOptions): Hono {
   const key = config.deepseekKey;
-  const store = createStore(db, clock, Boolean(key));
+  const turns = new Turns(db, clock);
+  const store = createStore(turns, Boolean(key));
+  const infoBar = new InfoBar(turns);
   const { claim, used, addUsage } = store;
   const helper = key
     ? makeHelper({
@@ -60,7 +64,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper }
   });
   device.post("/events", (c) => takeEvent(c, false));
   device.post("/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest))));
-  device.post("/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
+  device.post("/info-bar", async (c) => c.json(await infoBar.now((await readBody(c, InfoBarRequest)).battery)));
   device.all("*", (c) => c.notFound()); // so that unknown device paths never reach the API token below
 
   const api = new Hono();
@@ -85,8 +89,8 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper }
   api.post("/cards/:id/dismiss", async (c) => c.json(await store.dismiss(id(c.req.param("id")))));
   api.get("/gate", async (c) => c.json(await store.gate()));
   api.put("/gate", async (c) => c.json(await store.setGate(await readBody(c, Gate))));
-  api.get("/watch", async (c) => c.json(await store.watch()));
-  api.put("/watch", async (c) => c.json(await store.setWatch(await readBody(c, Watch))));
+  api.get("/info-bar", async (c) => c.json(await infoBar.settings()));
+  api.put("/info-bar", async (c) => c.json(await infoBar.save(await readBody(c, InfoBarInput))));
   api.put("/features", async (c) => {
     const { feature, on } = await readBody(c, Switch);
     const features = await store.setFeature(feature, on);
@@ -128,7 +132,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper }
   });
   api.post("/drill/events", (c) => takeEvent(c, true));
   api.post("/drill/glance", async (c) => c.json(await store.glance(await readBody(c, GlanceRequest), true)));
-  api.post("/drill/watch", async (c) => c.json(await store.lookAtWatch((await readBody(c, WatchRequest)).battery)));
+  api.post("/drill/info-bar", async (c) => c.json(await infoBar.now((await readBody(c, InfoBarRequest)).battery)));
   api.post("/drill/hooks/:id", async (c) => {
     const hook = await store.findHook(id(c.req.param("id")), null);
     return c.json(await store.hookCard(hook, await readJson(c), true), 202);

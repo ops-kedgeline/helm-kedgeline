@@ -1,15 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { type Controls, FEATURES, INPUTS, PHOTOS_KEPT, TODOS_MAX, WAKE_WORD, WATCH_DEFAULT, command, isTap, offsetMinutes, todoPages, wrap } from "../../shared/contract.ts";
-import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Message, Photo, Status, Todo, Watch, WatchSettings } from "../../shared/contract.ts";
+import { PHOTOS_KEPT, TODOS_MAX, WAKE_WORD, command, todoPages, wrap } from "../../shared/contract.ts";
+import type { Card, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Message, Photo, Status, Todo } from "../../shared/contract.ts";
 import { sameHash, sha256 } from "./auth.ts";
-import { Changes } from "./changes.ts";
-import type { Db, Sql } from "./db.ts";
+import type { Sql } from "./db.ts";
 import { decide } from "./gate.ts";
+import { controlsNow } from "./info-bar.ts";
 import type { ListQuery, LogQuery, NewAsk, NewCard, NewHook, NewPhoto, TodoChange } from "./input.ts";
 import { readLog, writeLog } from "./log.ts";
 import { cardText, hookText } from "./text.ts";
+import { type State, type Turns, switches } from "./turns.ts";
 
 const MINUTE = 60_000;
 const DEDUPE_MS = 10 * MINUTE;
@@ -20,13 +21,6 @@ type Row = Omit<Card, "created_at" | "delivered_at" | "answered_at" | "expires_a
   answered_at: Date | null;
   expires_at: Date | null;
 };
-interface State {
-  gate: GateSettings;
-  watch: WatchSettings | null;
-  features: Partial<Features> | null;
-  last_seen_at: Date | null;
-  battery: number | null;
-}
 interface Hook {
   id: string;
   name: string;
@@ -49,59 +43,18 @@ interface Draft {
   idempotency_key: string | null;
 }
 
-/** What was switched, or else its default. A switch that no longer exists is left out. */
-/** What each press and tap does now: taps nothing, unless they are switched on. */
-const controlsNow = (state: Pick<State, "watch" | "features">): Controls => {
-  const { controls } = { ...WATCH_DEFAULT, ...state.watch };
-  if (switches(state).taps) return controls;
-  return Object.fromEntries(INPUTS.map((input) => [input, isTap(input) ? "none" : controls[input]])) as Controls;
-};
-const switches = ({ features }: Pick<State, "features">): Features =>
-  Object.fromEntries(Object.entries(FEATURES).map(([name, first]) => [name, features?.[name as Feature] ?? first])) as Features;
-
-export async function readFeatures(db: Db): Promise<Features> {
-  return switches((await db.query<State>("select features from state where id = 1")).rows[0]);
-}
-
 const isOpen = (card: { kind: Kind; status: Status }) =>
   card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
 
 /** `helperReady`: there is a key for Helm's own agent. Without it that switch counts as off. */
-export function createStore(db: Db, clock: () => Date, helperReady = false) {
-  const changes = new Changes();
+export function createStore(turns: Turns, helperReady = false) {
+  const { db, clock, changes } = turns;
+  const locked: Turns["locked"] = (work) => turns.locked(work);
+  const changing: Turns["changing"] = (work) => turns.changing(work);
   const switched = (state: Pick<State, "features">): Features => {
     const on = switches(state);
     return { ...on, helper: on.helper && helperReady };
   };
-
-  /**
-   * Every use of cards takes the lock on the one `state` row, so they happen one at a time:
-   * no two answers, repeats or gate counts can race. Expired cards are closed on the way in.
-   */
-  function locked<T>(work: (sql: Sql, now: Date, state: State) => Promise<T>): Promise<T> {
-    return db.transaction(async (sql) => {
-      const { rows } = await sql.query<State>("select gate, watch, features, last_seen_at, battery from state where id = 1 for update");
-      const now = clock();
-      await sql.query(
-        `with gone as (
-          update cards set status = 'expired' where expires_at <= $1
-            and (status in ('queued', 'held') or (kind = 'ask' and status = 'delivered'))
-          returning id, expires_at)
-         insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from gone`,
-        [now.toISOString()],
-      );
-      return work(sql, now, rows[0]);
-    });
-  }
-
-  /** `locked`, and then wakes the long polls. Even after an error, since the commit may have worked. */
-  async function changing<T>(work: Parameters<typeof locked<T>>[0]): Promise<T> {
-    try {
-      return await locked(work);
-    } finally {
-      changes.announce();
-    }
-  }
 
   async function insert(sql: Sql, now: Date, state: State, draft: Draft, drill = false): Promise<Card> {
     const lastHour = await countLit(sql, now);
@@ -356,21 +309,6 @@ export function createStore(db: Db, clock: () => Date, helperReady = false) {
         return glance;
       }),
 
-    /** A press on the dark glasses. It only counts what waits: that stays waiting, and nothing is logged. */
-    lookAtWatch: (reported?: number) =>
-      locked(async (sql, now, state): Promise<Watch> => {
-        const battery = reported ?? state.battery;
-        await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
-        const { rows } = await sql.query<{ questions: number; cards: number }>(
-          `select count(*) filter (where kind = 'ask')::int as questions,
-            count(*) filter (where kind = 'info')::int as cards
-           from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
-        );
-        const show = { ...WATCH_DEFAULT, ...state.watch };
-        const { agents, todo } = switches(state);
-        return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: agents || todo, controls: controlsNow(state) };
-      }),
-
     status: () =>
       locked(async (sql, now, state) => {
         const { rows } = await sql.query<{ queued: number; held: number; open_asks: number }>(
@@ -395,15 +333,6 @@ export function createStore(db: Db, clock: () => Date, helperReady = false) {
         await sql.query("update state set gate = $1 where id = 1", [JSON.stringify(gate)]);
         await writeLog(sql, now, { what: "gate" });
         return gate;
-      }),
-
-    watch: async () => ({ ...WATCH_DEFAULT, ...(await db.query<State>("select watch from state where id = 1")).rows[0].watch }), // a newer setting may be missing
-
-    setWatch: (watch: WatchSettings) =>
-      locked(async (sql, now) => {
-        await sql.query("update state set watch = $1 where id = 1", [JSON.stringify(watch)]);
-        await writeLog(sql, now, { what: "watch" });
-        return watch;
       }),
 
     /** Pressing a switch that is already there changes nothing. It wakes agents that wait for a message. */

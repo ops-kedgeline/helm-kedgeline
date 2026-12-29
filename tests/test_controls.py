@@ -1,12 +1,12 @@
 """What each press and tap does is the wearer's choice. Times are real, the clock is simulated: a tap is
 reported about 1.2 s after it began, because the chip waits for a second and a third."""
 import pytest
-from conftest import CONTROLS, ask, info, page, watch
+from conftest import CONTROLS, ask, info, page, info_bar
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from simulator import SimulatedGlasses
 
-from bridge.messages import INPUTS, MOVES, encode, encode_watch
+from bridge.messages import INPUTS, MOVES, encode, encode_info_bar
 
 CARD, QUESTION = encode(1, info("Build is done")), encode(2, ask("Deploy now?", "Yes", "No"))
 CONFIRM = encode(3, ask("Delete it?", "Yes", "No", confirm=True))
@@ -18,7 +18,7 @@ ALL_TAPS = {"tap": "speak", "double_tap": "next", "triple_tap": "back"}
 def halo(controls, *plan, loses_wake=False):
     """(second, packet or input as it is reported), after the phone told the glasses the controls at second 1."""
     glasses = SimulatedGlasses(loses_wake)
-    glasses.on_say = lambda words: words[0] == "watch" and glasses.after(0.2, lambda: glasses.send(encode_watch(watch(controls=controls))))
+    glasses.on_say = lambda words: words[0] == "bar" and glasses.after(0.2, lambda: glasses.send(encode_info_bar(info_bar(controls=controls))))
     for when, what in plan:
         if isinstance(what, bytes):
             glasses.at(when, lambda packet=what: glasses.send(packet))
@@ -27,7 +27,7 @@ def halo(controls, *plan, loses_wake=False):
         else:
             glasses.at(when, lambda kind=BUTTON[what]: glasses.press(kind))
     glasses.run()
-    return glasses, [words for when, words in glasses.said if when > 5 and words[0] not in ("got", "watch")]
+    return glasses, [words for when, words in glasses.said if when > 5 and words[0] not in ("got", "bar")]
 
 
 def lit_after(glasses, second):

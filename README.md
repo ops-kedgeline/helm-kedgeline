@@ -5,7 +5,7 @@
 <p>
   <img src="web/test/reference/ask-3-lines.png" width="240" alt="On the glasses: Build 42 passed. Ship it? Ship it is selected">
   <img src="web/test/reference/ask-second-option.png" width="240" alt="On the glasses: Delete the old backups? Keep is selected">
-  <img src="web/test/reference/watch-full.png" width="240" alt="On the glasses: 21:41 at the top, and below it a battery with 85 and an envelope with 4">
+  <img src="web/test/reference/bar-full.png" width="240" alt="On the glasses: 21:41 at the top, and below it a battery with 85 and an envelope with 4">
 </p>
 
 Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? It also runs in an emulator, in a window on your computer.

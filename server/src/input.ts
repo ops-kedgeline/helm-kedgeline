@@ -80,7 +80,7 @@ const controls = z
     const problem = controlsProblem(chosen);
     if (problem) context.addIssue({ code: "custom", message: problem });
   });
-export const Watch = z
+export const InfoBarInput = z
   .strictObject({ time: z.boolean(), hours24: z.boolean(), battery: z.boolean(), waiting: z.boolean(), chime: z.boolean(), timezone, controls })
   .refine((show) => show.time || show.battery || show.waiting, "must show at least one thing");
 
@@ -109,7 +109,7 @@ export const Event = z.discriminatedUnion("type", [
 ]);
 
 export const GlanceRequest = z.object({ event_id: key, seen: z.array(z.string().max(100)).max(100).default([]) });
-export const WatchRequest = z.object({ battery: battery.optional() });
+export const InfoBarRequest = z.object({ battery: battery.optional() });
 
 export const NewPhoto = z.object({
   image: z

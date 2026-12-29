@@ -41,7 +41,7 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   await db.query("delete from usage");
   await db.query("delete from device_events");
   await db.query(
-    `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', watch = null, features = null, last_seen_at = null, battery = null`,
+    `update state set gate = '{"rules": [], "quiet": null, "max_now_per_hour": 12}', info_bar = null, features = null, last_seen_at = null, battery = null`,
   );
   let now = new Date(start).getTime();
   const app = createApp({

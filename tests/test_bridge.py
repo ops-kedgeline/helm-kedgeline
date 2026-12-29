@@ -10,12 +10,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from conftest import FAST, ROOT, main_lua, page, wait_for, watch
+from conftest import FAST, ROOT, main_lua, page, wait_for, info_bar
 
 from bridge import relay as relay_module
 from bridge.api import Api
 from bridge.link import EmulatorLink
-from bridge.messages import encode, encode_watch, parse
+from bridge.messages import encode, encode_info_bar, parse
 from bridge.relay import Relay
 
 TOKEN = "device-token"
@@ -31,7 +31,7 @@ class FakeServer:
         self.applied = set()  # event_ids
         self.glances = {}  # event_id -> reply
         self.glance_ids = []
-        self.watches = []  # the body of each request
+        self.info_bars = []  # the body of each request
         self.replies = {}  # what the wearer says -> what the server makes of it: `show` or `todos`
         self.problems = []  # one per coming POST: "503", "409", "drop" or "applied, then drop"
         fake = self
@@ -101,8 +101,8 @@ class FakeServer:
 
     def note(self, path, body):
         """Remember a POST, whether or not it gets through."""
-        if path == "/v1/device/watch":
-            self.watches.append(body)
+        if path == "/v1/device/info-bar":
+            self.info_bars.append(body)
         elif path == "/v1/device/glance":
             self.glance_ids.append(body["event_id"])
         else:
@@ -112,9 +112,9 @@ class FakeServer:
         assert request.headers["Authorization"] == f"Bearer {TOKEN}"
         with self.lock:
             self.note(request.path, body)
-            if request.path == "/v1/device/watch":
+            if request.path == "/v1/device/info-bar":
                 waiting = [c["kind"] for c in self.cards if c["status"] == "held"]
-                return 200, watch(waiting.count("ask"), waiting.count("info"))
+                return 200, info_bar(waiting.count("ask"), waiting.count("info"))
             event_id = body["event_id"]
             if request.path == "/v1/device/glance":
                 if event_id not in self.glances:
@@ -155,12 +155,15 @@ class ScriptedLink:
 
     def __init__(self, on_send):
         self.on_send = on_send
-        self.sent = []  # (time, packet)
+        self.sent = []  # (time, packet), without the info bars
+        self.bars = []
 
     def start(self, on_message):
         self.say = lambda words: on_message(b"\x20" + words.encode())
 
     def send(self, packet):
+        if packet[0] == 0x0C:
+            return self.bars.append(packet)
         self.sent.append((time.monotonic(), packet))
         for words in self.on_send(packet, packet[3]):
             self.say(words)
@@ -240,11 +243,11 @@ def test_packets_match_the_contract():
     assert encode(7, full)[4:].decode() == full["text"], "eight full lines are not cut"
     assert len(encode(7, page("x" * 500))) <= 200
     assert parse(b"\x20got 7 85") == ("got", 7, 85)
-    assert encode_watch(watch(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x1b\x3e1798148490 -300 1 3 123000"
-    assert encode_watch(watch(controls={"press": "speak", "hold": "back", "double_press": "none", "tap": "next", "double_tap": "back", "triple_tap": "speak"})).endswith(b" 230132")
+    assert encode_info_bar(info_bar(1, 3, offset_min=-300, time=False)) == b"\x0c\x00\x1b\x3e1798148490 -300 1 3 123000"
+    assert encode_info_bar(info_bar(controls={"press": "speak", "hold": "back", "double_press": "none", "tap": "next", "double_tap": "back", "triple_tap": "speak"})).endswith(b" 230132")
     assert parse(b"\x20glance") == ("glance",)
     assert parse(b"\x20said 7") == ("said", 7)
-    assert parse(b"\x20watch 85") == ("watch", 85)
+    assert parse(b"\x20bar 85") == ("bar", 85)
     for junk in b"", b"ready", b"\x20", b"\x20got 7", b"\x20got x y", b"\x20\xff":
         assert parse(junk) is None
 
@@ -376,39 +379,62 @@ def test_nothing_is_sent_while_an_ask_is_lit(server, run):
     assert len({e["event_id"] for e in server.events}) == 3
 
 
-def test_answers_a_look_at_the_watch(server, run):
+def test_answers_a_look_at_the_info_bar(server, run):
     server.problems = ["503"]
     server.add("rain at 4pm", status="held")
     link = run(ScriptedLink(lambda p, seq: []))
-    link.say("watch 64")
-    assert wait_for(lambda: len(link.sent) == 1)
-    assert link.sent[0][1] == encode_watch(watch(0, 1))
-    assert server.watches == [{"battery": 64}] * 2
+    link.say("bar 64")
+    assert wait_for(lambda: link.bars == [encode_info_bar(info_bar(0, 1))])
+    assert server.info_bars == [{"battery": 64}] * 2
     assert server.cards[0]["status"] == "held", "counting uses nothing up"
 
 
 def test_an_old_press_is_forgotten(server, run, monkeypatch):
     monkeypatch.setattr(relay_module, "GLANCE_MAX_AGE_S", -1)
     link = run(ScriptedLink(lambda p, seq: []))
-    link.say("watch 64")
+    link.say("bar 64")
     link.say("glance")
     time.sleep(0.3)
-    assert server.watches == [] and server.glance_ids == [] and link.sent == []
+    assert server.info_bars == [] and server.glance_ids == [] and link.sent == []
 
 
 def test_a_press_cuts_the_wait_for_a_card_short(server, run, monkeypatch):
-    """Pressed once to darken the card, once more for the watch, and again to glance."""
+    """Pressed once to darken the card, once more for the info bar, and again to glance."""
     monkeypatch.setattr(relay_module, "CARD_LIT_S", 30)
     server.add("Hi")
     server.add("rain at 4pm", status="held")
     link = run(ScriptedLink(got))
     assert wait_for(lambda: server.types() == ["delivered"])
-    link.say("watch 85")
-    assert wait_for(lambda: len(link.sent) == 2)
-    assert link.sent[1][1] == encode_watch(watch(0, 1))
+    link.say("bar 85")
+    assert wait_for(lambda: len(link.bars) == 2)
     link.say("glance")
-    assert wait_for(lambda: len(link.sent) == 3)
-    assert b"rain at 4pm" in link.sent[2][1]
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert b"rain at 4pm" in link.sent[1][1]
+
+
+def test_a_card_by_itself_is_followed_by_the_info_bar(server, run):
+    server.add("rain at 4pm", status="held")
+    question = server.add("Ship it?", ["yes", "no"])
+    link = run(ScriptedLink(got))
+    assert wait_for(lambda: link.bars == [encode_info_bar(info_bar(0, 1))])
+    assert server.info_bars == [{"battery": 85}]
+    link.say(f"later {link.sent[0][1][3]}")
+    link.say("glance")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert b"rain at 4pm" in link.sent[1][1], "on to the next one, not to the same question again"
+    time.sleep(0.1)
+    assert len(link.bars) == 1, "the wearer asked for that one, so the count is known"
+    assert question["status"] == "held"
+
+
+def test_a_card_is_shown_even_if_the_info_bar_cannot_be_had(server, run):
+    server.problems = [None, "409"]  # delivered, and then the info bar
+    server.add("Hi")
+    link = run(ScriptedLink(got))
+    assert wait_for(lambda: len(server.info_bars) == 1)
+    server.add("Two")
+    assert wait_for(lambda: len(link.sent) == 2)
+    assert len(link.bars) <= 1
 
 
 # What the wearer says ------------------------------------------------------------
@@ -428,20 +454,20 @@ def test_todo_brings_up_the_list_to_go_round(server, run):
     assert server.types() == ["message"] and server.glance_ids == [], "the server is asked once"
 
 
-@pytest.mark.parametrize("end", ["watch", "card"])
+@pytest.mark.parametrize("end", ["bar", "card"])
 def test_the_list_ends_at_a_look_or_another_card(server, run, end):
     server.replies["todo"] = pages("Buy rope", "Mend the sail")
     link = run(ScriptedLink(got))
     say(run, link, "todo")
     assert wait_for(lambda: len(link.sent) == 1)
-    if end == "watch":
-        link.say("watch 85")
+    if end == "bar":
+        link.say("bar 85")
     else:
         server.add("Site is down")
-    assert wait_for(lambda: len(link.sent) == 2)
+    assert wait_for(lambda: len(link.bars) == 1)
     link.say("glance")
     assert wait_for(lambda: len(server.glance_ids) == 1)
-    assert len(link.sent) == 2
+    assert len(link.sent) == (1 if end == "bar" else 2)
 
 
 def test_an_empty_list(server, run):
@@ -607,7 +633,7 @@ def lit(emu):
 
 
 def look(emu):
-    """Press for the watch, and again for what waits."""
+    """Press for the info bar, and again for what waits."""
     emu.inject_button_single()
     assert wait_for(lambda: lit(emu))
     time.sleep(1.6)  # WAKE_S, with room for a busy computer: from here on a press is a new one

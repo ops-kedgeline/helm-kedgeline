@@ -1,23 +1,23 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { CONTROLS_DEFAULT, type Controls, INPUTS, type Input, MOVES, type Move, WATCH_DEFAULT, type Watch, type WatchSettings, barParts, controlsProblem, isTap, offsetMinutes } from "../../shared/contract.ts";
+import { CONTROLS_DEFAULT, type Controls, INPUTS, type Input, MOVES, type Move, INFO_BAR_DEFAULT, type InfoBarData, type InfoBarSettings, barParts, controlsProblem, isTap, offsetMinutes } from "../../shared/contract.ts";
 import { type Api, type ServerStatus, reason } from "./api.ts";
 import { INPUT_NAMES, ago, fullTime } from "./format.ts";
 import { Preview } from "./preview.tsx";
 import { HERE, ZoneField } from "./zone-field.tsx";
 
-const ROWS: [keyof WatchSettings & ("time" | "battery" | "waiting"), string][] = [
+const ROWS: [keyof InfoBarSettings & ("time" | "battery" | "waiting"), string][] = [
   ["time", "Time"],
   ["battery", "Battery"],
   ["waiting", "Questions and cards waiting"],
 ];
 
-const NOTHING: Watch = { show: { ...WATCH_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true, controls: CONTROLS_DEFAULT };
+const NOTHING: InfoBarData = { show: { ...INFO_BAR_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true, controls: CONTROLS_DEFAULT };
 
 const MOVE_NAMES: Record<Move, string> = { none: "Nothing", next: "Next", speak: "Speak", back: "Back" };
 
 /** The glasses as they would light up right now, and how they are doing. */
-function Stage({ watch, show, now, status }: { watch: Watch; show: WatchSettings; now: number; status: ServerStatus | null }) {
-  const bar = barParts({ ...watch, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: watch.battery ?? 100 });
+function Stage({ infoBar, show, now, status }: { infoBar: InfoBarData; show: InfoBarSettings; now: number; status: ServerStatus | null }) {
+  const bar = barParts({ ...infoBar, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: infoBar.battery ?? 100 });
   return (
     <div className="stage">
       <Preview lines={[]} bar={bar} />
@@ -67,7 +67,7 @@ function ControlFields({ controls, taps, onChange }: { controls: Controls; taps:
 export function GlassesOff({ now, children }: { now: number; children: ReactNode }) {
   return (
     <div className="studio glasses">
-      <Stage watch={NOTHING} show={NOTHING.show} now={now} status={null} />
+      <Stage infoBar={NOTHING} show={NOTHING.show} now={now} status={null} />
       <p className="empty">{children}</p>
     </div>
   );
@@ -75,9 +75,9 @@ export function GlassesOff({ now, children }: { now: number; children: ReactNode
 
 /** What a press on the dark glasses shows, with a picture of it right now. */
 export function Glasses({ api, now, status }: { api: Api; now: number; status: ServerStatus | null }) {
-  const [saved, setSaved] = useState<WatchSettings | null>(null);
-  const [show, setShow] = useState<WatchSettings | null>(null);
-  const [current, setCurrent] = useState<Watch | null>(null); // for the real counts and battery
+  const [saved, setSaved] = useState<InfoBarSettings | null>(null);
+  const [show, setShow] = useState<InfoBarSettings | null>(null);
+  const [current, setCurrent] = useState<InfoBarData | null>(null); // for the real counts and battery
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,12 +85,12 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
 
   useEffect(() => {
     let wanted = true;
-    api.drillWatch().then(
-      (watch) => {
+    api.drillInfoBar().then(
+      (infoBar) => {
         if (!wanted) return;
-        setCurrent(watch);
-        setSaved(watch.show);
-        setShow(watch.show);
+        setCurrent(infoBar);
+        setSaved(infoBar.show);
+        setShow(infoBar.show);
       },
       (caught) => wanted && setProblem(reason(caught)),
     );
@@ -114,7 +114,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
   }
 
   const changed = JSON.stringify(show) !== JSON.stringify(saved);
-  const change = (part: Partial<WatchSettings>) => {
+  const change = (part: Partial<InfoBarSettings>) => {
     setDone(false);
     setProblem("");
     setShow({ ...show, ...part });
@@ -128,7 +128,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
     setBusy(true);
     setProblem("");
     try {
-      const result = await api.saveWatch(show!);
+      const result = await api.saveInfoBar(show!);
       setSaved(result);
       setShow(result);
       setDone(true);
@@ -140,9 +140,9 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
 
   return (
     <div className="studio glasses">
-      <Stage watch={current} show={show} now={now} status={status} />
+      <Stage infoBar={current} show={show} now={now} status={status} />
       <form onSubmit={submit} noValidate>
-        <p className="hint">Press the button and this lights up for 4 seconds. Go on to see each question or card that waits.</p>
+        <p className="hint">The info bar is up whenever the glasses are lit. Press the button and it lights up for 4 seconds. Go on to see each question or card that waits.</p>
         <fieldset className="options">
           <legend>Show</legend>
           {ROWS.map(([name, label]) => (
@@ -156,9 +156,9 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
           <legend>By itself</legend>
           <label className="check">
             <input type="checkbox" checked={show.chime} onChange={(e) => change({ chime: e.target.checked })} />
-            The time, for 10 seconds at every full and half hour
+            The info bar, for 5 seconds at every full and half hour
           </label>
-          <p className="hint">That takes about 1% of the battery a day. The glasses stay dark otherwise.</p>
+          <p className="hint">That takes about half a percent of the battery a day. It is brought up to date only while the glasses are lit.</p>
         </fieldset>
         <ControlFields controls={show.controls} taps={status?.features.taps ?? false} onChange={(controls) => change({ controls })} />
         <label className="field">Clock

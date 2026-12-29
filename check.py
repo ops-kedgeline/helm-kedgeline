@@ -14,7 +14,8 @@ PYTEST = [sys.executable, "-m", "pytest", "-q"]
 CHECKS = {
     # These mostly wait, so many can run at once without much load
     "network faults": (".", [*PYTEST, "-n", "6", "tests/test_faults.py"]),
-    "glasses, bridge, battery, full loop, spec": (".", [*PYTEST, "-n", "6", "tests", "--ignore=tests/test_faults.py"]),
+    "glasses": (".", [*PYTEST, "-n", "6", "tests/test_device.py"]),
+    "bridge, battery, full loop, spec": (".", [*PYTEST, "-n", "6", "tests", "--ignore=tests/test_faults.py", "--ignore=tests/test_device.py"]),
     "server tests": ("server", "npm test"),
     "server types": ("server", "npm run typecheck"),
     "agent tool tests": ("mcp", "npm test"),

@@ -1,11 +1,11 @@
 """The bytes exchanged with the glasses."""
 
-CARD, ASK, WATCH, PAGE, EVENT = 0x0A, 0x0B, 0x0C, 0x0D, 0x20
-WATCH_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
+CARD, ASK, INFO_BAR, PAGE, EVENT = 0x0A, 0x0B, 0x0C, 0x0D, 0x20
+INFO_BAR_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
 INPUTS = ("press", "hold", "double_press", "tap", "double_tap", "triple_tap")  # both as in shared/contract.ts
 MOVES = ("none", "next", "speak", "back")
 SEPARATOR = b"\x1f"
-ARGUMENTS = {"awake": 0, "watch": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
+ARGUMENTS = {"awake": 0, "bar": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
 
 def encode(seq: int, card: dict) -> bytes:
@@ -18,13 +18,13 @@ def encode(seq: int, card: dict) -> bytes:
     return _packet(PAGE if card["kind"] == "page" else CARD, bytes([seq]) + _ascii(card["text"], 190))
 
 
-def encode_watch(watch: dict) -> bytes:
-    """What the glasses need for their top bar, and what each press and tap does: one digit each."""
-    settings = watch["show"] | {"talk": watch["talk"]}
-    flags = sum(bit for name, bit in WATCH_FLAGS.items() if settings[name])
-    numbers = (watch["utc"], watch["offset_min"], watch["questions"], watch["cards"])
-    moves = "".join(str(MOVES.index(watch["controls"][name])) for name in INPUTS)
-    return _packet(WATCH, bytes([flags]) + " ".join(map(str, (*numbers, moves))).encode())
+def encode_info_bar(info_bar: dict) -> bytes:
+    """What the glasses need for their info bar, and what each press and tap does: one digit each."""
+    settings = info_bar["show"] | {"talk": info_bar["talk"]}
+    flags = sum(bit for name, bit in INFO_BAR_FLAGS.items() if settings[name])
+    numbers = (info_bar["utc"], info_bar["offset_min"], info_bar["questions"], info_bar["cards"])
+    moves = "".join(str(MOVES.index(info_bar["controls"][name])) for name in INPUTS)
+    return _packet(INFO_BAR, bytes([flags]) + " ".join(map(str, (*numbers, moves))).encode())
 
 
 def _ascii(text: str, limit: int) -> bytes:

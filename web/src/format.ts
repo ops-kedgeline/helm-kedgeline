@@ -118,7 +118,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
       return { words: note ? "You sent a photo and wrote" : "You sent a photo.", said: note, remark: null };
     case "gate":
       return { words: "You changed what may light up.", said: null, remark: null };
-    case "watch":
+    case "info-bar":
       return { words: "You changed how the glasses work.", said: null, remark: null };
     case "feature": {
       const [feature, state] = (note ?? "").split(" ");

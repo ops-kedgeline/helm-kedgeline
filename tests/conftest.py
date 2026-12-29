@@ -10,11 +10,11 @@ import pytest
 from halo_emulator import HaloEmulator
 from halo_emulator.stubs.system import _WAKE_SOURCES, EmulatorStopException
 
-from bridge.messages import encode, encode_watch, parse
+from bridge.messages import encode, encode_info_bar, parse
 
 ROOT = Path(__file__).parent.parent
 SHOTS = ROOT / "tests" / "output"
-FAST = dict(CARD_S=1, ASK_S=1.5, WATCH_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3, TAP_S=0.3)
+FAST = dict(CARD_S=1, ASK_S=1.5, BAR_S=2, GLANCE_S=0.8, HOLD_S=0.3, CLICK_S=0, LATE_S=0.3, TAP_S=0.3)
 LETTERS = json.loads((ROOT / "shared/text13.json").read_text(encoding="utf-8"))["hex"]
 LETTERS = {bytes.fromhex(LETTERS[i * 26:i * 26 + 26]): chr(32 + i) for i in range(96)}
 SMALL = {bytes.fromhex(dots): name for name, dots in json.loads((ROOT / "shared/fixtures/small.json").read_text(encoding="utf-8")).items()}
@@ -61,7 +61,7 @@ def ask(text, *options, confirm=False):
     return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
 
 
-def watch(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
+def info_bar(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
     """The server's reply to a press. By default Thu 24 Dec 2026, 21:41:30."""
     return {"show": ROWS | show, "utc": utc, "offset_min": offset_min, "questions": questions, "cards": cards, "talk": talk, "controls": CONTROLS | controls}
 
@@ -114,7 +114,7 @@ class Glasses:
         system._poll, system._wait_for_wake, display.bitmap, display.rect = count_nap, watch_standby, note_bitmap, note_rect
         self.emu.start("main.lua")
         assert self.rests(10), self.emu.get_error()
-        assert self.said == ["watch 85"], "it asks for the time once"
+        assert self.said == ["bar 85"], "it asks for the time once"
         self.emu.clear_bluetooth_sent()
         self.naps = 0
 
@@ -157,26 +157,27 @@ class Glasses:
     def send(self, seq, card):
         self.emu.inject_bluetooth_data(encode(seq, card))
 
-    def show(self, seq, card):
-        """What the phone does: send, and send again if Halo says "awake"."""
+    def show(self, seq, card, **bar):
+        """What the phone does: send, and send again if Halo says "awake". Then the info bar follows."""
         self.emu.clear_bluetooth_sent()
         self.send(seq, card)
         assert wait_for(lambda: self.said)
         if self.said == ["awake"]:
             self.send(seq, card)
         assert self.says(f"got {seq} 85")
+        self.send_info_bar(**{"questions": 1 if card.get("options") else 0} | bar)
         assert self.lit()
         time.sleep(0.05)  # let the whole screen draw
 
-    def send_watch(self, *args, **kwargs):
-        self.emu.inject_bluetooth_data(encode_watch(watch(*args, **kwargs)))
+    def send_info_bar(self, *args, **kwargs):
+        self.emu.inject_bluetooth_data(encode_info_bar(info_bar(*args, **kwargs)))
 
     def look(self, *args, **kwargs):
         """Press, see the bar, and press again for what waits. The emulator
         loses the press that wakes, so for WAKE_S a second one is taken for it."""
         self.press()
-        assert self.says("watch 85") and self.lit()
-        self.send_watch(*args, **kwargs)
+        assert self.says("bar 85") and self.lit()
+        self.send_info_bar(*args, **kwargs)
         time.sleep(1.6)  # WAKE_S, with room for a busy computer
         assert not self.dark
         self.press()

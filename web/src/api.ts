@@ -1,4 +1,4 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Glance, Helper, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Glance, Helper, Kind, LogEntry, Photo, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface ServerStatus {
@@ -136,8 +136,8 @@ export class Api {
   }
 
   /** What a press on the dark glasses shows. */
-  drillWatch() {
-    return this.#call<Watch>("POST", "/v1/drill/watch", {});
+  drillInfoBar() {
+    return this.#call<InfoBarData>("POST", "/v1/drill/info-bar", {});
   }
 
   /** What Helm's own agent has used. */
@@ -149,8 +149,8 @@ export class Api {
     return this.#call<Features>("PUT", "/v1/features", { feature, on });
   }
 
-  saveWatch(settings: WatchSettings) {
-    return this.#call<WatchSettings>("PUT", "/v1/watch", settings);
+  saveInfoBar(settings: InfoBarSettings) {
+    return this.#call<InfoBarSettings>("PUT", "/v1/info-bar", settings);
   }
 }
 

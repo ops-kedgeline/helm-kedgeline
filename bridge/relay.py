@@ -15,7 +15,7 @@ import uuid
 
 from .api import Api, Refused, Unavailable
 from .link import Link
-from .messages import encode, encode_watch, parse
+from .messages import encode, encode_info_bar, parse
 
 POLL_WAIT_S = 25  # how long the server may hold a request for the next card
 RESEND_S = 2  # no answer from the glasses: send again
@@ -49,7 +49,7 @@ class Relay:
         # first message for a repeat of the last one
         self._seq = random.randrange(255)
         self._glance_id: str | None = None
-        self._seen: list[str] = []  # questions the wearer went past since the bar was lit
+        self._seen: list[str] = []  # questions the wearer went past since the light came on
         # The card nobody confirmed, (card id, text), and its number. It may have
         # been shown all the same, with only the receipts lost
         self._unsure: tuple[tuple, int] | None = None
@@ -74,8 +74,8 @@ class Relay:
                     self._show(what)
                 self._wanted.set()
             elif time.monotonic() - when < GLANCE_MAX_AGE_S:
-                if what[0] == "watch":
-                    self._watch(what[1])
+                if what[0] == "bar":
+                    self._info_bar(what[1])
                 elif what[0] == "glance":
                     self._next_page() if self._pages else self._glance()
                 elif what[0] == "reply":
@@ -140,11 +140,15 @@ class Relay:
 
     # Glasses ---------------------------------------------------------------
 
-    def _watch(self, battery: int) -> None:
-        """The bar is lit already. If this gets lost, the next press asks again."""
+    def _info_bar(self, battery: int) -> None:
+        """The info bar is lit already, by a press or the half hour."""
         self._seen, self._pages = [], []
-        if watch := self._until_answered(lambda: self._api.watch(battery)):
-            self._link.send(encode_watch(watch))
+        self._send_info_bar(battery)
+
+    def _send_info_bar(self, battery: int) -> None:
+        """What waits, for glasses that are lit. If this gets lost, the next light asks again."""
+        if info_bar := self._until_answered(lambda: self._api.info_bar(battery)):
+            self._link.send(encode_info_bar(info_bar))
 
     def _glance(self) -> None:
         # The id is kept until the glasses have the reply. If something fails,
@@ -193,6 +197,10 @@ class Relay:
             if card["kind"] != "page":
                 battery = {"battery": got[2]} if got[0] == "got" else {}
                 self._report(type="delivered", card_id=card_id, **battery)
+            if not asked_for:  # it came by itself, so nobody asked for the info bar yet
+                self._seen = [card_id] if card["kind"] == "ask" else []
+                if got[0] == "got":
+                    self._send_info_bar(got[2])
             if card["kind"] == "ask":
                 self._report_outcome(card_id, got[1])
             else:
@@ -255,7 +263,7 @@ class Relay:
             if words[0] == "reply":
                 self._replies.append(item)
                 continue
-            if words[0] in ("watch", "glance", "talk") and "got" not in names:
+            if words[0] in ("bar", "glance", "talk") and "got" not in names:
                 self._inbox.put(item)  # for run(); before "got", our message is the reply
                 return None
             if words[0] in names and words[1:2] in ((), (seq,)):

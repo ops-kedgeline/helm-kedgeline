@@ -69,26 +69,26 @@ export function controlsProblem(controls: Controls): string | null {
   return null;
 }
 
-/** The watch: what a press on the dark glasses shows first. At least one row is on. */
-export interface WatchSettings {
+/** The info bar: up whenever the glasses are lit, and all that a press in the dark shows. At least one row is on. */
+export interface InfoBarSettings {
   time: boolean;
   hours24: boolean;
   battery: boolean;
   waiting: boolean; // how many questions and cards wait
-  chime: boolean; // the time lights up by itself at every full and half hour
+  chime: boolean; // it lights up by itself at every full and half hour
   timezone: string; // IANA name
   controls: Controls; // as chosen, also while taps are switched off
 }
-export const WATCH_DEFAULT: WatchSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
+export const INFO_BAR_DEFAULT: InfoBarSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
 export const FEATURES = { agents: true, webhooks: true, todo: false, helper: false, taps: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
-/** What the glasses need to draw the watch by themselves. */
-export interface Watch {
-  show: WatchSettings;
+/** What the glasses need to draw the info bar by themselves. */
+export interface InfoBarData {
+  show: InfoBarSettings;
   utc: number; // seconds since 1970
   offset_min: number; // from UTC to the wearer's time, right now
   questions: number; // open ones a further press can bring up
@@ -192,7 +192,7 @@ export interface LogEntry {
     | "expired"
     | "photo" // note = what the wearer wrote with it
     | "gate" // the gate's settings were changed
-    | "watch" // the watch's settings were changed
+    | "info-bar" // the info bar's settings were changed
     | "feature" // one was switched; note = its name and "on" or "off"
     | "on" // the server started
     | "off"; // the server stopped; note = why, if it did so by itself
@@ -311,7 +311,7 @@ export function fit(text: string, max: number): string[] {
   return kept;
 }
 
-/** Pictograms in the top bar. In a line each is one character. */
+/** Pictograms in the info bar. In a line each is one character. */
 export const ICON = { battery: "\x01", mail: "\x08", noPhone: "\x0c" };
 /** All the bar can write: 7 rows of 8 dots each. Strokes are one dot wide and the 0 is empty, because
  *  every lit dot costs charge. device/main.lua holds the same dots. */
@@ -328,7 +328,7 @@ export const SMALL: Record<string, string> = {
 /** The microphone, among the letters of a card. Agents can't send it: it is not ASCII they can write. */
 export const MIC = "\x7f";
 
-/** The top bar in words, for those who can't see the pictures. */
+/** The info bar in words, for those who can't see the pictures. */
 export function inWords(bar: string[]): string {
   const say = (part: string) => {
     const [sign, rest] = [part[0], part.slice(1)];
@@ -339,10 +339,10 @@ export function inWords(bar: string[]): string {
   return bar.flatMap((row) => row.split("  ")).filter(Boolean).map(say).join(", ");
 }
 
-/** What the bar says: the time at the very top, and in one row below it the battery and how many
+/** What the info bar says: the time at the very top, and in one row below it the battery and how many
  *  questions and cards wait. Nothing waiting shows nothing, unless the bar would be empty.
  *  device/main.lua writes the same. */
-export function barParts({ show, utc, offset_min, questions, cards, battery }: Watch): string[] {
+export function barParts({ show, utc, offset_min, questions, cards, battery }: InfoBarData): string[] {
   const at = new Date((utc + offset_min * 60) * 1000);
   const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
   const time = show.time ? `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` : "";

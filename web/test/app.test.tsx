@@ -438,8 +438,8 @@ describe("glasses", () => {
     expect(preview()).toBe(`Glasses show: ${there}, 1 waiting`);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo", controls: CONTROLS_DEFAULT });
-    expect(mock.log.at(-1)!.what).toBe("watch");
+    expect(mock.infoBar).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo", controls: CONTROLS_DEFAULT });
+    expect(mock.log.at(-1)!.what).toBe("info-bar");
   });
 
   it("lets every press and tap be chosen, while the button can still do what it must", async () => {
@@ -450,13 +450,13 @@ describe("glasses", () => {
     await user.selectOptions(screen.getByLabelText("Hold"), "Back");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("The button needs a way to speak and choose. Taps can't answer questions.");
-    expect(mock.watch.controls).toEqual(CONTROLS_DEFAULT);
+    expect(mock.infoBar.controls).toEqual(CONTROLS_DEFAULT);
     await user.selectOptions(screen.getByLabelText("Press twice"), "Speak");
     await user.selectOptions(screen.getByLabelText("Tap"), "Speak");
     await user.selectOptions(screen.getByLabelText("Tap three times"), "Nothing");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch.controls).toEqual({ press: "next", hold: "back", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "none" });
+    expect(mock.infoBar.controls).toEqual({ press: "next", hold: "back", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "none" });
     await user.click(screen.getByRole("button", { name: "Use the standard controls" }));
     expect(screen.getByLabelText("Hold")).toHaveProperty("value", "speak");
     expect(screen.getByText("Not saved yet")).toBeTruthy();
@@ -469,7 +469,7 @@ describe("glasses", () => {
   });
 
   it("offers this browser's timezone, and undoes", async () => {
-    mock.watch = { ...mock.watch, timezone: "Asia/Tokyo" };
+    mock.infoBar = { ...mock.infoBar, timezone: "Asia/Tokyo" };
     open("glasses");
     await user.click(await screen.findByRole("button", { name: "Use that" }));
     expect(screen.queryByRole("button", { name: "Use that" })).toBeNull();
@@ -479,8 +479,8 @@ describe("glasses", () => {
   });
 
   it("wants at least one thing to show, and says when loading or saving fails", async () => {
-    mock.watch = { ...mock.watch, battery: false, waiting: false };
-    mock.failNext = { match: "/v1/drill/watch", status: 500 };
+    mock.infoBar = { ...mock.infoBar, battery: false, waiting: false };
+    mock.failNext = { match: "/v1/drill/info-bar", status: 500 };
     open("glasses");
     expect((await screen.findByRole("alert")).textContent).toContain("The settings could not be loaded. Made to fail.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -489,12 +489,12 @@ describe("glasses", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Choose at least one thing to show.");
     await user.click(screen.getByRole("checkbox", { name: "Battery" }));
-    mock.failNext = { match: "PUT /v1/watch", status: 500 };
+    mock.failNext = { match: "PUT /v1/info-bar", status: 500 };
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Not saved. Made to fail.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.watch).toMatchObject({ time: false, battery: true });
+    expect(mock.infoBar).toMatchObject({ time: false, battery: true });
   });
 });
 

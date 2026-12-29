@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FEATURES } from "../../shared/contract.ts";
-import { readFeatures } from "../src/store.ts";
+import { readFeatures } from "../src/turns.ts";
 import { setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;

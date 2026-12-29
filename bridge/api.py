@@ -28,8 +28,8 @@ class Api:
     def glance(self, event_id: str, seen: list[str]) -> dict:
         return self._request("POST", "/v1/device/glance", {"event_id": event_id, "seen": seen})
 
-    def watch(self, battery: int) -> dict:
-        return self._request("POST", "/v1/device/watch", {"battery": battery})
+    def info_bar(self, battery: int) -> dict:
+        return self._request("POST", "/v1/device/info-bar", {"battery": battery})
 
     def _request(self, method: str, path: str, body: dict | None = None, timeout: int = 15):
         request = urllib.request.Request(

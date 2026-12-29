@@ -35,6 +35,7 @@ class Lit:
     after: list = field(default_factory=list)  # the same, reported once it was dark again
     bar: list = field(default_factory=list)  # every text drawn in the bar, in order
     light: float = 0  # seconds x share of an all-white screen's light
+    by: str = ""  # what woke Halo for it
 
     @property
     def seconds(self):
@@ -42,8 +43,8 @@ class Lit:
 
     @property
     def chimes(self):
-        """Only the time is there, by itself. When a press ends it, the time is drawn once more."""
-        return not self.lines and bool(self.bar) and (len(self.bar) == 1 or ":" in self.bar[1])
+        """It lit up for the full or half hour."""
+        return self.by == "timeout"
 
 
 class SimulatedGlasses:
@@ -67,6 +68,7 @@ class SimulatedGlasses:
         self._waking = None  # kind of a press that woke Halo and is still to be reported
         self._confirms = False  # a question was at its confirm screen, and has not ended since
         self._wiped = False  # what was below the bar is gone, and nothing is drawn yet
+        self._by = ""  # what woke Halo last
         self._share = None  # light of the current picture, None = not measured yet
 
     def at(self, when, action):
@@ -121,7 +123,8 @@ class SimulatedGlasses:
 
         def switch(*args):
             if args and args[0] is False and not self.is_lit:
-                self.lit.append(Lit(self.now))
+                self.lit.append(Lit(self.now, by=self._by))
+                self._by = ""
             if args and args[0] is True and self.is_lit:
                 self.lit[-1].end = self.now
             return power_save(*args)
@@ -188,6 +191,7 @@ class SimulatedGlasses:
         while True:
             for event in self._events.drain():
                 if source := _WAKE_SOURCES.get(event.type):
+                    self._by = source
                     self._woken_by(event)
                     self.wakes[source] = self.wakes.get(source, 0) + 1
                     return source
@@ -197,6 +201,7 @@ class SimulatedGlasses:
                 raise EmulatorStopException
             if deadline and self._plan[0][0] > deadline:
                 self._pass(deadline)
+                self._by = "timeout"
                 return "timeout"
             self._next_event()
 

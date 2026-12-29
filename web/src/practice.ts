@@ -1,17 +1,17 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { type Card, type DeviceEvent, MIC, type Move, type TodoPage, type Watch, barParts } from "../../shared/contract.ts";
+import { type Card, type DeviceEvent, MIC, type Move, type TodoPage, type InfoBarData, barParts } from "../../shared/contract.ts";
 import { askLines, cardLines, confirmLines } from "./render.ts";
 
 export const CARD_S = 4;
 export const ASK_S = 8;
-export const WATCH_S = 4;
+export const BAR_S = 4;
 export const TALK_S = 30;
-export const CHIME_S = 10;
+export const HALF_HOUR_S = 5;
 export const GLANCE_S = 3;
-/** Since a press in the dark lit the bar: what the bar says, and how far the wearer has gone. */
+/** Since the light came on: what the info bar says, and how far the wearer has gone. */
 export interface Look {
-  watch: Watch;
+  infoBar: InfoBarData;
   left: number; // how many wait that the wearer has not gone past
   seen: string[]; // questions gone past
   some: boolean; // something was shown
@@ -25,8 +25,7 @@ type Asking = { card: Card; option: number; look?: Look };
 export type Screen =
   | Topic
   | { on: "nothing" }
-  | { on: "bar"; look: Look }
-  | { on: "clock"; watch: Watch } // the time by itself, at a full or half hour
+  | { on: "bar"; look: Look; byItself?: true } // after a press, or by itself at a full or half hour
   | { on: "talk"; from?: Topic; look?: Look } // about this, or something new
   | { on: "wait"; look?: Look } // for a quick answer to what was said
   | ({ on: "ask" } & Asking)
@@ -44,16 +43,22 @@ export interface Step {
 
 export const DARK: Screen = { on: "nothing" };
 export const light = (card: Card, look?: Look): Screen => (card.kind === "ask" ? { on: "ask", card, option: 0, look } : { on: "card", card, look });
-const SECONDS = { nothing: 0, card: CARD_S, note: ASK_S, todo: ASK_S, bar: WATCH_S, wait: GLANCE_S, talk: TALK_S, clock: CHIME_S, ask: ASK_S, confirm: ASK_S };
-export const secondsLit = ({ on }: Screen) => SECONDS[on];
+const SECONDS = { nothing: 0, card: CARD_S, note: ASK_S, todo: ASK_S, bar: BAR_S, wait: GLANCE_S, talk: TALK_S, ask: ASK_S, confirm: ASK_S };
+export const secondsLit = (screen: Screen) => (screen.on === "bar" && screen.byItself ? HALF_HOUR_S : SECONDS[screen.on]);
 /** The look after something came up that nobody counted. */
 export const shown = (look?: Look) => look && { ...look, some: true };
-export const open = (watch: Watch) => ({ on: "bar" as const, look: { watch, left: watch.questions + watch.cards, seen: [], some: false } });
+export const open = (infoBar: InfoBarData) => ({ on: "bar" as const, look: { infoBar, left: infoBar.questions + infoBar.cards, seen: [], some: false } });
+
+/** The look of a card that came by itself. An open question is one of those that wait, a card is not. */
+export function arrived(infoBar: InfoBarData, card: Card): Look {
+  const { look } = open(infoBar);
+  return { ...look, some: true, ...(card.kind === "ask" && { left: look.left - 1, seen: [card.id] }) };
+}
 
 /** The look after this card came up in it. */
-export function past({ watch, left, seen }: Look, card: Card): Look {
+export function past({ infoBar, left, seen }: Look, card: Card): Look {
   const ask = card.kind === "ask";
-  return { watch: ask ? watch : { ...watch, cards: Math.max(0, watch.cards - 1) }, left: left - 1, seen: ask ? [...seen, card.id] : seen, some: true };
+  return { infoBar: ask ? infoBar : { ...infoBar, cards: Math.max(0, infoBar.cards - 1) }, left: left - 1, seen: ask ? [...seen, card.id] : seen, some: true };
 }
 
 /** Past what is on the screen, to the next one that waits. */
@@ -63,15 +68,14 @@ export function next(look: Look | undefined): Step {
   return look.some ? { screen: DARK } : { screen: DARK, last: { ...look, some: true } };
 }
 
-/** `talk`: whether Speak listens, for a card that came by itself. Otherwise the bar knows. */
+/** `talk`: whether Speak listens, for when the info bar could not be had. */
 export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true): Step {
-  if ((screen.on === "nothing" || screen.on === "clock") && kind === "back") return { screen: DARK };
-  if (screen.on === "nothing" || screen.on === "clock") return { screen: kind === "speak" ? { on: "talk" } : screen, look: true };
+  if (screen.on === "nothing") return kind === "back" ? { screen: DARK } : { screen: kind === "speak" ? { on: "talk" } : DARK, look: true };
   if (screen.on === "talk") return kind === "back" ? { screen: screen.from ?? DARK } : timeUp(screen);
   if (screen.on === "wait") return { screen: kind === "back" ? DARK : screen }; // the glasses only look for an answer
   if (screen.on !== "ask" && screen.on !== "confirm") {
     const { look } = screen;
-    if (kind === "speak" && (look?.watch.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };
+    if (kind === "speak" && (look?.infoBar.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };
     if (kind !== "next") return { screen: DARK };
     return screen.on === "todo" ? { screen: { ...screen, at: (screen.at + 1) % screen.pages.length } } : next(look);
   }
@@ -97,8 +101,7 @@ export function timeUp(screen: Screen): Step {
 }
 
 export function barOn(screen: Screen): string[] {
-  if (screen.on === "clock") return barParts({ ...screen.watch, show: { ...screen.watch.show, time: true, battery: false, waiting: false } });
-  return "look" in screen && screen.look ? barParts(screen.look.watch) : [];
+  return "look" in screen && screen.look ? barParts(screen.look.infoBar) : [];
 }
 
 /** Milliseconds until the next full or half hour here. */
@@ -108,7 +111,7 @@ export function untilHalfHour(now: Date): number {
 }
 
 export function linesOn(screen: Screen): string[] {
-  if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait" || screen.on === "clock") return [];
+  if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait") return [];
   if (screen.on === "talk") return [MIC, "speak = send"];
   if (screen.on === "card") return cardLines(screen.card.text);
   if (screen.on === "note") return screen.text.split("\n");
