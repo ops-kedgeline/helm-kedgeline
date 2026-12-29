@@ -40,10 +40,12 @@
       "Ask later"
     ],
     "pages": [
-      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\nright now. Ship it?"
+      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\n1/2",
+      "nobody is signed in\nright now. Ship it?"
     ],
     "rows": [
-      2,
+      1,
+      1,
       1
     ]
   },
@@ -56,10 +58,13 @@
       "Later"
     ],
     "pages": [
-      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\nright now. The last one\ntook 3 tries. Ship it?"
+      "Build 42 passed all\n318 tests. It changes\nthe log and the billing\npage, and takes about 2\nminutes. It can be\nundone for a day, and\nnobody is signed in\n1/2",
+      "right now. The last one\ntook 3 tries. Ship it?"
     ],
     "rows": [
-      3
+      1,
+      1,
+      1
     ]
   },
   {

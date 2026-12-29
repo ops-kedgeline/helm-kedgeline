@@ -59,8 +59,8 @@ npm run dev --prefix web
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
 2. In the **Simulator**, press **Question** to send one.
-3. Answer it in the glasses window. **Space** moves to the next option and then past the question, **L** answers, and **D** goes back or out.
-4. While the glasses are dark, press **Space** for the time. Press it again for the first thing that is waiting, and again for the next.
+3. Answer it in the glasses window. **Space** goes round the options, **L** answers, and **D** goes back to the time, then out.
+4. While the glasses are dark, press **Space** for the time. Press it again for the first thing that is waiting, and again for the next. The time stays until ten seconds after your last press.
 5. While they are dark, press **L** to speak. Type `helm`, a space and your message in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it. **T**, **2** and **3** tap the frame once, twice and three times, once taps are switched on. With the to-do list switched on under **Config**, type `todo` instead to see your list.
 6. Read what happened in the **Log**.
 

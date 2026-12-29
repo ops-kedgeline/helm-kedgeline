@@ -693,6 +693,23 @@ def test_the_glasses_leave_in_the_middle_of_a_question(server, run):
     assert wait_for(lambda: question["status"] == "held", 4), "it waits again"
 
 
+def test_the_round_begins_again_after_the_last_question(server, run):
+    questions = [server.add(text, options=["Yes", "No"], status="held") for text in ("One?", "Two?")]
+    link = run(ScriptedLink(got))
+    shown = lambda: [data for _, data in link.sent if data[0] == 0x0A]
+    for number in range(1, 4):  # the third is the first again
+        link.say("glance")
+        assert wait_for(lambda: len(shown()) == number), number
+        assert (b"One?" if number != 2 else b"Two?") in shown()[-1]
+        link.say(f"later {shown()[-1][3]}")
+    assert wait_for(lambda: server.types() == ["delivered", "later"] * 3)
+    questions[1]["status"] = "answered"
+    link.say("glance")  # only the one that was just up is left
+    assert wait_for(lambda: len(server.glance_ids) == 6)
+    time.sleep(0.3)
+    assert len(shown()) == 3 and len(server.glance_ids) == 6, "it is not asked for ever"
+
+
 # The whole way: server, bridge, emulator ---------------------------------------
 
 
@@ -755,17 +772,19 @@ def test_a_look_goes_through_what_waits_one_by_one(server, glasses):
     cards = [server.add("deploy ok", status="held"), server.add("rain at 4pm", status="held")]
     look(glasses)
     time.sleep(0.3)
-    for waiting in cards:  # past both options, then past the first card
+    for waiting in cards:  # past both options and on with "Next card", then past the first card
         assert waiting["status"] == "held"
         for _ in range(2 if waiting is cards[0] else 1):
             glasses.inject_button_single()
             time.sleep(0.4)
+        if waiting is cards[0]:
+            glasses.inject_button_long()
         assert wait_for(lambda: waiting["status"] == "delivered")
         time.sleep(0.4)
     assert question["status"] == "held"
     last = glasses.get_framebuffer().tobytes()
     glasses.inject_button_single()
-    assert wait_for(lambda: not lit(glasses), 1), "nothing is left"
+    assert wait_for(lambda: not lit(glasses), 4), "nothing is left"
     assert len(server.glances) == 3
     assert last != glasses.get_framebuffer().tobytes()
 
@@ -811,6 +830,9 @@ def test_todo_on_the_glasses(server, run, glasses):
         glasses.inject_button_single()
     assert seen[0] == seen[2] != seen[1]
     time.sleep(0.5)
+    glasses.inject_button_double()
+    time.sleep(0.3)
+    assert lit(glasses), "the bar"
     glasses.inject_button_double()
     assert wait_for(lambda: not lit(glasses), 1)
     assert server.types() == ["said"] and server.glance_ids == []

@@ -26,11 +26,11 @@ DISPLAY_MA = 20  # what the display adds, by Brilliant's own bench test
 # A little above today's totals. Lower a limit when a change saves something.
 # Raise one only on purpose.
 LIMITS = {
-    "screen on, seconds": 645,
-    "light, seconds of an all-white screen": 1.1,
-    "awake, seconds": 660,  # 15 of them dark, for holds that outlast the light
-    "packets to the glasses": 237,  # 31 for the half hours, and one after each card that comes by itself
-    "packets from the glasses": 370,
+    "screen on, seconds": 975,  # about 330 of them because the bar stays until 10 s after the last press
+    "light, seconds of an all-white screen": 1.35,
+    "awake, seconds": 990,  # 15 of them dark, for holds that outlast the light
+    "packets to the glasses": 257,  # 30 for the half hours, one after each card that comes by itself, and one after each round
+    "packets from the glasses": 390,
     "wake-ups, without motion": 40,
 }
 
@@ -46,7 +46,7 @@ def live_through(day, motion_every_s=MINUTE, **constants):
             by_itself.add(number)
         glasses.send(encode(number, {"id": "c"} | card))
         kinds = [] if wearer == "nothing" else wearer.split(", ")
-        if kinds and card["confirm"] and kinds[-1] == "long":
+        if kinds and card["confirm"] and kinds[-1] == "long" and not asked_for:
             kinds.append("long")
         for n, kind in enumerate(kinds):
             glasses.after(READ_S + n * NEXT_S, lambda kind=kind: glasses.press(kind))
@@ -61,7 +61,8 @@ def live_through(day, motion_every_s=MINUTE, **constants):
                 glasses.after(READ_S, lambda: glasses.press("single"))
         elif words[0] == "glance":
             card = waiting.pop(0)
-            past = ", ".join(["single"] * max(1, len(card["options"])))
+            # Past a question with its last choice, "Next card". There is none, or nothing new, at the end
+            past = "single" if not card["options"] else ", ".join(["single"] * len(card["options"]) + ["long"]) if waiting else "double"
             glasses.after(REPLY_S, lambda: show(card, past, asked_for=True))
 
     by_itself = set()  # cards nobody asked for: the bridge sends the info bar right after them
@@ -104,7 +105,7 @@ def test_the_day_went_as_planned(glasses):
 
 
 def test_the_info_bar_lights_up_every_half_hour(glasses):
-    assert sum(lit.chimes for lit in glasses.lit) == 31  # from 07:30 to 22:30
+    assert sum(lit.chimes for lit in glasses.lit) == 30  # from 07:30 to 22:30, but once it was lit already
 
 
 def test_a_day_stays_within_its_battery_limits(glasses):
@@ -118,7 +119,7 @@ def test_a_day_stays_within_its_battery_limits(glasses):
 def test_motion_costs_wake_ups_but_no_time(glasses):
     still = live_through(DAY["lights"], motion_every_s=960 * MINUTE)
     assert glasses.wakes["imu"] > 900
-    assert totals(still) == pytest.approx(totals(glasses), rel=0.01)
+    assert totals(still) == pytest.approx(totals(glasses), rel=0.01, abs=1)
 
 
 def speak(pages):
@@ -143,7 +144,7 @@ def speak(pages):
     return glasses.run()
 
 
-@pytest.mark.parametrize("what, pages, limit", [("a voice command", 0, 6.5), ("a list of one page", 1, 12), ("a list of two pages", 2, 17)])
+@pytest.mark.parametrize("what, pages, limit", [("a voice command", 0, 13.5), ("a list of one page", 1, 13.5), ("a list of two pages", 2, 18)])
 def test_what_speaking_costs(what, pages, limit):
     glasses = speak(pages)
     seconds = sum(lit.seconds for lit in glasses.lit)

@@ -103,7 +103,7 @@ The wearer's rules decide what happens, so read the status in the result:
       title: "Ask the wearer a question",
       description: `Ask the wearer to choose between 2 or 3 short options, and wait for the answer.
 
-Limits: the question and its options share a screen of ${PAGE_LINES} ${LINE_RULE}. Each option is at most ${OPTION_MAX} characters, and all must differ. Short options leave the question more room, because they can go side by side: up to about 30 words then fit on one screen. A longer question gets up to ${CARD_PAGES} pages, with the options on the last one, so put what is being asked at the end. Beyond that it is refused, not cut. Example: question "Deploy v2.3 to production?", options ["Deploy", "Wait"].
+Limits: the question and its options share a screen of ${PAGE_LINES - 1} ${LINE_RULE}. Each option is at most ${OPTION_MAX} characters, and all must differ. Short options leave the question more room, because they can go side by side: up to about 25 words then fit on one screen. A longer question gets up to ${CARD_PAGES} pages, with the options on the last one, so put what is being asked at the end. Beyond that it is refused, not cut. Example: question "Deploy v2.3 to production?", options ["Deploy", "Wait"].
 
 Each question lights the glasses and interrupts a person. Ask only when you need their decision, and ask one question instead of several.
 
@@ -111,7 +111,7 @@ Waiting: returns as soon as there is an answer, or after wait_s seconds. "Not an
 
 Set confirm to true when a wrong press would be hard to undo, such as deleting, paying, sending or deploying. The wearer then has to approve the choice a second time. Leave it off otherwise, since it keeps the screen lit for longer.`,
       inputSchema: {
-        question: z.string().min(1).describe(`Best at most ${(PAGE_LINES - 3) * END_COLS} characters, so that it fits on one screen with its options`),
+        question: z.string().min(1).describe(`Best at most ${(PAGE_LINES - 4) * END_COLS} characters, so that it fits on one screen with its options`),
         options: z.array(z.string().min(1)).min(2).max(3).describe(`2 or 3 different answers, at most ${OPTION_MAX} characters each, most likely first`),
         source: common.source,
         body: common.body,

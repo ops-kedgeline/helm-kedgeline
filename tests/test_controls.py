@@ -38,15 +38,16 @@ def lit_after(glasses, second):
 def test_each_kind_of_tap_can_light_the_bar(name):
     glasses, _ = halo({name: "next"}, (10, name))
     [lit] = lit_after(glasses, 9)
-    assert lit.bar[0] == "21:41" and lit.seconds == pytest.approx(4, abs=0.21)
+    assert lit.bar[0] == "21:41" and lit.seconds == pytest.approx(10, abs=0.21)
 
 
 @pytest.mark.parametrize("name", TAPS)
 def test_each_kind_of_tap_can_speak_and_go_back(name):
     glasses, said = halo({name: "speak"}, (10, name), (15, "press"))
     assert said == [("talk", 0), ("said", 0)]
-    glasses, _ = halo({name: "back"}, (10, CARD), (12, name))
-    assert lit_after(glasses, 9)[-1].end == pytest.approx(12, abs=0.21)
+    glasses, _ = halo({name: "back"}, (10, CARD), (12, name), (15, name))
+    card, bar = lit_after(glasses, 9)
+    assert (card.end, bar.end) == (pytest.approx(12, abs=0.21), pytest.approx(15, abs=0.21)) and not bar.lines
 
 
 @pytest.mark.parametrize("name", TAPS)

@@ -38,7 +38,7 @@ def test_dark_and_asleep_at_rest_and_through_head_movement(glasses):
 def test_real_times(glasses):
     """With the numbers as they are in the file: 4 s for a card, 8 s for an ask."""
     g = glasses(CARD_S=4, ASK_S=8)
-    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1, READ=20)
+    assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=10, GLANCE_S=3, CHECK_S=0, HOLD_S=1, READ=20)
     for seq, shown, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
         g.show(seq, shown)
         start = time.monotonic()
@@ -112,13 +112,82 @@ def test_lines_are_shown_as_they_come(glasses):
 
 
 @pytest.mark.parametrize("kind", ["single", "double"])
-def test_a_press_goes_past_a_card(glasses, kind):
+def test_a_press_goes_past_a_card_to_the_bar(glasses, kind):
     g = glasses(CARD_S=5)
-    g.show(1, info("Hi"))
+    g.show(1, info("Hi"), cards=1)
     time.sleep(0.4)
+    g.press("double")
+    assert g.only_bar()
     g.press(kind)
-    assert g.rests(timeout=2)
-    assert g.said == ["awake", "got 1 85"], "looking never acts"
+    if kind == "single":
+        assert g.says("glance"), "on to what waits"
+    else:
+        assert g.rests(timeout=1), "and out"
+        assert g.said == ["awake", "got 1 85"], "looking never acts"
+
+
+def test_a_card_that_nobody_touches_goes_dark_at_once(glasses):
+    g = glasses(CARD_S=0.5, BAR_S=5)
+    g.show(1, info("Hi"))
+    assert g.rests(timeout=1.5)
+    assert g.said == ["awake", "got 1 85"]
+
+
+def test_the_bar_stays_until_a_while_after_the_last_press(glasses):
+    g = glasses(CARD_S=1, BAR_S=2.5)
+    g.show(1, page("- a", "1/2"), cards=1)
+    g.press()
+    start = time.monotonic()
+    assert g.says("glance")
+    g.send(2, info("Hi"))
+    assert g.draws("Hi")
+    assert g.only_bar(2), "the card's time was up"
+    assert g.rests()
+    assert 2.2 < time.monotonic() - start < 3.6, "counted from the press, not from the card"
+
+
+def test_a_press_keeps_the_bar_lit(glasses):
+    g = glasses(BAR_S=2.2, GLANCE_S=0.3)
+    g.look()
+    for _ in range(3):  # nothing waits, and there is no card to show again
+        time.sleep(1.2)
+        assert g.only_bar()
+        g.press()
+    time.sleep(1.2)
+    assert not g.dark
+    assert g.rests()
+
+
+def test_a_new_round_counts_anew(glasses):
+    g = glasses(CARD_S=5, BAR_S=5)
+    g.look(cards=1)
+    assert g.says("glance")
+    g.send(1, info("One"))
+    assert g.draws("One")
+    g.press()
+    assert g.only_bar()
+    assert wait_for(lambda: g.said == ["bar 85", "glance", "got 1 85", "bar 85"]), "all were gone past, so it asks what waits now"
+    g.send_info_bar(cards=1)
+    assert g.bar_is("21:41", f"{FULL}85  {MAIL}1")
+    g.press()
+    assert wait_for(lambda: g.said.count("glance") == 2)
+    g.send(2, info("Two"))
+    assert g.draws("Two")
+
+
+@pytest.mark.parametrize("reported_late", ["single", "double"])
+def test_a_short_press_just_after_a_question_is_for_the_bar(glasses, reported_late):
+    g = glasses(ASK_S=1, BAR_S=5, LATE_S=2)
+    g.show(1, ask("Ship it?", "yes", "no"), questions=1, cards=1)
+    g.press()
+    assert g.draws("> no")
+    assert g.only_bar(3), "its time was up"
+    g.press(reported_late)
+    assert g.says("timeout 1"), "not later, and no other answer is marked"
+    if reported_late == "single":
+        assert g.says("glance")
+    else:
+        assert g.rests(timeout=1)
 
 
 def test_waking_packet_lost(glasses):
@@ -179,19 +248,16 @@ def test_malformed_packets_are_ignored(glasses):
 @pytest.mark.parametrize("options", [("yes", "no"), ("a", "b", "c")])
 def test_single_goes_through_the_options_and_long_answers(glasses, options):
     g = glasses()
-    for chosen in range(len(options) + 1):  # one too many: past the question
-        g.show(chosen + 1, ask("Which?", *options))
-        for i in range(chosen):
+    for presses in range(len(options) + 1):  # one too many: round to the first
+        g.show(presses + 1, ask("Which?", *options))
+        for i in range(presses):
             g.press()
-            if i + 1 < len(options):
-                assert g.draws(f"> {options[i + 1]}")
-        if chosen < len(options):
-            g.hold()
-            assert g.says(f"answer {chosen + 1} {chosen}")
-        else:
-            assert g.says(f"later {chosen + 1}")
+            assert g.draws(f"> {options[(i + 1) % len(options)]}")
+        g.hold()
+        assert g.says(f"answer {presses + 1} {presses % len(options)}")
+        assert g.only_bar()
         assert g.rests()
-        assert len(g.said) == 3  # awake, got, and how it ended
+        assert g.said[2:] == [f"answer {presses + 1} {presses % len(options)}", "bar 85"]
 
 
 def test_all_options_are_there_and_the_mark_moves(glasses):
@@ -208,7 +274,57 @@ def test_double_is_later(glasses):
     g.show(1, ask("Ship it?", "yes", "no"))
     g.press("double")
     assert g.says("later 1")
-    assert g.rests()
+    assert g.only_bar()
+    g.press("double")
+    assert g.rests(timeout=1)
+
+
+def test_the_last_choice_is_the_next_card_while_something_waits(glasses):
+    g = glasses(ASK_S=5)
+    g.show(1, ask("Ship it?", "yes", "no", confirm=True), questions=1, cards=1)
+    assert wait_for(lambda: g.drawn == ["Ship it?", "> yes", "  no ", "Ship it?", "> yes      ", "  no       ", "  Next card"]), "once the count is there"
+    g.save("question_next_card")
+    g.press()
+    assert g.draws("> no")
+    g.press()
+    assert g.draws("> Next card")
+    g.press()
+    assert g.draws("> yes"), "round and round"
+    for _ in range(2):
+        g.press()
+        time.sleep(0.1)
+    g.hold()
+    assert g.says("later 1") and g.says("glance"), "nothing to confirm"
+    assert g.said[2:] == ["later 1", "glance"]
+    g.send(2, info("Rain at 4"))
+    assert g.draws("Rain at 4")
+    assert g.bar == ["21:41", f"{FULL}85  {MAIL}1"], "the question still waits"
+
+
+def test_the_next_card_after_the_last_question_is_the_first_again(glasses):
+    g = glasses(ASK_S=5)
+    g.look(questions=2)
+    for seq in 1, 2:
+        assert wait_for(lambda: g.said.count("glance") == seq), "also when all were gone past"
+        g.send(seq, ask(f"Question {seq}?", "yes"))
+        assert g.draws("  Next card")
+        g.press()
+        assert g.draws("> Next card")
+        g.hold()
+        assert g.says(f"later {seq}")
+    assert wait_for(lambda: g.said.count("glance") == 3)
+
+
+def test_no_next_card_when_only_the_question_waits(glasses):
+    g = glasses(ASK_S=5)
+    g.show(1, ask("Ship it?", "yes", "no"), questions=1)
+    time.sleep(0.3)
+    assert g.drawn == ["Ship it?", "> yes", "  no "]
+
+
+def test_next_card_is_named_as_in_the_contract():
+    contract = (ROOT / "shared" / "contract.ts").read_text(encoding="utf-8")
+    assert 'NEXT_CARD = "Next card"' in contract and "NEXT_CARD = 'Next card'" in main_lua()
 
 
 def test_each_press_restarts_the_time_then_timeout(glasses):
@@ -221,7 +337,7 @@ def test_each_press_restarts_the_time_then_timeout(glasses):
     assert not g.dark
     assert g.says("timeout 1")
     assert g.rests()
-    assert len(g.said) == 3
+    assert g.said.count("timeout 1") == 1
 
 
 def test_a_hold_from_before_the_ask_is_not_an_answer(glasses):
@@ -262,7 +378,7 @@ def test_back_from_the_confirm_screen_to_the_same_choice(glasses, back):
     g.hold()
     assert g.says("answer 1 1")
     assert g.rests()
-    assert len(g.said) == 3
+    assert g.said[2:] == ["answer 1 1", "bar 85"]
 
 
 def test_no_press_on_the_confirm_screen_is_later(glasses):
@@ -272,7 +388,7 @@ def test_no_press_on_the_confirm_screen_is_later(glasses):
     assert g.draws("hold = yes")
     assert g.says("later 1")
     assert g.rests()
-    assert len(g.said) == 3
+    assert g.said[2:] == ["later 1", "bar 85"]
 
 
 def test_a_new_message_replaces_an_ask(glasses):
@@ -325,7 +441,8 @@ def test_the_bar_without_a_phone(glasses):
     assert g.bar_is("--:--", f"{FULL}85  {NO_PHONE}")
     time.sleep(1.6)
     g.press()
-    assert g.rests(timeout=0.5), "no last card, and nobody to ask"
+    assert g.only_bar(), "no last card, and nobody to ask"
+    assert g.rests()
     assert g.said == []
 
 
@@ -372,13 +489,19 @@ def test_next_goes_on_from_a_card_that_came_by_itself(glasses):
         g.show(seq, shown)
         g.send_info_bar(questions=seq - 1, cards=1)
         time.sleep(0.4)
-        g.press()
+        if g.drawn[-1].endswith("Next card"):
+            g.press()
+            assert g.draws("> Next card")
+            g.hold()
+        else:
+            g.press()
         assert g.says("glance"), "one more waits"
         g.send(seq + 10, info("Rain at 4"))
         assert g.draws("Rain at 4")
         time.sleep(0.4)
         g.press()
-        assert g.rests(1), "that was all, and the glasses know it"
+        assert g.only_bar(), "that was all, and the glasses know it"
+        assert g.rests()
         assert g.said.count("glance") == 1
 
 
@@ -401,10 +524,12 @@ def test_each_press_brings_the_next_one_until_none_is_left(glasses):
     assert g.says("glance")
     assert not g.dark, "the bar stays lit, so the press was felt"
     g.send(1, ask("Ship it?", "yes", "no"))
-    assert g.draws("> yes")
+    assert g.draws("  Next card")
     g.press()
     assert g.draws("> no")
     g.press()
+    assert g.draws("> Next card")
+    g.hold()
     assert g.says("later 1")
     for seq, text, left in (2, "One", 2), (3, "Two", 1):
         assert wait_for(lambda: g.said.count("glance") == seq)
@@ -412,20 +537,24 @@ def test_each_press_brings_the_next_one_until_none_is_left(glasses):
         assert g.draws(text)
         assert g.bar == ["21:41", f"{FULL}85  {MAIL}{left}"], "the question still waits"
         g.press()
-    assert g.rests(timeout=1), "dark at once: all were shown"
+    assert g.only_bar(), "all were shown"
+    assert g.rests()
     assert g.said.count("glance") == 3
 
 
-def test_answering_ends_the_look(glasses):
+def test_answering_goes_back_to_the_bar(glasses):
     g = glasses(ASK_S=5)
     g.look(questions=1, cards=1)
     assert g.says("glance")
     g.send(1, ask("Ship it?", "yes", "no"))
-    assert g.draws("> yes")
+    assert g.draws("  Next card")
+    assert g.bar == ["21:41", f"{FULL}85  {MAIL}2"]
     g.hold()
     assert g.says("answer 1 0")
-    assert g.rests(timeout=1)
-    assert g.said.count("glance") == 1
+    assert g.only_bar()
+    assert g.bar_is("21:41", f"{FULL}85  {MAIL}1"), "one less, without asking"
+    assert g.rests()
+    assert g.said == ["bar 85", "glance", "got 1 85", "answer 1 0"]
 
 
 def test_no_reply_to_a_glance_shows_the_last_card(glasses):
@@ -439,7 +568,7 @@ def test_no_reply_to_a_glance_shows_the_last_card(glasses):
     assert g.says("glance")
     assert g.draws("Hi")
     assert g.rests()
-    assert g.said == ["bar 85", "glance"]
+    assert g.said[:2] == ["bar 85", "glance"] and g.said.count("glance") == 1
 
 
 def test_nothing_to_show_goes_dark(glasses):
@@ -451,16 +580,21 @@ def test_nothing_to_show_goes_dark(glasses):
 
 
 def test_when_nothing_waits_a_press_shows_the_last_card_without_asking(glasses):
-    g = glasses(GLANCE_S=5)
+    g = glasses(GLANCE_S=5, BAR_S=4)
     g.show(1, info("Hi"))
     assert g.rests()
     g.emu.clear_bluetooth_sent()
     g.drawn.clear()
     g.look()
-    assert g.draws("Hi", timeout=1)
-    g.press()
-    assert g.rests(timeout=0.5), "and it is shown once"
-    assert g.said == ["bar 85"]
+    for _ in range(2):  # and the bar in between, as one round
+        assert wait_for(lambda: g.below == ["Hi"], 1)
+        time.sleep(0.05)  # until the script listens
+        g.press()
+        assert g.only_bar()
+        g.send_info_bar()
+        time.sleep(0.2)
+        g.press()
+    assert g.said == ["bar 85"] * 3
 
 
 def test_with_no_phone_a_second_press_shows_the_last_card_at_once(glasses):
@@ -526,7 +660,7 @@ def test_a_press_always_asks_for_the_next_page(glasses):
     g.press()
     assert wait_for(lambda: g.said.count("glance") == 2)
     assert not g.dark
-    assert g.rests(), "no reply: dark"
+    assert g.rests(), "no reply"
     assert g.drawn == ["- Buy rope", "1/2", "- Mend the sail", "2/2"]
 
 
@@ -544,13 +678,14 @@ def test_a_long_card_goes_on_with_its_pages_and_then_with_what_waits(glasses):
     assert g.draws("2/2")
     time.sleep(0.4)
     g.press()
-    assert g.rests(timeout=1), "that was all"
+    assert g.only_bar(), "that was all"
+    assert g.rests()
     assert g.said.count("glance") == 2
     g.look()
     assert g.draws("1/2"), "the last card again, from its first page"
     time.sleep(0.4)
     g.press()
-    assert g.rests(timeout=1), "and only that"
+    assert g.only_bar(), "and only that"
     assert g.said.count("glance") == 2
 
 
@@ -633,12 +768,14 @@ def test_the_rest_of_a_question_does_not_come(glasses):
     assert g.rests()
 
 
-def test_a_double_press_puts_a_page_out(glasses):
+def test_a_double_press_leaves_a_list(glasses):
     g = glasses(ASK_S=5)
     g.show(1, page("- Buy rope"))
     g.press("double")
+    assert g.only_bar()
+    g.press("double")
     assert g.rests(timeout=1)
-    assert g.said == ["awake", "got 1 85"]
+    assert g.said[:2] == ["awake", "got 1 85"] and "glance" not in g.said
 
 
 def test_an_empty_look_after_a_note_shows_the_last_real_card(glasses):
@@ -672,8 +809,8 @@ def test_hold_on_the_bar_starts_a_message_and_a_press_sends_it(glasses):
     g.press()
     assert g.says("said 0")
     assert g.draws("Hi")
-    assert g.rests()
-    assert g.said == ["bar 85", "talk 0", "got 1 85", "said 0"]
+    assert g.rests(8)
+    assert g.said[:4] == ["bar 85", "talk 0", "got 1 85", "said 0"]
 
 
 def test_hold_in_the_dark_starts_a_message(glasses):
@@ -695,8 +832,11 @@ def test_hold_on_a_card_replies_to_it(glasses, end, words):
     assert g.says(words)
     if end == "double":
         assert g.draws("Build failed"), "back to the card"
-        g.press("double")
-        assert g.rests(timeout=1), "and out"
+        for _ in range(2):  # to the bar, and out
+            assert not g.dark
+            g.press("double")
+            time.sleep(0.2)
+        assert g.rests(timeout=1)
     assert g.rests()
     assert g.drawn.count("Build failed") == (2 if end == "double" else 1)
 
@@ -715,13 +855,15 @@ def test_hold_on_a_page_and_back_to_it(glasses):
     assert g.said == ["awake", "got 3 85", "talk 3", "hush 3", "talk 3", "hush 3", "glance"]
 
 
-def test_dropped_on_the_bar_is_dark(glasses):
+def test_dropped_on_the_bar_is_the_bar_again(glasses):
     g = glasses(TALK_S=5, BAR_S=5, CARD_S=5)
     g.press()
     assert g.says("bar 85")
     time.sleep(1.6)
     g.hold()
     assert g.says("talk 0")
+    g.press("double")
+    assert g.only_bar()
     g.press("double")
     assert g.rests(timeout=1)
     assert g.said == ["bar 85", "talk 0", "hush 0"]
@@ -753,11 +895,14 @@ def test_hold_does_nothing_when_talking_is_switched_off(glasses):
     g.send_info_bar(talk=False)
     time.sleep(1.6)
     g.hold()
+    time.sleep(0.2)
+    assert g.only_bar()
+    g.press("double")
     assert g.rests(timeout=1)
     g.emu.clear_bluetooth_sent()
     g.show(1, info("Hi"), talk=False)
     g.hold()
-    assert g.rests(timeout=1)
+    assert g.only_bar()
     assert not any(words.startswith("talk") for words in g.said)
 
 
@@ -796,7 +941,7 @@ def test_presses_while_waiting_for_the_reply_are_not_more_glances(glasses):
     g.press()
     assert g.rests()
     time.sleep(0.3)
-    assert g.said == ["bar 85", "glance"]
+    assert g.said.count("glance") == 1
 
 
 def test_press_reported_while_awake_and_dark_lights_the_bar(glasses):

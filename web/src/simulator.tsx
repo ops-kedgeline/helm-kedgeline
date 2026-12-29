@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Card, FEATURES, type Features, type RemotePress, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, remote as fromWatch, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, rest, remote as fromWatch, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
@@ -72,6 +72,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   const [words, setWords] = useState(""); // typed, in place of a voice
   const [problem, setProblem] = useState("");
   const [hidden, setHidden] = useState(document.hidden);
+  const used = useRef(0); // when the wearer last pressed something
   const gone = useRef<{ screen: Screen; at: number }>({ screen: DARK, at: 0 }); // the last screen whose time was up
   const last = useRef<ScreenCard | null>(null); // the last card, which an empty look shows again
 
@@ -93,12 +94,12 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     setSaid("");
     // The info bar comes with whatever lights up. Without it the card is still shown
     const bar = look ? null : await api.drillInfoBar().catch(() => null);
-    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look, card) : bar ? arrived(bar, card) : undefined));
+    setScreen((now) => light(card, look ? past(look, card) : bar ? arrived(bar, card) : now.on === "wait" ? shown(now.look, card) : undefined));
   }, [api, send]);
 
   // While dark or waiting for an answer, ask for the next card, as the bridge does. A hidden page asks for nothing.
   const dark = worn && !hidden && screen.on === "nothing";
-  const waiting = dark || (worn && !hidden && (screen.on === "wait" || (screen.on === "bar" && screen.byItself)));
+  const waiting = dark || (worn && !hidden && (screen.on === "wait" || (screen.on === "bar" && !screen.asking)));
   useEffect(() => {
     if (!waiting) return;
     let ended = false;
@@ -140,13 +141,18 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   }, [dark, strike]);
 
   const take = useCallback(async ({ screen: next, report, look, glance, last: again, said: spoken }: Step, dictated = words) => {
+    /** The bar with what waits now, unless the wearer went on meanwhile. */
+    const lightBar = async (seen: string[]) => {
+      const lit = open(await api.drillInfoBar(), seen);
+      setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.infoBar.talk ? { ...now, look: lit.look } : now === next ? lit : now));
+    };
     setScreen(next);
     if (next.on === "talk") setWords("");
     try {
       if (spoken) {
         const text = dictated.trim();
         if (!text) {
-          setScreen(DARK);
+          setScreen((now) => (now === next ? rest("look" in next ? next.look : undefined).screen : now));
           return setSaid("Nothing was said, so nothing was sent.");
         }
         const { card } = await send({ type: "said", text, ...spoken });
@@ -161,14 +167,13 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
         if (card) return await show(card);
       }
       if (look) {
-        const lit = open(await api.drillInfoBar());
-        return setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.infoBar.talk ? { ...now, look: lit.look } : lit));
+        return await lightBar(look);
       }
       if (glance) {
         const found = await api.drillGlance(crypto.randomUUID(), glance.seen);
         void onDone();
         if (found) return await show(found, glance);
-        setScreen(DARK);
+        return await lightBar([]);
       }
       if (!again) return;
       setSaid(last.current ? "Nothing new, so the last card is shown again." : "Nothing is waiting.");
@@ -180,16 +185,18 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
 
   useEffect(() => {
     if (screen.on === "nothing") return;
+    const idle = () => (Date.now() - used.current) / 1000;
     const timer = setTimeout(() => {
       gone.current = { screen, at: Date.now() };
-      void take(timeUp(screen));
-    }, secondsLit(screen) * 1000);
+      void take(timeUp(screen, idle()));
+    }, secondsLit(screen, idle()) * 1000);
     return () => clearTimeout(timer);
   }, [screen, take]);
 
   const { agents, todo, calendar, remote } = features ?? FEATURES;
   const talk = canTalk(features ?? FEATURES);
   function push(kind: Parameters<typeof press>[1]) {
+    used.current = Date.now();
     setProblem("");
     setSaid("");
     return take(press(screen, kind, talk));
@@ -197,11 +204,12 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
 
   // A remote presses the same buttons. The page asks for its presses only while it is in view.
   async function fromRemote({ move, text }: RemotePress) {
-    const late = screen.on === "nothing" && Date.now() - gone.current.at < LATE_MS;
-    const before = gone.current.screen;
-    // It was meant for what has just gone. Only a card can still be spoken about: a question was put off by then
-    const about = late && move === "listen" && !("card" in before && isQuestion(before.card)) ? before : screen;
-    if (late && about === screen && move !== "speak") return setSaid("The watch's press came just after the glasses went dark, so it did nothing.");
+    // A late one was meant for what has just gone. Only a card can still be spoken about: a question was put off by then
+    const before = Date.now() - gone.current.at < LATE_MS ? gone.current.screen : DARK;
+    const lost = screen.on === "nothing" || screen.on === "bar";
+    const about = lost && move === "listen" && before.on === "card" && !isQuestion(before.card) ? before : screen;
+    used.current = Date.now();
+    if (screen.on === "nothing" && about === screen && "card" in before && move !== "speak") return setSaid("The watch's press came just after the glasses went dark, so it did nothing.");
     setProblem("");
     setSaid("");
     const step = fromWatch(about, { move, text }, talk);
@@ -241,7 +249,8 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   const hint =
     said ? said
     : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
-    : screen.on === "ask" ? "Next for the next answer, and then past the question. Speak to choose this answer."
+    : screen.on === "ask" && screen.option === screen.card.options.length ? "Speak to put the question off and see the next card. Next to go round the answers."
+    : screen.on === "ask" ? "Next for the next answer. Speak to choose this one. Back to put the question off."
     : screen.on === "talk" ? "Listening. Speak again to send it, or Back to drop it."
     : screen.on === "confirm" ? "Speak once more to send your answer. Next to go back to the question."
     : screen.on === "wait" ? "Waiting for an answer."

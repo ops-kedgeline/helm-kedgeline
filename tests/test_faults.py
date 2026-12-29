@@ -141,9 +141,9 @@ def test_a_command_gets_lost(server, impatient):
     with bridge:
         say_todo(server, bridge)
         assert wait_for(lambda: wearer.lines[-1:] == ["1/2"], 10), wearer.lines
-        assert wait_for(lambda: wearer.saw, 12)
+        assert wait_for(lambda: any("1/2" in screen for screen in wearer.saw), 12)
         time.sleep(1)
-    assert len(wearer.saw) == 1 and wearer.saw[0].count("1/2") == 1, "shown once"
+    assert " ".join(wearer.saw).count("1/2") == 1, "shown once"
     assert network.happened["refuse"] == network.happened["lose the reply"] == 1
     assert [e["what"] for e in call(f"{server.url}/v1/log")["entries"]].count("command") == 1
 
@@ -159,7 +159,7 @@ def test_the_list_comes_too_late(server, impatient, monkeypatch):
         say_todo(server, bridge)
         time.sleep(5)
         assert not any("1/2" in screen for screen in [*wearer.saw, *wearer.lines]), "no light out of the blue"
-        assert bridge.emulator._display.power_save()
+        assert wait_for(bridge.emulator._display.power_save, 8)
 
 
 def test_a_slow_connection(server):
@@ -255,7 +255,7 @@ def test_the_list_over_bad_bluetooth(server, impatient, tmp_path, seed):
         say_todo(server, bridge)
         turns = ["1/2", "2/2"] * 2
         for n in range(1, 5):
-            seen = lambda: [line for line in wearer.lines if "/" in line]
+            seen = lambda: re.findall("[12]/2", " ".join([*wearer.saw, *wearer.lines]))
             assert wait_for(lambda: len(seen()) == n, 5), wearer.lines
             time.sleep(2)  # by then the bridge has a receipt, or gave up
             assert seen() == turns[:n]

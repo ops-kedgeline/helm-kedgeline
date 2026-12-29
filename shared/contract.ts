@@ -57,6 +57,10 @@ export interface ScreenCard {
   loops: boolean; // after the last page comes the first, not the next card
 }
 
+/** The last choice of a question while something else waits. The server keeps a line free for it. */
+export const NEXT_CARD = "Next card";
+const QUESTION_LINES = PAGE_LINES - 1;
+
 /** How a question's options share the screen with `lines` lines of text: a line for each while there is room,
  *  else side by side, on as few lines as it takes. Gives how many go on each line. */
 export function optionRows(options: string[], lines: number): number[] {
@@ -65,7 +69,7 @@ export function optionRows(options: string[], lines: number): number[] {
     const left = [...options];
     return rows.every((count) => left.splice(0, count).reduce((sum, option) => sum + 3 + option.length, -1) <= END_COLS);
   });
-  return fit.find((rows) => lines + rows.length <= PAGE_LINES) ?? fit.at(-1) ?? ways[0];
+  return fit.find((rows) => lines + rows.length <= QUESTION_LINES) ?? fit.at(-1) ?? ways[0];
 }
 
 /** A card's text as the glasses show it, page by page. A page that has more after it ends in 1/3. The last
@@ -73,7 +77,7 @@ export function optionRows(options: string[], lines: number): number[] {
 export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | "options">): string[] {
   if (pages) return pages;
   const lines = wrap(text);
-  const last = PAGE_LINES - optionRows(options, PAGE_LINES).length; // the most that fits above the options
+  const last = options.length ? QUESTION_LINES - optionRows(options, PAGE_LINES).length : PAGE_LINES; // the most that fits above the options
   if (lines.length <= last) return [lines.join("\n")];
   const each = PAGE_LINES - 1;
   const count = options.length ? 1 + Math.ceil((lines.length - last) / each) : Math.ceil(lines.length / each);

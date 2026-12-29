@@ -105,12 +105,12 @@ class Bridge:
 
 class Wearer:
     """Answers every question with a long press and writes down what was lit:
-    `lines` since the display went on, and `saw` once it is dark. Must be there before the glasses start."""
+    `lines` that are on the screen, and `saw` once they are gone. Must be there before the glasses start."""
 
     def __init__(self, emulator, answers=True):
         self.saw = []
         display = emulator._display
-        bitmap, power_save = display.bitmap, display.power_save
+        bitmap, power_save, rect = display.bitmap, display.power_save, display.rect
         self.lines = []
 
         def note(x, y, width, form, offset, data):
@@ -121,10 +121,19 @@ class Wearer:
                     threading.Timer(1.5, emulator.inject_button_long).start()  # held for a second after it lit
             return bitmap(x, y, width, form, offset, data)
 
-        def switch(*args):
-            if args and args[0] is True and self.lines:
+        def gone():
+            if self.lines:
                 self.saw.append(" ".join(" ".join(self.lines).split()))
                 self.lines = []
+
+        def switch(*args):
+            if args and args[0] is True:
+                gone()
             return power_save(*args)
 
-        display.bitmap, display.power_save = note, switch
+        def wipe(x, y, *rest):
+            if y == 42:  # all below the bar
+                gone()
+            return rect(x, y, *rest)
+
+        display.bitmap, display.power_save, display.rect = note, switch, wipe

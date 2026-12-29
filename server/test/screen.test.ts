@@ -59,19 +59,19 @@ test("a module that fails leaves the question open, so that the glasses can send
 
 test("a question and its options share the screen by how long they are", () => {
   const [short, wide] = [["Yes", "No", "Later"], ["Ship it", "Wait", "Ask later"]];
-  assert.deepEqual([1, 7, 8, 9, 10].map((lines) => optionRows(short, lines)), [[1, 1, 1], [1, 1, 1], [2, 1], [3], [3]]);
-  assert.deepEqual([7, 8].map((lines) => optionRows(wide, lines)), [[1, 1, 1], [2, 1]]);
+  assert.deepEqual([1, 6, 7, 8, 9].map((lines) => optionRows(short, lines)), [[1, 1, 1], [1, 1, 1], [2, 1], [3], [3]]);
+  assert.deepEqual([6, 7].map((lines) => optionRows(wide, lines)), [[1, 1, 1], [2, 1]]);
   assert.equal(optionRows(wide, PAGE_LINES).length, 2, "never wider than the line");
-  assert.deepEqual([8, 9].map((lines) => optionRows(["Yes", "No"], lines)), [[1, 1], [2]]);
+  assert.deepEqual([7, 8].map((lines) => optionRows(["Yes", "No"], lines)), [[1, 1], [2]]);
   assert.deepEqual([optionRows([], 10), optionRows(["OK"], 9)], [[], [1]]);
   assert.deepEqual(optionRows(["x".repeat(18), "y".repeat(18), "z".repeat(18)], 9), [1, 1, 1]);
   const pages = (lines: number, options: string[]) => pagesOf({ text: Array(lines).fill("x").join("\n"), pages: null, options }).map((page) => page.split("\n").length);
-  assert.deepEqual([9, 10, 11, 18, 19, 27, 28].map((lines) => pages(lines, short)), [[9], [9, 2], [10, 2], [10, 9], [10, 9, 2], [10, 10, 9], [10, 10, 9, 2]]);
+  assert.deepEqual([8, 9, 10, 11, 17, 18, 26, 27].map((lines) => pages(lines, short)), [[8], [8, 2], [9, 2], [10, 2], [10, 8], [10, 8, 2], [10, 10, 8], [10, 10, 8, 2]]);
   for (let lines = 1; lines < 40; lines++) for (const options of [["OK"], short, wide]) {
     const text = Array.from({ length: lines }, (_, i) => `${i}`).join("\n");
     const card = toScreen({ text, options, pages: null } as unknown as Card);
     const last = card.pages.at(-1)!.split("\n");
-    assert.ok(last.length + card.rows.length <= PAGE_LINES && last.length >= Math.min(lines, 2));
+    assert.ok(last.length + card.rows.length < PAGE_LINES && last.length >= Math.min(lines, 2), "a line stays free for “Next card”");
     assert.equal(card.rows.reduce((sum, count) => sum + count, 0), options.length);
     assert.equal(card.pages.flatMap((page) => page.split("\n")).filter((line) => !line.includes("/")).join("\n"), text, "nothing is lost");
   }

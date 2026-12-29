@@ -65,9 +65,9 @@ def test_a_clock_that_is_set_past_the_hour_does_not_catch_up():
 def test_a_press_goes_on_to_what_waits():
     glasses = halo()
     glasses.at(18, lambda: glasses.press("single"))
-    assert [words[0] for _, words in glasses.run().said] == ["bar", "bar", "glance"]
-    first, second = glasses.lit
-    assert first.end == second.start, "it stays lit"
+    assert [words[0] for _, words in glasses.run().said] == ["bar", "bar", "glance", "bar"], "nothing came, so it counts anew"
+    assert all(before.end == after.start for before, after in zip(glasses.lit, glasses.lit[1:])), "it stays lit"
+    assert glasses.lit[-1].end == pytest.approx(28, abs=0.21), "for as long as after any press"
 
 
 def test_a_hold_starts_a_message_and_a_double_press_puts_it_out():

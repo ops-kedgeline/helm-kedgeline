@@ -8,7 +8,7 @@ from simulator import SimulatedGlasses
 
 from bridge.messages import encode, encode_info_bar
 
-CARD_S, ASK_S, BAR_S, GLANCE_S, HOLD_S, TALK_S, HALF_HOUR_S, CLICK_S, LATE_S, READ = 4, 8, 4, 3, 1, 30, 5, 0.4, 1.5, 20  # as in device/main.lua
+CARD_S, ASK_S, BAR_S, GLANCE_S, HOLD_S, TALK_S, HALF_HOUR_S, CLICK_S, LATE_S, WAKE_S, READ = 4, 8, 10, 3, 1, 30, 5, 0.4, 1.5, 1, 20  # as in device/main.lua
 SLACK = 0.21  # the script looks up every 0.1 s
 
 words = st.text("abcdefghij @\n", min_size=1, max_size=60)
@@ -81,6 +81,10 @@ def marked(lit):
     return [line.rstrip() for line in lit.lines if line.startswith("> ")][-1]
 
 
+def goes_on(lit):
+    return marked(lit) == "> Next card"
+
+
 def shows_part(lit):
     return lit.lines[-1:] == ["1/2"]
 
@@ -108,6 +112,11 @@ def shows_page(lit):
 @example([(0, ("part", "a")), (2, ("press", "double"))], False)
 # A packet that is lost as it wakes the glasses, at the same moment as the half hour
 @example([(0, ("bar", 0, 0)), (0, ("ask", "@", ["A", "AA"], False)), *[(2, ("press", "single"))] * 3, (8.05, ("ask", "@", ["A", "AA"], False))], True)
+# Something else comes just as the wearer goes on from the first page
+@example([(0, ("part", "a")), (0.95, ("part", "b")), (0, ("press", "single"))], False)
+# On to the next card from a question that came by itself, and one more press just after its time was up
+@example([(0, ("ask", "a", ["A", "B"], True)), (0.35, ("bar", 1, 1)), *[(2, ("press", kind)) for kind in ("single", "single", "long")]], False)
+@example([(0, ("ask", "a", ["A", "B"], False)), (2, ("press", "single")), (8.05, ("press", "single"))], False)
 # Back to the list, on to a page that never comes, and a card that comes while the wearer speaks
 @example([(0, ("page", ["- k"])), *[(2, ("press", kind)) for kind in ("long", "double", "single")]], False)
 @example([(0, ("page", ["- k"])), (2, ("press", "long")), (2, ("card", "b")), (2, ("press", "single"))], False)
@@ -123,14 +132,15 @@ def test_any_order_of_events(sequence, loses_wake):
 
     for (when, words), lit in zip(outcomes, ask_screens):
         _, options, confirm = asks[words[1]]
-        assert -SLACK <= when - lit.end <= SLACK + (0 if words[0] == "later" and not confirm else LATE_S)  # a hold may outlast the light
-        longs = [at for at, kind in lit.presses + lit.after if kind == "long" and at - lit.start >= HOLD_S - 0.01 and at <= when]
+        assert -SLACK <= when - lit.end <= SLACK + (0 if words[0] == "later" and not confirm and not goes_on(lit) else LATE_S)  # a hold may outlast the light
+        bar = next((other for other in glasses.lit if other.start == lit.end and not other.lines), None)  # it may stay after the question
+        longs = [at for at, kind in lit.presses + (bar.presses if bar else []) + lit.after if kind == "long" and at - lit.start >= HOLD_S - 0.01 and at <= when]
         if words[0] == "answer":  # only by long presses, and only for what the wearer saw
             chosen = options[words[2]]
             assert len(longs) >= (2 if confirm else 1)
             assert lit.lines[-3:] == ["Send?", chosen, "hold = yes"] if confirm else marked(lit) == f"> {chosen}"
         elif words[0] == "later":
-            assert any(kind != "long" for _, kind in lit.presses) or confirm and longs
+            assert any(kind != "long" for _, kind in lit.presses) or longs and (confirm or goes_on(lit))
 
     # The first page of a question can only be left, or gone on from. When nothing comes then, it was left
     parts = [(when, words) for when, words in ends if not asks[words[1]]]
@@ -142,7 +152,7 @@ def test_any_order_of_events(sequence, loses_wake):
 
     # A press on a page always asks for the next one, and everything said is sent or dropped
     for lit in glasses.lit:
-        if shows_page(lit) and lit.presses and lit.presses[-1][1] == "single" and lit.presses[-1][0] - lit.start > CLICK_S + SLACK:
+        if shows_page(lit) and lit.presses and lit.presses[-1][1] == "single" and lit.presses[-1][0] - max([lit.start, *(at for at, _ in lit.presses[:-1])]) > CLICK_S + SLACK:
             assert any(words[0] == "glance" and abs(when - lit.end) <= SLACK for when, words in glasses.said)
     spoken = [words for _, words in glasses.said if words[0] in ("talk", "said", "hush")]
     assert [words[0] == "talk" for words in spoken] == [True, False] * (len(spoken) // 2)
@@ -150,15 +160,26 @@ def test_any_order_of_events(sequence, loses_wake):
 
     # Nothing stays lit for longer than its time after the last press. Nor for less,
     # unless a press or a new message ends it. The press that woke Halo ends nothing
-    for lit, after in zip(glasses.lit, [*glasses.lit[1:], None]):
+    used = -BAR_S  # the last press so far
+    for before, lit, after in zip([None, *glasses.lit], glasses.lit, [*glasses.lit[1:], None]):
         last_press = max([lit.start, *(at for at, _ in lit.presses)])
+        by_press = lit.by.startswith("button") or any(-0.01 <= lit.start - at <= WAKE_S + SLACK for at in glasses.pressed)
+        chimes = lit.chimes and not by_press
+        if (not before or before.end < lit.start) and (by_press or not lit.lines and not chimes):
+            used = max(used, lit.start)  # it was dark
+        used = max([used, *(at for at, _ in lit.presses)])
+        if not lit.lines and not chimes:  # only the bar: until a while after the last press, or while the phone is asked
+            assert lit.end <= max(used + BAR_S, last_press + GLANCE_S) + SLACK
+            if not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals) and not (after and "press = send" in after.lines):
+                assert lit.end >= min(used - WAKE_S + BAR_S, lit.start + GLANCE_S) - SLACK
+            continue
         talks = "press = send" in lit.lines
-        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) or shows_part(lit) else HALF_HOUR_S if lit.chimes else CARD_S
+        time_lit = TALK_S if talks else ASK_S if shows_ask(lit) or shows_page(lit) or shows_part(lit) else HALF_HOUR_S if chimes else CARD_S
         time_lit = max(time_lit, 0 if shows_ask(lit) else len("\n".join(lit.lines)) / READ)  # no question here is that long
         assert lit.end - last_press <= time_lit + SLACK
         held = not lit.lines and after and "press = send" in after.lines  # the press that woke Halo began a message
         if not talks and not held and not lit.presses and not any(lit.start <= at <= lit.end for at in glasses.arrivals):
-            assert lit.seconds >= (time_lit if lit.lines or lit.chimes else GLANCE_S) - SLACK
+            assert lit.seconds >= time_lit - SLACK
     # run() itself checks that it ends dark and asleep, and that no callback failed
 
 

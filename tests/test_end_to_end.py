@@ -32,6 +32,11 @@ def dark(emu):
     return emu._display.power_save()
 
 
+def goes_dark(emu):
+    """Ten seconds after the last press."""
+    return wait_for(lambda: dark(emu), 13)
+
+
 def test_an_agent_asks_and_a_long_press_answers(server, halo):
     with ThreadPoolExecutor() as pool:
         asked = pool.submit(tool, server, "ask_user", question="Ship build 42?", options=["Yes", "No"], confirm=True)
@@ -48,7 +53,7 @@ def test_an_agent_asks_and_a_long_press_answers(server, halo):
     assert (answer["answer"], answer["answer_index"]) == ("No", 1)
     card = call(f"{server}/v1/cards/{answer['id']}")
     assert (card["status"], card["answer"], card["answered_via"]) == ("answered", 1, "glasses")
-    assert wait_for(lambda: dark(halo))
+    assert goes_dark(halo)
 
 
 def test_a_webhook_waits_in_the_dark_until_the_button_is_pressed(server, halo):
@@ -122,7 +127,7 @@ def test_say_todo_scroll_and_reply_to_a_page(server, bridge):
     message = call(f"{server}/v1/responses/next?source=agent&wait=5")["response"]
     assert (message["text"], message["card"]["module"]) == ("This one is done", "todo")
     assert message["context"] == {"todos": [{"id": t["id"], "text": t["text"]} for t in todos], "on": [todos[3]["id"]]}
-    assert wait_for(lambda: dark(halo))
+    assert goes_dark(halo)
     entries = call(f"{server}/v1/log")["entries"]
     assert [e["note"] for e in entries if e["what"] in ("command", "said")] == ["This one is done", "Todo."]
 
@@ -132,12 +137,12 @@ def test_the_wake_word_reaches_the_agents_and_other_words_get_a_hint(server, bri
     say(bridge, "helm, is the build done?")
     message = call(f"{server}/v1/responses/next?source=agent&wait=5")["response"]
     assert (message["text"], message["card"], message["context"]) == ("is the build done?", None, None)
-    assert wait_for(lambda: dark(bridge.emulator))
+    assert goes_dark(bridge.emulator)
     bridge.emulator.inject_button_single()
     say(bridge, "is the build done?")
     assert wait_for(lambda: "helm" in " ".join(bridge.wearer.lines)), bridge.wearer.lines
     assert call(f"{server}/v1/responses/next?source=agent")["response"] is None
-    assert wait_for(lambda: dark(bridge.emulator), 10)
+    assert goes_dark(bridge.emulator)
     assert call(f"{server}/v1/log")["entries"][0]["what"] == "unheard"
 
 
@@ -145,7 +150,7 @@ def test_an_empty_list_and_a_list_that_is_off(server, bridge):
     bridge.emulator.inject_button_single()
     say(bridge, "todo")
     assert shows(bridge, "To-dos are off")
-    assert wait_for(lambda: dark(bridge.emulator), 10)
+    assert goes_dark(bridge.emulator)
     switch_on(server, "todo")
     bridge.emulator.inject_button_single()
     say(bridge, "to do")
@@ -160,13 +165,13 @@ def test_controls_chosen_on_the_website_work_on_the_frame(server, bridge):
     # No light by itself at the full and half hour: the clock is the real one, and this looks at a dark screen
     call(url, call(url) | {"controls": chosen, "chime": False}, method="PUT")
     halo.inject_button_single()  # the glasses take the choice over with the bar
-    assert wait_for(lambda: not dark(halo)) and wait_for(lambda: dark(halo), 10)
+    assert wait_for(lambda: not dark(halo)) and goes_dark(halo)
     halo.inject_imu_tap("single")
     time.sleep(1)
     assert dark(halo), "taps are switched off"
     switch_on(server, "taps")
     halo.inject_button_single()
-    assert wait_for(lambda: not dark(halo)) and wait_for(lambda: dark(halo), 10)
+    assert wait_for(lambda: not dark(halo)) and goes_dark(halo)
     time.sleep(1)
     halo.inject_imu_tap("single")  # the emulator loses the event that wakes it
     time.sleep(0.05)

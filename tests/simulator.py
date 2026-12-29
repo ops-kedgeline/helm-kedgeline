@@ -56,6 +56,7 @@ class SimulatedGlasses:
         self.now = 0.0
         self.lit = []  # Lit
         self.said = []  # (time, words) from the glasses
+        self.pressed = []  # when each press was reported
         self.on_say = None  # called with each words
         self.wakes = {}  # wake source -> how often
         self.awake_s = 0.0  # time spent in frame.sleep(), so not in standby
@@ -156,6 +157,7 @@ class SimulatedGlasses:
         fire = getattr(button, name)
 
         def fired(*args):
+            self.pressed.append(self.now)
             if self._waking == kind:
                 self._waking = None
             elif self.is_lit:
@@ -226,12 +228,12 @@ class SimulatedGlasses:
 
     def _begin(self, line=None):
         """Something else is on the display now, or, without a line, only the bar."""
-        if line == "Send?" and not self._confirms and not self.lit[-1].lines:
-            self.lit.pop()  # a hold that outlasted the light: the question goes on
+        if (line == "Send?" or line and self._confirms) and not self.lit[-1].lines and len(self.lit) > 1:
+            gone = self.lit.pop()  # a hold that outlasted the light: the question goes on
             self.lit[-1].end = None
-            self.lit[-1].presses += self.lit[-1].after
+            self.lit[-1].presses += self.lit[-1].after + gone.presses
         self._confirms = self._confirms or line == "Send?"
-        if self._wiped and not self._confirms and self.lit[-1].start < self.now:
+        if self._wiped and (not self._confirms or not line) and self.lit[-1].start < self.now:
             self.lit[-1].end = self.now
             self.lit.append(Lit(self.now))
         self._wiped = False

@@ -5,8 +5,9 @@
 -- A card lights a few green pixels for some seconds, then it is dark again. With options it is an ask.
 -- Whatever lights up has the info bar at the top: time, battery, and how many cards wait.
 -- A press in the dark lights only that. Each further press goes past what is
--- on the screen: to the next page, option, or card that waits. Holding it on the bar
--- listens for a command, and on a card it replies. A double press goes back, or out.
+-- on the screen: to the next page, option, or card that waits, and round again. Holding it on the
+-- bar listens for a command, and on a card it replies. A double press goes back to the bar, and from
+-- there out. Between cards the bar stays, until nothing was pressed for a while.
 -- The wearer can swap these three, and give them to taps on the frame as well.
 -- The phone turns the voice into words, and the server decides what they mean.
 -- At every full and half hour the info bar lights up by itself, by the glasses' own clock.
@@ -19,7 +20,7 @@
 local CARD_S = 4        -- how long a card stays lit
 local ASK_S = 8         -- how long an ask, or a card with more pages, waits for a press
 local READ = 20         -- characters read in a second. What takes longer than these two to read stays lit until then
-local BAR_S = 4         -- how long the info bar stays lit after a press
+local BAR_S = 10        -- how long the info bar stays lit after the last press
 local HALF_HOUR_S = 5   -- how long it stays lit at a full or half hour
 local TALK_S = 30       -- how long the wearer can speak
 local GLANCE_S = 3      -- how long to wait for the reply to a glance, or to what the wearer said
@@ -39,6 +40,7 @@ local ROWS, BAR_END = { 18, 32 }, 42
 -- All the bar can write, 7 rows of 8 dots each, pictograms included. The same as SMALL in shared/contract.ts
 local FULL, MAIL, NO_PHONE = '\x01', '\x08', '\x0c'
 local MIC = '\x7f' -- among the letters of cards
+local NEXT_CARD = 'Next card' -- the last choice of a question while something else waits, as in shared/contract.ts
 local SMALL = {
     ['0'] = '\x3C\x42\x42\x42\x42\x42\x3C', ['1'] = '\x10\x30\x10\x10\x10\x10\x38',
     ['2'] = '\x3C\x42\x02\x0C\x30\x40\x7E', ['3'] = '\x3C\x42\x02\x1C\x02\x42\x3C',
@@ -97,7 +99,9 @@ local heard = false                -- a message arrived since the last standby
 local press                        -- the press that a lit screen is waiting for
 local lit_at                       -- tick at which the screen was lit; nil = dark
 local pressed                      -- what a press or tap while dark asked for
-local late = false                 -- the light just went out, and a hold may still be under way
+local used                         -- tick of the last press since the light came on; nil = none
+local watch                        -- called while a screen waits for a press
+local late = false                 -- a card's time was just up, and a hold may still be under way
 local bare = false                 -- nothing is lit but the bar
 local by_itself = false            -- the light came on for the half hour, not for a press or a message
 local bar                          -- the bar as it is drawn; nil = not drawn
@@ -236,19 +240,21 @@ local function wait_press(seconds, busy)
     for _ = 1, seconds * 10 do
         if press or (pending and not busy) then break end
         draw_bar()
+        if watch then watch() end
         nap()
     end
     return press
 end
 
--- The same for something to read or answer. A hold is only reported at its end, so one that began
--- just before the light went out still counts
+-- The same for something to read or answer. When its time is up the bar stays, if the last press was
+-- not long ago. A hold is only reported at its end, so one that began just before still counts
 local function wait_here(seconds)
     if wait_press(seconds) or pending then return press end
-    dark()
+    if used and ticks - used < BAR_S * 10 then light({}) else dark() end
     late = true
     for _ = 1, LATE_S * 10 do
         if press or pressed or pending then break end
+        if lit_at then draw_bar() end
         nap()
     end
     late = false
@@ -294,7 +300,7 @@ local function put_off(seq, key)
     send((key and 'later ' or 'timeout ') .. seq)
 end
 
--- These two return 'single' if the wearer wants to go on
+-- These two return 'single' if the wearer wants to go on, and 'double' to go back
 local function show_card(card)
     local key
     if card.keep then last = card end
@@ -304,16 +310,16 @@ local function show_card(card)
     until key ~= 'long' or card.question or show & TALK == 0 or not talk(card.seq or 0)
     if card.question and key == 'long' then return 'single' end -- there is nothing to choose yet, so on to the options
     if card.question and key ~= 'single' then put_off(card.seq, key) end
-    return key == 'single' and key or nil
+    return key ~= 'long' and key or nil
 end
 
 local function show_ask(ask)
-    local lines = ask.lines
-    local first, choice, key = #lines + 1, 1, nil
+    local lines, options = ask.lines, ask.options
+    local first, choice, on, key = #lines + 1, 1, nil, nil -- `on`: the number of the choice to go on
     -- The options on the lines the server gave them, filled up with spaces to begin below each other
     local function mark()
         local row, wide = first - 1, 0
-        for i, option in ipairs(ask.options) do
+        for i, option in ipairs(options) do
             option = (i == choice and '> ' or '  ') .. option
             if ask.beside[i] then
                 lines[row] = lines[row] .. ' ' .. option
@@ -325,30 +331,44 @@ local function show_ask(ask)
         end
         for i = first, row do lines[i] = lines[i] .. (' '):rep(wide - #lines[i]) end
     end
+    -- The server keeps a line free for this. For a question that came by itself the count comes later
+    local function offer_next()
+        if on or not questions or questions + cards < 2 then return end
+        on = #options + 1
+        options[on] = NEXT_CARD
+        mark()
+        return true
+    end
     mark()
+    offer_next()
     light(lines)
     while true do
+        watch = function() if offer_next() then draw(lines, 1) end end -- one line more covers all of what was there
         key = wait_here(time_for(ask, ASK_S))
-        if key == 'single' and choice < #ask.options then
-            choice = choice + 1
+        watch = nil
+        if key == 'single' then -- round and round: only a double press leaves
+            choice = choice % #options + 1
             mark()
-            if lit_at then draw(lines, first) else light(lines) end -- a late one brings the light back
-        elseif key == 'long' and ask.confirm then
-            light({ 'Send?', ask.options[choice], input_for('long') .. ' = yes' })
+            if lit_at and not bare then draw(lines, first) else light(lines) end -- a late one brings it back
+        elseif key == 'long' and choice ~= on and ask.confirm then
+            light({ 'Send?', options[choice], input_for('long') .. ' = yes' })
             key = wait_here(ASK_S) or 'later'
             if key == 'long' or key == 'later' then break end
             light(lines) -- any other press is back
         else
-            break -- past the last option is past the ask
+            break
         end
     end
-    if key == 'long' then
+    if key == 'long' and choice ~= on then
         asking = false
         send(('answer %d %d'):format(ask.seq, choice - 1))
-    else
-        put_off(ask.seq, key)
+        if questions then questions = math.max(0, questions - 1) end
+        return nil
     end
-    return key == 'single' and key or nil
+    put_off(ask.seq, key)
+    if key ~= 'long' then return key == 'double' and key or nil end
+    if left == 0 then left = questions + cards - 1 end -- all were gone past, so round again
+    return 'single'
 end
 
 -- Asks the phone for the next one that waits, or for the next page if there is `more`, with only the
@@ -364,21 +384,26 @@ local function ask_for_next(more)
     return true
 end
 
--- Lights the screen, for a message that came, a press or the half hour, until it is dark again.
--- What waits is not known until the phone says so: at once for a message, else because it is asked
+-- What waits is not known until the phone says so
+local function ask_what_waits()
+    questions, cards, left = nil, nil, nil
+    send(('bar %d'):format(charge))
+end
+
+-- Lights the screen, for a message that came, a press or the half hour, until it is dark again
 local function be_lit()
     local key, some, more, open -- the number of a question whose next page is still to come
     charge = frame.battery_level() // 1
-    questions, cards, left = nil, nil, nil
+    questions, cards, left = nil, nil, nil -- for a message the phone says it by itself
+    used = pressed and ticks
     if not pending then
-        send(('bar %d'):format(charge))
-        key = pressed
+        ask_what_waits()
+        key = pressed == 'long' and pressed or nil
         light({}) -- at once, with what the glasses know
-        if key ~= 'long' then key = wait_press(by_itself and HALF_HOUR_S or BAR_S) end
-        if key == 'long' and show & TALK > 0 and frame.bluetooth.is_connected() then talk(0) end
     end
     while true do
         if pending then
+            if open and key == 'single' then put_off(open) end -- this came before its next page was asked for
             local message = pending
             asking = message.question -- before it stops being pending: the info bar may come right now
             pending = nil
@@ -387,15 +412,31 @@ local function be_lit()
             open = message.question and more and message.seq
         elseif key == 'single' then
             key = nil
-            local found = ask_for_next(more)
-            if not found and open then
-                put_off(open, press == 'double')
-            elseif not found and not some and last and press ~= 'double' then
-                some, last.more = true, nil -- its other pages are gone
-                key = show_card(last)
+            if not ask_for_next(more) then
+                if press == 'double' then key = press else left = 0 end
+                if open then
+                    put_off(open, key)
+                elseif not key and not some and last then
+                    some, last.more = true, nil -- its other pages are gone
+                    key = show_card(last)
+                end
+                more, open = nil, nil
             end
-        else
+        elseif key == 'long' and show & TALK > 0 and frame.bluetooth.is_connected() then
+            key = nil
+            talk(0)
+        elseif not lit_at or key == 'double' and bare then
             break
+        else -- the bar stays until nothing was pressed for a while
+            if not bare then light({}) end
+            if left == 0 then -- everything was gone past: the round begins again, with what waits by now
+                some = nil
+                ask_what_waits()
+            end
+            more, open = nil, nil
+            key = pressed or wait_press(used and BAR_S - (ticks - used) / 10 or HALF_HOUR_S)
+            pressed = nil
+            if not key and not pending then break end
         end
     end
     dark()
@@ -449,18 +490,19 @@ local function on_press(input)
         local waking = woke_at and ticks - woke_at <= (WAKE_S + (input == 2 and HOLD_S or 0)) * 10
         woke_at = nil
         if waking then
-            if kind == 'long' and lit_at and bare then press = kind end -- it was meant from the dark on
+            if kind == 'long' and lit_at and bare then press, used = kind, ticks end -- it was meant from the dark on
             return
         end
         if not lit_at then early = true end
     end
     if not kind or tap and kind == 'long' and asking then return end
+    used = ticks
     if late and (tap or input == 2 or kind == 'long') then
         press = kind
     elseif not lit_at then
         if kind ~= 'double' then pressed = kind end
     elseif ticks - lit_at >= TOOK[input] * 10 then -- else it began before this was lit
-        press = press or kind
+        if late then pressed = kind else press = press or kind end -- late: only the bar is lit by now
     end
 end
 for i, name in ipairs({ 'single', 'long', 'double' }) do

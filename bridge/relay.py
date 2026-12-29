@@ -162,6 +162,9 @@ class Relay:
         # the next glance gets the same reply instead of losing it.
         self._glance_id = self._glance_id or str(uuid.uuid4())
         reply = self._until_answered(lambda: self._api.glance(self._glance_id, self._seen))
+        if reply and reply["card"] is None and len(self._seen) > 1:  # round again, to all but the one that was just up
+            self._seen, self._glance_id = self._seen[-1:], str(uuid.uuid4())
+            reply = self._until_answered(lambda: self._api.glance(self._glance_id, self._seen))
         if reply and (reply["card"] is None or self._show(reply["card"], asked_for=True)):
             self._glance_id = None
 

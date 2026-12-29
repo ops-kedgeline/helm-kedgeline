@@ -80,7 +80,7 @@ def long_ask(*options, confirm=False):
 
 
 def ask(text, *options, confirm=False):
-    return card(fit(text, 7), options=options, confirm=confirm)
+    return card(fit(text, 6), options=options, confirm=confirm)
 
 
 def info_bar(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
@@ -99,6 +99,7 @@ class Glasses:
         self.drawn = []  # every line of text, of a card or question, in order
         self.bar = []  # the parts of the top bar as it is now
         self.bars = []  # and as it was before
+        self.below = []  # what is on the screen below it now
         self.naps = 0  # frame.sleep() calls
         self.asleep = False  # in frame.standby()
         self.emu = HaloEmulator(folder, print_handler=self.printed.append)
@@ -124,16 +125,27 @@ class Glasses:
             if y == 1:  # the bar is wiped, to be drawn anew
                 self.bars.append(self.bar)
                 self.bar = []
+            elif y == 42:  # all below it is
+                self.below = []
             rect(x, y, *rest)
+
+        clear = display.clear
+
+        def note_clear(*args):
+            self.below = []
+            clear(*args)
 
         bitmap = display.bitmap
 
         def note_bitmap(x, y, width, form, offset, data):
             line, small = written(data, width)
             (self.bar if small else self.drawn).append(line)
+            if not small:
+                self.below.append(line)
             bitmap(x, y, width, form, offset, data)
 
-        system._poll, system._wait_for_wake, display.bitmap, display.rect = count_nap, watch_standby, note_bitmap, note_rect
+        system._poll, system._wait_for_wake = count_nap, watch_standby
+        display.bitmap, display.rect, display.clear = note_bitmap, note_rect, note_clear
         self.emu.start("main.lua")
         assert self.rests(10), self.emu.get_error()
         assert self.said == ["bar 85"], "it asks for the time once"
@@ -165,6 +177,12 @@ class Glasses:
     def rests(self, timeout=5):
         """Dark and in standby."""
         return wait_for(lambda: self.asleep and self.dark, timeout)
+
+    def only_bar(self, timeout=1):
+        """Lit, with nothing on the screen but the bar."""
+        found = wait_for(lambda: not self.dark and not self.below, timeout)
+        time.sleep(0.05)  # until the script listens
+        return found
 
     @property
     def said(self):
