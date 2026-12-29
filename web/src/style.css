@@ -173,7 +173,7 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .spent .row-text { color: var(--soft); }
 summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: pointer; padding-block: 4px; }
 
-/* Event manager: each switch is a bolt that slides across */
+/* Config: each switch is a bolt that slides across */
 .switches { border-top: 1px solid var(--ink); margin-top: 18px; max-width: 680px; }
 .switches label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; align-items: center; padding-block: 14px; cursor: pointer; }
 .switches label > span { display: grid; gap: 2px; font-size: 15px; color: var(--soft); }

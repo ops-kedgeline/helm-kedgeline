@@ -3,7 +3,7 @@
 Runs the glasses in Brilliant's emulator and connects them to the server.
 Keys in the window: Space = click, D = double click, L = long press.
 To speak after a long press, type here and press Enter, then click in the window.
-On the bar, begin with "helm" to reach the agents, or type "todo" for the list.
+On the info bar, begin with "helm" to reach the agents, or type "todo" for the list.
 """
 import argparse
 import logging

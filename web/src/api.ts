@@ -1,4 +1,4 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Glance, Helper, Kind, LogEntry, Photo, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, ScreenCard, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface ServerStatus {
@@ -10,19 +10,12 @@ export interface ServerStatus {
   off_in_s: number | null; // null = it does not turn itself off
 }
 
+/** With options it is a question. */
 export interface NewCard {
   text: string;
   source: string;
   urgency: Urgency;
-  dedupe_key: string;
-}
-
-export interface NewAsk {
-  question: string;
-  options: string[];
-  source: string;
-  urgency: Urgency;
-  confirm: boolean;
+  options?: string[];
   idempotency_key: string;
 }
 
@@ -81,7 +74,7 @@ export class Api {
     return this.#call<ServerStatus>("GET", "/v1/status");
   }
 
-  async cards(query: { status?: Status; kind?: Kind; limit?: number; before?: string } = {}) {
+  async cards(query: { status?: Status; questions?: boolean; limit?: number; before?: string } = {}) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) params.set(key, String(value));
@@ -95,10 +88,6 @@ export class Api {
 
   createCard(card: NewCard) {
     return this.#call<Card>("POST", "/v1/cards", card);
-  }
-
-  createAsk(ask: NewAsk) {
-    return this.#call<Card>("POST", "/v1/asks", ask);
   }
 
   answer(id: string, option: number) {
@@ -124,15 +113,16 @@ export class Api {
 
   /** The next card for the glasses, or undefined after `wait` seconds without one. */
   async drillNext(wait: number) {
-    return (await this.#call<{ card: Card } | undefined>("GET", `/v1/drill/next?wait=${wait}`))?.card;
+    return (await this.#call<{ card: ScreenCard } | undefined>("GET", `/v1/drill/next?wait=${wait}`))?.card;
   }
 
   drillEvent(event: DeviceEvent) {
     return this.#call<EventReply>("POST", "/v1/drill/events", event);
   }
 
-  drillGlance(event_id: string, seen: string[]) {
-    return this.#call<Glance>("POST", "/v1/drill/glance", { event_id, seen });
+  /** The next one that waits, or null. */
+  async drillGlance(event_id: string, seen: string[]) {
+    return (await this.#call<{ card: ScreenCard | null }>("POST", "/v1/drill/glance", { event_id, seen })).card;
   }
 
   /** What a press on the dark glasses shows. */

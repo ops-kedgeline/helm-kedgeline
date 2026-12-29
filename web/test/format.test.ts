@@ -8,7 +8,7 @@ const HOUR = 60 * MIN;
 const NOW = Date.parse("2026-01-15T12:00:00Z");
 const at = (ms: number) => new Date(NOW + ms).toISOString();
 const card = (fields: Partial<Card>): Card => ({
-  id: "1", kind: "info", text: "Hi", body: null, source: "test", urgency: "normal", options: [], confirm: false, status: "held",
+  id: "1", module: "agents", pages: null, context: null, text: "Hi", body: null, source: "test", urgency: "normal", options: [], confirm: false, status: "held",
   gate_reason: "held: no rule matched", answer: null, answered_via: null, repeats: 0, created_at: at(0), delivered_at: null,
   answered_at: null, expires_at: null, ...fields,
 });
@@ -31,8 +31,8 @@ it("says when something expires", () => {
 it("knows what is still open", () => {
   expect(isOpen(card({ status: "queued" }))).toBe(true);
   expect(isOpen(card({ status: "delivered" }))).toBe(false); // a card that was shown is done
-  expect(isOpen(card({ status: "delivered", kind: "ask" }))).toBe(true); // a question still wants an answer
-  expect(isOpen(card({ status: "expired", kind: "ask" }))).toBe(false);
+  expect(isOpen(card({ status: "delivered", options: ["Yes"] }))).toBe(true); // a question still wants an answer
+  expect(isOpen(card({ status: "expired", options: ["Yes"] }))).toBe(false);
 });
 
 it("leaves out what the status already says", () => {
@@ -43,7 +43,7 @@ it("leaves out what the status already says", () => {
 });
 
 it("says how each question ended", () => {
-  const ask = { kind: "ask", options: ["Ship", "Wait"] } as const;
+  const ask = { options: ["Ship", "Wait"] } as const;
   const ended = (fields: Partial<Card>) => outcome(card({ ...ask, options: [...ask.options], ...fields }));
   expect(ended({ status: "answered", answer: 1, answered_via: "web" })).toBe("You answered: Wait");
   expect(ended({ status: "answered", answer: 0, answered_via: "glasses" })).toBe("Answered on the glasses: Ship");
@@ -57,7 +57,7 @@ const entry = (what: LogEntry["what"], fields: Partial<LogEntry> = {}): LogEntry
 
 it("writes every kind of log line in plain words", () => {
   const info = card({ source: "ci" });
-  const ask = card({ source: "bot", kind: "ask", text: "Ship it?" });
+  const ask = card({ source: "bot", text: "Ship it?", options: ["Yes"] });
   const line = (what: LogEntry["what"], fields: Partial<LogEntry> = {}) => {
     const { words, said, remark } = logLine(entry(what, fields));
     return [words, said && `“${said}”`, remark && `(${remark})`].filter(Boolean).join(" ");

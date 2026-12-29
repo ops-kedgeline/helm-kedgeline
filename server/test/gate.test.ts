@@ -44,7 +44,7 @@ test("drop on an ask means hold", async () => {
   await t.gate({ rules: [{ action: "drop" }] });
   assert.equal((await t.card()).status, "dropped");
   const ask = await t.ask({ urgency: "high" });
-  assert.deepEqual([ask.status, ask.gate_reason], ["held", "held: rule 1 (asks are never dropped)"]);
+  assert.deepEqual([ask.status, ask.gate_reason], ["held", "held: rule 1 (questions are never dropped)"]);
 });
 
 test("quiet hours across midnight, in a timezone", async () => {

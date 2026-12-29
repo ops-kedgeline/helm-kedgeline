@@ -12,10 +12,10 @@ const START = "2026-01-15T07:00:00Z";
 const NEWS = ["Build 42 passed", "Ana replied in #design", "PR 12 merged", "Invoice 881 was paid", "Rain from 4pm", "New signup: Kim", "Backup finished in 4m 12s", "Tests are green again"];
 const URGENT = ["Site is down: 502 from checkout", "Build failed on main", "Meeting moved to 3pm, room 4", "Card payment was refused"];
 const ASKS = [
-  { question: "Ship build 42?", options: ["Ship", "Wait"], confirm: true },
-  { question: "Reply to Ana: yes to Friday?", options: ["Yes", "No", "Later"] },
-  { question: "Retry the failed test?", options: ["Retry", "Skip"] },
-  { question: "Delete 14 old branches?", options: ["Delete", "Keep"], confirm: true },
+  { text: "Ship build 42?", options: ["Ship", "Wait"], confirm: true },
+  { text: "Reply to Ana: yes to Friday?", options: ["Yes", "No", "Later"] },
+  { text: "Retry the failed test?", options: ["Retry", "Skip"] },
+  { text: "Delete 14 old branches?", options: ["Delete", "Keep"], confirm: true },
 ];
 
 /** Something every so many minutes, starting at `from`. */
@@ -40,11 +40,11 @@ test("a day of cards: most wait, few light the glasses", async () => {
     if (what === "glance") {
       // Goes through everything that waits
       const cards = [], seen: string[] = [];
-      for (let news = await t.glance(undefined, seen); news.kind === "card"; news = await t.glance(undefined, seen)) {
-        const { id, kind, text, options, confirm } = news.card;
-        cards.push({ kind, text, options, confirm });
-        if (kind === "ask") {
-          seen.push(id);
+      for (let card = await t.glance(undefined, seen); card; card = await t.glance(undefined, seen)) {
+        const { id, ...shown } = card;
+        cards.push(shown);
+        if (card.options.length) {
+          seen.push(id!);
           await t.event({ type: "later", card_id: id });
         }
       }
@@ -57,8 +57,8 @@ test("a day of cards: most wait, few light the glasses", async () => {
     assert.equal(sent.id, made.id);
     await t.event({ type: "delivered", card_id: sent.id });
     if (what === "ask") await t.event(wearer === "nothing" ? { type: "timeout", card_id: sent.id } : { type: "answer", card_id: sent.id, option: wearer === "long" ? 0 : 1 });
-    const { kind, text, options, confirm } = sent;
-    lights.push({ at, why: "sent", cards: [{ kind, text, options, confirm }], wearer: wearer ?? "nothing" });
+    const { id, ...shown } = sent;
+    lights.push({ at, why: "sent", cards: [shown], wearer: wearer ?? "nothing" });
   }
   const day = { sent_by_services: plan.filter((p) => p.do !== "glance").length, lights };
   const json = JSON.stringify(day, null, 1) + "\n";

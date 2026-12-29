@@ -25,7 +25,7 @@ test("the info bar has the time and counts what waits, without using it up", asy
   const infoBar = await look(t);
   assert.deepEqual([infoBar.questions, infoBar.cards, infoBar.battery], [1, 1, 64]);
   assert.deepEqual(barParts(infoBar), ["12:30", `${ICON.battery}64  ${ICON.mail}2`]);
-  assert.equal((await t.glance()).card.id, ask.id, "a further press still finds it");
+  assert.equal((await t.glance())!.id, ask.id, "a further press still finds it");
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });
   const { entries } = (await t.api("GET", "/v1/log")).body;
@@ -66,7 +66,7 @@ test("refuses an info bar that shows nothing, or makes no sense", async () => {
   assert.equal((await t.device("POST", "/v1/device/info-bar", { battery: 101 })).status, 422);
   assert.equal((await t.api("POST", "/v1/device/info-bar", {})).status, 401);
   assert.equal((await t.device("PUT", "/v1/info-bar", INFO_BAR_DEFAULT)).status, 401);
-  assert.equal((await t.glance(randomUUID())).kind, "empty");
+  assert.equal(await t.glance(randomUUID()), null);
 });
 
 test("knows each time zone's offset, in summer and winter", () => {

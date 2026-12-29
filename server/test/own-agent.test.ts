@@ -18,7 +18,6 @@ async function withAgent(start?: string) {
   return { ...t, store, wakes: () => wakes };
 }
 const helper = async (t: Pick<Awaited<ReturnType<typeof setup>>, "api">) => (await t.api("GET", "/v1/helper")).body;
-const heard = async (t: Awaited<ReturnType<typeof setup>>, wait = 0) => (await t.api("GET", `/v1/messages/next?wait=${wait}`)).body.message;
 
 test("without a key it is off, says so, and cannot be switched on", async () => {
   const t = await setup();
@@ -32,7 +31,7 @@ test("without a key it is off, says so, and cannot be switched on", async () => 
     month: { calls: 0, input: 0, cached: 0, output: 0 }, balance: null,
   });
   await t.say("helm hi");
-  assert.equal((await heard(t)).text, "hi", "other agents still hear the wearer");
+  assert.equal((await t.heard())!.text, "hi", "other agents still hear the wearer");
   assert.equal((await t.device("GET", "/v1/helper")).status, 401);
 });
 
@@ -43,17 +42,17 @@ test("while it is on it gets the messages, and other agents get nothing", async 
   assert.deepEqual([(await helper(t)).on, (await helper(t)).balance], [false, null], "off = DeepSeek is not even asked for the balance");
   await t.flip("helper", true);
   assert.deepEqual([(await helper(t)).ready, (await helper(t)).on, (await helper(t)).balance], [true, true, "4.98 USD"]);
-  assert.equal(await heard(t), null);
+  assert.equal(await t.heard(), null);
   await t.flip("agents", false);
   assert.equal(await t.store.claim(), null, "agents are off, so it is too");
   await t.flip("agents", true);
   assert.equal((await t.store.claim())?.text, "one");
   assert.equal(await t.store.claim(), null, "each one once");
   await t.say("helm two");
-  const waiting = heard(t, 5);
+  const waiting = t.heard("agent", 5);
   await new Promise((resolve) => setTimeout(resolve, 50));
   await t.flip("helper", false);
-  assert.equal((await waiting).text, "two", "switching it off wakes the agents that wait");
+  assert.equal((await waiting)!.text, "two", "switching it off wakes the agents that wait");
 });
 
 test("leaves what was said over 10 minutes ago to other agents", async () => {
@@ -65,7 +64,7 @@ test("leaves what was said over 10 minutes ago to other agents", async () => {
   assert.equal((await t.store.claim())?.text, "new");
   assert.equal(await t.store.claim(), null);
   await t.flip("helper", false);
-  assert.equal((await heard(t)).text, "old");
+  assert.equal((await t.heard())!.text, "old");
 });
 
 test("is woken at the start, by a message, and by a switch, but not by other events", async () => {
@@ -75,7 +74,7 @@ test("is woken at the start, by a message, and by a switch, but not by other eve
   assert.equal(t.wakes(), 2);
   await t.say("helm hi");
   assert.equal(t.wakes(), 3);
-  await t.api("POST", "/v1/drill/events", { event_id: "d", type: "message", text: "helm hi" });
+  await t.api("POST", "/v1/drill/events", { event_id: "d", type: "said", text: "helm hi" });
   assert.equal(t.wakes(), 4);
   await t.event({ type: "status", battery: 50 });
   assert.equal((await t.say(" ")).status, 422);
@@ -85,8 +84,9 @@ test("is woken at the start, by a message, and by a switch, but not by other eve
 
 test("its cards and to-dos follow the same rules as everyone's", async () => {
   const t = await withAgent();
-  await t.store.say("It is\0 late \ud800" + " x".repeat(60));
-  const card = (await t.next())!;
+  await t.store.say("It is\0 late \ud800" + " word".repeat(60));
+  const card = await t.read((await t.next())!.id!);
+  assert.equal(card.module, "helper");
   assert.deepEqual([card.source, card.urgency, card.status], ["Helm", "high", "queued"]);
   assert.ok(card.body!.startsWith("It is late"));
   assert.equal(await t.store.todosOn(), false);
@@ -124,10 +124,12 @@ test("the real one, from a word on the glasses to the card, without the key in a
   await t.flip("helper", true);
   await agent.idle();
   const [milk] = await t.todos({ add: ["Milk"] });
-  for (let i = 0; i < 2; i++) await t.say("add tea, this is done", { event_id: "e", todo_ids: [milk.id] }); // a retry
+  assert.equal(milk.text, "Milk");
+  const { card } = (await t.say("todo")).body;
+  for (let i = 0; i < 2; i++) await t.say("add tea, this is done", { event_id: "e", card_id: card.id }); // a retry
   await agent.idle();
   assert.equal(asked, 1, "one request for one message");
-  assert.equal((await t.next())?.text, "Added tea");
+  assert.deepEqual((await t.next())?.pages, ["Added tea"]);
   assert.deepEqual((await t.todos()).map(({ text }) => text), ["Tea"]);
   assert.deepEqual((await helper(t)).today, { calls: 1, tokens: 320 });
   for (const path of ["helper", "status", "log"]) assert.ok(!JSON.stringify((await t.api("GET", `/v1/${path}`)).body).includes(KEY), path);
@@ -137,7 +139,7 @@ test("a message from before the server stopped is answered at the start", async 
   const { db, flip, say } = await withAgent();
   await flip("helper", true);
   await say("helm hi");
-  let claimed: Promise<{ text: string } | null> | undefined;
+  let claimed: ReturnType<HelperStore["claim"]> | undefined;
   createApp({
     db,
     config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB], deepseekKey: KEY },
@@ -145,4 +147,17 @@ test("a message from before the server stopped is answered at the start", async 
     makeHelper: ({ store }) => ({ wake: () => void (claimed = store.claim()), idle: async () => {}, balance: async () => null }),
   });
   assert.equal((await claimed)?.text, "hi");
+});
+
+test("the conversation with it goes on from its cards, and from those of a webhook", async () => {
+  const t = await withAgent();
+  await t.flip("helper", true);
+  const { path } = (await t.api("POST", "/v1/hooks", { name: "ci" })).body;
+  const hook = (await (await t.app.request(path, { method: "POST", body: '{"text": "Build failed"}' })).json()) as { id: string };
+  await t.store.say("Added tea");
+  for (const card_id of [(await t.next())!.id!, hook.id]) await t.say("Why?", { card_id });
+  assert.deepEqual([(await t.store.claim())!.card!.text, (await t.store.claim())!.card!.text], ["Added tea", "Build failed"]);
+  await t.say("Why?", { card_id: (await t.card({ source: "ci-agent" })).id });
+  assert.equal(await t.store.claim(), null, "what is about another agent's card is that agent's");
+  assert.equal((await t.heard("ci-agent"))!.text, "Why?");
 });

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MockServer } from "../mock/api.ts";
+import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
 import { untilHalfHour } from "../src/practice.ts";
 import { POLL_MS } from "../src/server-state.ts";
@@ -21,7 +22,7 @@ const arrive = async (card: Parameters<MockServer["add"]>[0]) => {
   mock.add(card);
   await later(100);
 };
-const toConfirm = { kind: "ask", text: "Delete the old\nbackups?", options: ["Delete", "Keep"], confirm: true, status: "queued" } as const;
+const toConfirm = { text: "Delete the old\nbackups?", options: ["Delete", "Keep"], confirm: true, status: "queued" } as const;
 const written = () => mock.log.map((entry) => entry.what + (entry.drill ? " (drill)" : ""));
 
 function open() {
@@ -142,7 +143,7 @@ it("holds to talk, about something new or to a card, and drops what is not meant
   await tap("Card");
   await later(500);
   await tap("Speak");
-  expect(lens().getByLabelText(/^Your reply to “Site is down since 9:40”/)).toBeTruthy();
+  expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   say("Roll it back");
   await tap("Next");
   expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", "Site is down since\n9:40"]]);
@@ -167,7 +168,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(shows()).toMatch(/\d \/ Nothing to do$/);
   expect(lens().getByText(/^Back to leave\. Speak/)).toBeTruthy();
   await tap("Speak");
-  expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
+  expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   say("What was on it yesterday?");
   await tap("Next");
   await tap("Next"); // nothing to go on to yet
@@ -181,7 +182,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   await tap("Next");
   expect(shows()).toMatch(/\d \/ - Knot 5 \/ - Mend the sail \/ 2\/2$/);
   await tap("Speak");
-  expect(lens().getByLabelText(/^About your list/)).toBeTruthy();
+  expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   await tap("Back");
   expect(shows()).toMatch(/2\/2$/);
   await tap("Next");
@@ -225,7 +226,8 @@ it("says why nothing happened, and hints only at what is on", async () => {
   say("helm, good morning");
   await tap("Next");
   expect(shows()).toMatch(/ \/ Agents are off$/);
-  await later(8_500);
+  await later(4_500);
+  expect(shows()).toBe("Glasses are dark");
   await tap("Card");
   await later(500);
   expect(lens().getByText("Next to go past it.")).toBeTruthy();
@@ -332,4 +334,33 @@ it("says when a test was not sent", async () => {
   await tap("Card");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(mock.cards).toHaveLength(1);
+});
+
+it("turns the pages of a long card before it goes past it", async () => {
+  await wear();
+  await arrive({ text: "one\ntwo\nthree\nfour\nfive", options: [], status: "queued" });
+  await later(500);
+  expect(below()).toBe("Glasses show: one / two / three / four / 1/2");
+  expect(lens().getByText("Next to turn the page. Back to leave. Speak to reply.")).toBeTruthy();
+  await tap("Next");
+  expect(below()).toBe("Glasses show: five / 2/2");
+  await tap("Next");
+  expect(shows()).toBe("Glasses are dark");
+});
+
+it("shows what an answer brings up, also a note, which has no id to report", async () => {
+  await wear();
+  await tap("Question");
+  await later(500);
+  const real = Api.prototype.drillEvent;
+  const sent: string[] = [];
+  vi.spyOn(Api.prototype, "drillEvent").mockImplementation(async function (this: Api, event) {
+    sent.push(event.type);
+    const reply = await real.call(this, event);
+    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], options: [], confirm: false, loops: false } } : reply;
+  });
+  await tap("Speak");
+  await later(200);
+  expect(below()).toBe("Glasses show: Shipped");
+  expect(sent).toEqual(["answer"]);
 });

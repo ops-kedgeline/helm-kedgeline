@@ -1,5 +1,6 @@
 // The row at the top of the glasses: time, battery, and how many cards wait. It is no card, and no module.
 import { type Controls, INFO_BAR_DEFAULT, INPUTS, type InfoBarData, type InfoBarSettings, isTap, offsetMinutes } from "../../shared/contract.ts";
+import { QUESTION } from "./cards.ts";
 import { writeLog } from "./log.ts";
 import { type State, type Turns, switches } from "./turns.ts";
 
@@ -23,7 +24,7 @@ export class InfoBar {
   }
 
   save(settings: InfoBarSettings): Promise<InfoBarSettings> {
-    return this.#turns.locked(async (sql, now) => {
+    return this.#turns.locked(async ({ sql, now }) => {
       await sql.query("update state set info_bar = $1 where id = 1", [JSON.stringify(settings)]);
       await writeLog(sql, now, { what: "info-bar" });
       return settings;
@@ -32,13 +33,13 @@ export class InfoBar {
 
   /** For glasses that are lit. It only counts what waits: that stays waiting, and nothing is logged. */
   now(reported?: number): Promise<InfoBarData> {
-    return this.#turns.locked(async (sql, now, state) => {
+    return this.#turns.locked(async ({ sql, now, state }) => {
       const battery = reported ?? state.battery;
       await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
       const { rows } = await sql.query<{ questions: number; cards: number }>(
-        `select count(*) filter (where kind = 'ask')::int as questions,
-          count(*) filter (where kind = 'info')::int as cards
-         from cards where status = 'held' or (kind = 'ask' and status = 'delivered')`,
+        `select count(*) filter (where ${QUESTION})::int as questions,
+          count(*) filter (where not ${QUESTION})::int as cards
+         from cards where status = 'held' or (${QUESTION} and status = 'delivered')`,
       );
       const show = { ...INFO_BAR_DEFAULT, ...state.info_bar };
       const { agents, todo } = switches(state);

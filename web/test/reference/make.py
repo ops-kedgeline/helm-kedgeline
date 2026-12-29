@@ -15,18 +15,20 @@ ROOT = HERE.parents[2]
 
 ASCII = "".join(map(chr, range(33, 127)))
 BARS = json.loads((ROOT / "shared/fixtures/info-bar.json").read_text(encoding="utf-8"))
+WRAPPED = {case["input"]: case["card"] for case in json.loads((ROOT / "shared/fixtures/wrap.json").read_text(encoding="utf-8"))}
 CASES = [
-    {"name": "card-1-line", "text": "Hi"},
-    {"name": "card-3-lines", "text": "Meeting moved to 3pm, room 4"},
-    {"name": "card-cut", "text": "WWWWWWWWWWWWW " * 6},
-    {"name": "card-newlines", "text": "3 new\ndeploy ok\nPR 12 merged\nrain at 4pm"},
-    {"name": "card-long-word", "text": "Supercalifragilisticexpialidocious ok"},
-    {"name": "card-ascii-1", "text": ASCII[:50]},
-    {"name": "card-ascii-2", "text": ASCII[50:]},
-    {"name": "ask-1-line", "text": "Ship it?", "options": ["Yes", "No"]},
-    {"name": "ask-3-lines", "text": "Build 42 passed. Ship it?", "options": ["Ship it", "Wait"]},
-    {"name": "ask-second-option", "text": "Delete the old backups?", "options": ["Delete", "Keep", "Ask later"], "press": "single"},
-    {"name": "ask-confirm", "text": "Delete the old backups?", "options": ["Delete", "Keep"], "press": "long"},
+    {"name": "card-1-line", "lines": ["Hi"]},
+    {"name": "card-3-lines", "lines": WRAPPED["Meeting moved to 3pm, room 4"]},
+    {"name": "card-cut", "lines": WRAPPED["WWWWWWWWWWWWW " * 6]},
+    {"name": "card-newlines", "lines": ["3 new", "deploy ok", "PR 12 merged", "rain at 4pm"]},
+    {"name": "card-long-word", "lines": ["Supercalifragilistic", "expialidocious ok"]},
+    {"name": "card-ascii-1", "lines": [ASCII[:20], ASCII[20:40], ASCII[40:50]]},
+    {"name": "card-ascii-2", "lines": [ASCII[50:70], ASCII[70:90], ASCII[90:]]},
+    {"name": "page-full", "lines": ["- Ask the harbour ", "  master about our", "  berth           ", "- Buy rope for the", "  anchor and a new", "  lantern         ", "- Mend the sail   ", "1/3"]},
+    {"name": "ask-1-line", "lines": ["Ship it?"], "options": ["Yes", "No"]},
+    {"name": "ask-3-lines", "lines": ["Build 42 passed.", "Ship it?"], "options": ["Ship it", "Wait"]},
+    {"name": "ask-second-option", "lines": ["Delete the old", "backups?"], "options": ["Delete", "Keep", "Ask later"], "press": "single"},
+    {"name": "ask-confirm", "lines": ["Delete the old", "backups?"], "options": ["Delete", "Keep"], "press": "long"},
     {"name": "bar-full", "bar": 0},
     {"name": "bar", "bar": 6},
     {"name": "bar-12h", "bar": 5},
@@ -50,12 +52,9 @@ def packet(case):
         numbers = " ".join(str(info_bar[name]) for name in ("utc", "offset_min", "questions", "cards"))
         body = bytes([flags]) + f"{numbers} 123000".encode()
         return b"\x0c" + len(body).to_bytes(2, "big") + body
-    if "options" in case:
-        flags = b"\x01" if case.get("press") == "long" else b"\x00"
-        code, body = b"\x0b", b"\x01" + flags + "\x1f".join([case["text"], *case["options"]]).encode()
-    else:
-        code, body = b"\x0a", b"\x01" + case["text"].encode()
-    return code + len(body).to_bytes(2, "big") + body
+    flags = 1 if case.get("press") == "long" else 0
+    body = bytes([1, flags]) + "\x1f".join(["\n".join(case["lines"]), *case.get("options", [])]).encode()
+    return b"\x0a" + len(body).to_bytes(2, "big") + body
 
 
 for case in CASES:

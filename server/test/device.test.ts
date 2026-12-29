@@ -25,10 +25,10 @@ test("an ask from start to answer", async () => {
   assert.deepEqual([held.status, held.gate_reason], ["held", "held: not answered in time on the glasses"]);
   assert.equal(await t.next(), undefined, "never lights up by itself again");
 
-  assert.equal((await t.glance()).card.id, ask.id);
+  assert.equal((await t.glance())!.id, ask.id);
   await t.event({ type: "delivered", card_id: ask.id });
   await t.event({ type: "later", card_id: ask.id });
-  assert.equal((await t.glance()).card.id, ask.id);
+  assert.equal((await t.glance())!.id, ask.id);
   assert.equal((await t.event({ type: "answer", card_id: ask.id, option: 1 })).body.applied, true);
 
   const done = await t.read(ask.id);
@@ -44,11 +44,11 @@ test("next: asks first, then high, then oldest", async () => {
   await t.card({ text: "4 old" });
   await t.card({ text: "5 newer" });
   await t.card({ text: "3 high", urgency: "high" });
-  await t.ask({ question: "2 ask" });
-  await t.ask({ question: "1 high ask", urgency: "high" });
+  await t.ask({ text: "2 ask" });
+  await t.ask({ text: "1 high ask", urgency: "high" });
   const order = [];
   for (let card = await t.next(); card; card = await t.next()) {
-    order.push(card.text[0]);
+    order.push(card.pages[0][0]);
     await t.event({ type: "delivered", card_id: card.id });
   }
   assert.equal(order.join(""), "12345");
@@ -61,20 +61,20 @@ test("glance: one at a time, open questions first, then held cards by urgency an
   for (const [text, urgency] of [["old", "normal"], ["urgent", "high"], ["new", "low"]]) infos.push(await t.card({ text, urgency }));
   const asks = [];
   for (const question of ["First?", "Second?"]) {
-    const ask = await t.ask({ question });
+    const ask = await t.ask({ text: question });
     asks.push(ask.id);
     await t.event({ type: "timeout", card_id: ask.id });
   }
   const seen: string[] = [];
   const texts = [];
-  for (let found = await t.glance(undefined, seen); found.kind === "card"; found = await t.glance(undefined, seen)) {
-    texts.push(found.card.text);
-    if (found.card.kind === "ask") seen.push(found.card.id);
-    else assert.equal(found.card.status, "delivered");
+  for (let card = await t.glance(undefined, seen); card; card = await t.glance(undefined, seen)) {
+    texts.push(card.pages[0]);
+    if (card.options.length) seen.push(card.id!);
+    else assert.equal((await t.read(card.id!)).status, "delivered");
   }
   assert.deepEqual(texts, ["First?", "Second?", "urgent", "new", "old"]);
   assert.equal((await t.read(infos[0].id)).status, "delivered");
-  assert.equal((await t.glance()).card.id, asks[0], "a question still waits at the next look");
+  assert.equal((await t.glance())!.id, asks[0], "a question still waits at the next look");
 });
 
 test("a glance repeated at the same moment has one result", async () => {
@@ -82,7 +82,7 @@ test("a glance repeated at the same moment has one result", async () => {
   await t.card();
   const glances = await Promise.all(Array.from({ length: 10 }, () => t.glance("same")));
   for (const glance of glances) assert.deepEqual(glance, glances[0]);
-  assert.equal(glances[0].card.text, "Hello");
+  assert.deepEqual(glances[0]!.pages, ["Hello"]);
 });
 
 test("a repeated event does nothing", async () => {

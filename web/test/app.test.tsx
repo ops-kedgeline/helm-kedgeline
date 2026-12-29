@@ -153,7 +153,7 @@ describe("power switch", () => {
   }
 
   it("turns the server on, waits for it, and turns it off", async () => {
-    mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     withSwitch("off");
     open();
     await user.click(await screen.findByRole("button", { name: "Turn on" }));
@@ -294,7 +294,7 @@ describe("power switch", () => {
 
 describe("log", () => {
   it("answers a question at once and keeps it in place", async () => {
-    const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    const card = mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
     const ask = await question("Ship it?");
     await user.click(within(ask).getByRole("button", { name: "Wait" }));
@@ -308,7 +308,7 @@ describe("log", () => {
   });
 
   it("asks for a second click when the question wants one", async () => {
-    const card = mock.add({ kind: "ask", text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
+    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
     open();
     const ask = await question("Delete it?");
     await user.click(within(ask).getByRole("button", { name: "Delete" }));
@@ -319,7 +319,7 @@ describe("log", () => {
   });
 
   it("explains when the glasses answered first", async () => {
-    const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    const card = mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
     const ask = await question("Ship it?");
     Object.assign(card, { status: "answered", answer: 0, answered_via: "glasses" });
@@ -330,7 +330,7 @@ describe("log", () => {
   });
 
   it("puts the question back when the answer did not get through", async () => {
-    mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
     const ask = await question("Ship it?");
     mock.failNext = { match: "/answer", status: 0 };
@@ -529,8 +529,8 @@ describe("every other control", () => {
   const alert = async () => (await screen.findByRole("alert")).textContent;
 
   it("log: dismisses a question and a card, and shows questions oldest first", async () => {
-    const newer = mock.add({ kind: "ask", text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
-    mock.add({ kind: "ask", text: "First?", options: ["Yes", "No"], status: "queued" }, 9);
+    const newer = mock.add({ text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
+    mock.add({ text: "First?", options: ["Yes", "No"], status: "queued" }, 9);
     const card = mock.add({ text: "Build done", status: "held", repeats: 2, urgency: "low", body: "All 318 checks" }, 2);
     open();
     await question("Second?");
@@ -545,7 +545,7 @@ describe("every other control", () => {
   });
 
   it("log: can take back a choice before it is sent", async () => {
-    const card = mock.add({ kind: "ask", text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
+    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
     open();
     await question("Delete it?");
     await press("Delete");
@@ -555,7 +555,7 @@ describe("every other control", () => {
   });
 
   it("log: explains a choice that came too late or was refused", async () => {
-    const card = mock.add({ kind: "ask", text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
+    const card = mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     open();
     await question("Ship it?");
     mock.failNext = { match: "/answer", status: 500 };
@@ -567,8 +567,8 @@ describe("every other control", () => {
   });
 
   it("log: finds an open question older than the newest 50", async () => {
-    mock.add({ kind: "ask", text: "Old but open?", options: ["Yes", "No"], status: "delivered" }, 100);
-    for (let i = 0; i < 50; i++) mock.add({ kind: "ask", text: `closed ${i}`, options: ["Yes", "No"], status: "expired" }, i);
+    mock.add({ text: "Old but open?", options: ["Yes", "No"], status: "delivered" }, 100);
+    for (let i = 0; i < 50; i++) mock.add({ text: `closed ${i}`, options: ["Yes", "No"], status: "expired" }, i);
     open();
     expect(await question("Old but open?")).toBeTruthy();
   });

@@ -1,3 +1,4 @@
+import { isQuestion } from "../../shared/contract.ts";
 import { runAgent } from "../src/agent.ts";
 import type { Model } from "../src/model.ts";
 import { problems, SYSTEM, type Outcome, type Situation } from "./situations.ts";
@@ -18,8 +19,8 @@ export async function score(model: Model, situation: Situation): Promise<Score> 
     const run = await runAgent({ model, system: SYSTEM, task: situation.task, tools: [...world.tools, ...(situation.tools?.() ?? [])] });
     const outcome: Outcome = {
       ...run,
-      cards: world.cards.filter((c) => c.kind === "info"),
-      asks: world.cards.filter((c) => c.kind === "ask"),
+      cards: world.cards.filter((c) => !isQuestion(c)),
+      asks: world.cards.filter(isQuestion),
       used: (tool) => run.calls.filter((c) => c.tool === tool && !c.failed),
     };
     return { id: situation.id, problems: problems(situation, outcome), seconds: (performance.now() - started) / 1000, outcome };

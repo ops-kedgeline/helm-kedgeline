@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { after } from "node:test";
 import pg from "pg";
-import type { Card, Todo } from "../../shared/contract.ts";
+import type { Card, Response, ScreenCard, Todo } from "../../shared/contract.ts";
 import { createApp, type AppOptions } from "../src/app.ts";
 import { openDatabase } from "../src/db.ts";
 
@@ -36,7 +36,7 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   await db.query("delete from hooks");
   await db.query("delete from log");
   await db.query("delete from photos");
-  await db.query("delete from messages");
+  await db.query("delete from responses");
   await db.query("delete from todos");
   await db.query("delete from usage");
   await db.query("delete from device_events");
@@ -72,12 +72,14 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
     card: async (fields: object = {}): Promise<Card> =>
       (await api("POST", "/v1/cards", { text: "Hello", source: "test", ...fields })).body,
     ask: async (fields: object = {}): Promise<Card> =>
-      (await api("POST", "/v1/asks", { question: "Ship it?", options: ["Yes", "No"], source: "test", ...fields })).body,
+      (await api("POST", "/v1/cards", { text: "Ship it?", options: ["Yes", "No"], source: "test", ...fields })).body,
     read: async (id: string): Promise<Card> => (await api("GET", `/v1/cards/${id}`)).body,
-    next: async (): Promise<Card | undefined> => (await device("GET", "/v1/device/next")).body?.card,
+    next: async (): Promise<ScreenCard | undefined> => (await device("GET", "/v1/device/next")).body?.card,
     event: async (fields: object) => device("POST", "/v1/device/events", { event_id: randomUUID(), ...fields }),
-    glance: async (event_id: string = randomUUID(), seen: string[] = []) => (await device("POST", "/v1/device/glance", { event_id, seen })).body,
-    say: async (text: string, fields: object = {}) => device("POST", "/v1/device/events", { event_id: randomUUID(), type: "message", text, ...fields }),
+    glance: async (event_id: string = randomUUID(), seen: string[] = []) => (await device("POST", "/v1/device/glance", { event_id, seen })).body.card as ScreenCard | null,
+    say: async (text: string, fields: object = {}) => device("POST", "/v1/device/events", { event_id: randomUUID(), type: "said", text, ...fields }),
+    /** What an agent gets of what the wearer chose and said. */
+    heard: async (source = "agent", wait = 0): Promise<Response | null> => (await api("GET", `/v1/responses/next?source=${source}&wait=${wait}`)).body.response,
     flip: (feature: string, on: boolean) => api("PUT", "/v1/features", { feature, on }),
     todos: async (change?: object) => (await api(change ? "POST" : "GET", "/v1/todos", change)).body.todos as Todo[],
     gate: (fields: object) => api("PUT", "/v1/gate", { rules: [], quiet: null, max_now_per_hour: 12, ...fields }),

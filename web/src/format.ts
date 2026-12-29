@@ -1,4 +1,4 @@
-import type { Input, Card, Feature, LogEntry } from "../../shared/contract.ts";
+import { type Card, type Feature, type Input, type LogEntry, isQuestion } from "../../shared/contract.ts";
 
 /** "just now", "4 min", "3 h", "2 days" */
 export function span(ms: number): string {
@@ -26,7 +26,7 @@ export function fullTime(iso: string): string {
 }
 
 export function isOpen(card: Card): boolean {
-  return card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
+  return card.status === "queued" || card.status === "held" || (isQuestion(card) && card.status === "delivered");
 }
 
 const LABELS: Record<Card["status"], string> = {
@@ -86,13 +86,13 @@ export function logLine({ what, card, note }: LogEntry): Line {
   const line = (words: string, remark: string | null = null): Line => ({ words, said, remark });
   switch (what) {
     case "arrived":
-      return line(`${from} ${card?.kind === "ask" ? "asked" : "sent"}`, arrival(note));
+      return line(`${from} ${card && isQuestion(card) ? "asked" : "sent"}`, arrival(note));
     case "repeated":
       return line(`${from} sent again`);
     case "shown":
       return line("Shown on the glasses");
     case "looked":
-      if (card) return line(card.kind === "ask" ? "You looked, and saw the question" : "You looked, and saw");
+      if (card) return line(isQuestion(card) ? "You looked, and saw the question" : "You looked, and saw");
       return { words: note ? "You looked, and saw" : "You looked. Nothing was waiting.", said: note && note.replaceAll("\n", " / "), remark: null };
     case "answered":
       return line(`You answered “${note}” to`, card && (card.answered_via === "glasses" ? "On the glasses" : "In the web app"));
@@ -113,7 +113,7 @@ export function logLine({ what, card, note }: LogEntry): Line {
     case "dismissed":
       return line("You dismissed");
     case "expired":
-      return line(card?.kind === "ask" ? "Expired without an answer" : "Expired");
+      return line(card && isQuestion(card) ? "Expired without an answer" : "Expired");
     case "photo":
       return { words: note ? "You sent a photo and wrote" : "You sent a photo.", said: note, remark: null };
     case "gate":

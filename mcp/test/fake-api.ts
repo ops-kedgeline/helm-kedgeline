@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { ASK_LINES, CARD_LINES, OPTION_MAX, fit, wrap, type Card, type Message, type Photo, type Status, type Todo } from "../../shared/contract.ts";
+import { ASK_LINES, CARD_LINES, CARD_PAGES, OPTION_MAX, fit, wrap, type Card, type Photo, type Response, type Status, type Todo } from "../../shared/contract.ts";
 
 export const TOKEN = "test-token-3f9a";
 
@@ -19,11 +19,11 @@ export async function startFakeApi() {
     nextStatus: "queued" as Status, // what the gate decides
     gateReason: "asks go now",
     photo: null as Photo | null,
-    messages: [] as Message[],
+    responses: [] as Response[],
     todos: null as Todo[] | null, // null = switched off
     /** Break the next requests that match: reply with a status, or 0 to drop the connection after doing the work. */
     failures: [] as { match: string; status: number }[],
-    creates: () => requests.filter((line) => line === "POST /v1/asks" || line === "POST /v1/cards").length,
+    creates: () => requests.filter((line) => line === "POST /v1/cards").length,
     close(id: string, change: Partial<Card>) {
       Object.assign(cards.get(id)!, change);
       for (const wake of [...changed]) wake();
@@ -36,9 +36,9 @@ export async function startFakeApi() {
     },
   };
 
-  function add(kind: "info" | "ask", input: any, text: string): Card {
+  function add(input: any, text: string): Card {
     const card: Card = {
-      id: `card-${cards.size + 1}`, kind, text, body: input.body ?? null, source: input.source,
+      id: `card-${cards.size + 1}`, module: "agents", source: input.source, text, pages: null, body: input.body ?? null, context: input.context ?? null,
       urgency: input.urgency ?? "normal", options: input.options ?? [], confirm: input.confirm ?? false,
       status: api.nextStatus, gate_reason: api.gateReason, answer: null, answered_via: null, repeats: 0,
       created_at: new Date().toISOString(), delivered_at: null, answered_at: null, expires_at: null,
@@ -55,27 +55,25 @@ export async function startFakeApi() {
     const input = raw ? JSON.parse(raw) : {};
 
     if (req.method === "POST" && url.pathname === "/v1/cards") {
-      const old = [...cards.values()].find((card) => input.dedupe_key && keys.get(`${card.source}/${input.dedupe_key}`) === card.id);
-      const text = fit(input.text, CARD_LINES).join("\n");
+      const { options = [], idempotency_key, dedupe_key, source } = input;
+      if (idempotency_key && keys.has(idempotency_key)) return [200, cards.get(keys.get(idempotency_key)!)];
+      if (options.length) {
+        if (wrap(input.text).length > ASK_LINES) return [422, { error: "The question needs more than 3 lines." }];
+        if (options.some((option: string) => option.length > OPTION_MAX)) return [422, { error: "An option is too long." }];
+        if (source === "refused") return [422, { error: `This source is not allowed ${TOKEN}.` }];
+      }
+      const old = cards.get(keys.get(`${source}/${dedupe_key}`) ?? "");
+      const text = options.length ? wrap(input.text).join("\n") : fit(input.text, CARD_LINES * CARD_PAGES).join("\n");
       if (old) return [200, Object.assign(old, { text, repeats: old.repeats + 1 })];
-      const card = add("info", input, text);
-      if (input.dedupe_key) keys.set(`${card.source}/${input.dedupe_key}`, card.id);
-      return [201, card];
-    }
-    if (req.method === "POST" && url.pathname === "/v1/asks") {
-      if (input.idempotency_key && keys.has(input.idempotency_key)) return [200, cards.get(keys.get(input.idempotency_key)!)];
-      const lines = wrap(input.question);
-      if (lines.length > ASK_LINES) return [422, { error: "The question needs more than 3 lines." }];
-      if (input.options.some((option: string) => option.length > OPTION_MAX)) return [422, { error: "An option is too long." }];
-      if (input.source === "refused") return [422, { error: `This source is not allowed ${TOKEN}.` }];
-      const card = add("ask", input, lines.join("\n"));
-      if (input.idempotency_key) keys.set(input.idempotency_key, card.id);
+      const card = add(input, text);
+      if (dedupe_key) keys.set(`${source}/${dedupe_key}`, card.id);
+      if (idempotency_key) keys.set(idempotency_key, card.id);
       return [201, card];
     }
     if (url.pathname === "/v1/status") {
       return [200, { device: { last_seen_at: new Date(Date.now() - 5 * 60_000).toISOString(), battery: 81 }, counts: { queued: 0, held: 2, open_asks: 1 }, now_last_hour: 3 }];
     }
-    if (url.pathname === "/v1/messages/next") return [200, { message: api.messages.shift() ?? null }];
+    if (url.pathname === "/v1/responses/next") return [200, { response: api.responses.shift() ?? null }];
     if (url.pathname === "/v1/todos") {
       if (!api.todos) return [403, { error: "To-dos are switched off in Helm." }];
       const { add = [], remove = [] } = input;

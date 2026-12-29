@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
-import { HELPER_TOKENS_A_DAY, type Message, type Todo } from "../../shared/contract.ts";
+import { HELPER_TOKENS_A_DAY, type Response as Heard, type Todo } from "../../shared/contract.ts";
 import { createHelper, type HelperStore } from "../src/helper.ts";
 
 const KEY = "sk-secret";
@@ -9,9 +9,10 @@ const errors = mock.method(console, "error", () => {});
 const logged = () => errors.mock.calls.map((call) => call.arguments.join(" "));
 beforeEach(() => errors.mock.resetCalls());
 
-const message = (text: string, more: Partial<Message> = {}): Message => ({ id: text, text, created_at: at, reply_to: null, todo: null, ...more });
+const message = (text: string, more: Partial<Heard> = {}): Heard => ({ id: text, text, option: null, created_at: at, card: null, context: null, ...more });
 const LIST: Todo[] = ["milk", "eggs", "call Ann"].map((text, i) => ({ id: `id${i + 1}`, text, created_at: at }));
-const inList = (text: string, on = ["id2"]) => message(text, { todo: { list: LIST, on } });
+const LIST_CARD: Heard["card"] = { id: "t", module: "todo", source: "To-do list", text: "To-do list", body: null };
+const inList = (text: string, on = ["id2"], todos = LIST) => message(text, { card: LIST_CARD, context: { todos, on } });
 
 const usage = { prompt_tokens: 230, prompt_cache_hit_tokens: 128, prompt_cache_miss_tokens: 102, completion_tokens: 20, total_tokens: 250 };
 const raw = (content: string | null, finish_reason = "stop") => () =>
@@ -19,7 +20,7 @@ const raw = (content: string | null, finish_reason = "stop") => () =>
 const reply = (content: unknown) => raw(JSON.stringify(content));
 
 /** A helper with a queue, a made-up DeepSeek and a store that writes down what it is told. */
-function setup(messages: Message[], respond: () => Response | Promise<Response> = reply({ say: "Hello" }), more: Partial<HelperStore> = {}) {
+function setup(messages: Heard[], respond: () => Response | Promise<Response> = reply({ say: "Hello" }), more: Partial<HelperStore> = {}) {
   const queue = [...messages];
   const requests: { url: string; init: RequestInit }[] = [];
   const said: string[] = [];
@@ -67,15 +68,21 @@ test("one small request: the cheap model, no thinking, no history, the key only 
 });
 
 test("sends the card, with at most 1,000 characters of its body", async () => {
-  const card = { id: "c", kind: "info" as const, text: "Build failed", source: "ci" };
-  const t = setup([message("Why?", { reply_to: { ...card, body: "x".repeat(1500) } }), message("Why?", { reply_to: { ...card, body: null } })]);
+  const card = { id: "c", module: "agents" as const, text: "Build failed", source: "ci" };
+  const t = setup([message("Why?", { card: { ...card, body: "x".repeat(1500) } }), message("Why?", { card: { ...card, body: null } })]);
   await t.run();
   assert.deepEqual(t.seen(0), { said: "Why?", card: { source: "ci", text: "Build failed", body: "x".repeat(1000) } });
   assert.deepEqual(t.seen(1), { said: "Why?", card: { source: "ci", text: "Build failed" } });
 });
 
+test("sends what was chosen like what was said", async () => {
+  const t = setup([message("", { text: null, option: "Later", card: { id: "c", module: "helper", source: "Helm", text: "Now?", body: null } })]);
+  await t.run();
+  assert.deepEqual(t.seen(0), { said: "Later", card: { source: "Helm", text: "Now?" } });
+});
+
 test("sends the numbered list and the items on the page", async () => {
-  const t = setup([inList("Done"), inList("Done", ["id1", "id3"]), message("Add tea", { todo: { list: [], on: [] } })]);
+  const t = setup([inList("Done"), inList("Done", ["id1", "id3"]), inList("Add tea", [], [])]);
   await t.run();
   const list = ["1. milk", "2. eggs", "3. call Ann"];
   assert.deepEqual([t.seen(0), t.seen(1), t.seen(2)], [{ said: "Done", list, at: [2] }, { said: "Done", list, at: [1, 3] }, { said: "Add tea", list: [], at: [] }]);
@@ -97,7 +104,7 @@ test("changes the list, and confirms it itself when the model doesn't", async ()
 test("never claims a change that did not happen", async () => {
   const claim = { say: "All done!" };
   const refuse = { todos: async () => { throw new Error("full"); } };
-  const cases: [Message, object, string, Partial<HelperStore>?][] = [
+  const cases: [Heard, object, string, Partial<HelperStore>?][] = [
     [inList("Go"), { done: [4] }, "Nothing changed: no such to-do"],
     [inList("Go"), { done: [1, 0] }, "Nothing changed: no such to-do"],
     [message("Go"), { done: [1] }, "Nothing changed: no such to-do"],

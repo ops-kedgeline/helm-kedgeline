@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Card, LogEntry } from "../../shared/contract.ts";
+import { type Card, type LogEntry, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { ago, clockTime, day, expiry, fullTime, gateReason, isOpen, logLine, outcome, statusLabel } from "./format.ts";
 import { PhotoView } from "./photo-view.tsx";
@@ -106,7 +106,7 @@ function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: Serv
   const [open, setOpen] = useState(false);
   const { card, photo_id } = entry;
   const { words, said, remark } = logLine(entry);
-  const problem = card && entry.what === "arrived" && card.kind === "info" ? server.notes[card.id]?.problem : undefined;
+  const problem = card && entry.what === "arrived" && !isQuestion(card) ? server.notes[card.id]?.problem : undefined;
   return (
     <div className={`entry ${entry.what}`}>
       <time dateTime={entry.at} title={fullTime(entry.at)}>{clockTime(entry.at)}</time>
@@ -116,7 +116,7 @@ function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: Serv
           {entry.drill && <> <span className="drill">simulated</span></>}
         </p>
         {remark && <p className="remark">{remark}</p>}
-        {card && entry.what === "arrived" && card.kind === "info" && isOpen(card) && (
+        {card && entry.what === "arrived" && !isQuestion(card) && isOpen(card) && (
           <button className="quiet" onClick={() => void server.dismiss(card)} aria-label={`Dismiss ${card.text}`}>Dismiss</button>
         )}
         {card?.body && <FullText body={card.body} />}
@@ -207,7 +207,7 @@ function Row({ card, note, now, onDismiss }: { card: Card; note?: Note; now: num
       <p className="row-text" dir="auto">{card.text}</p>
       <p className="row-status">
         {card.status === "answered" ? outcome(card) : statusLabel(card)}
-        {card.kind === "info" && isOpen(card) && (
+        {!isQuestion(card) && isOpen(card) && (
           <button className="quiet" onClick={onDismiss} aria-label={`Dismiss ${card.text}`}>Dismiss</button>
         )}
       </p>

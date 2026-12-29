@@ -1,22 +1,14 @@
 // Draws what the glasses draw, pixel for pixel: the letters and layout in device/main.lua. No DOM in here.
-import { ASK_LINES, CARD_LINES, OPTION_MAX, SMALL, fit, toAscii, wrap } from "../../shared/contract.ts";
+import { SMALL } from "../../shared/contract.ts";
 import text from "../../shared/text13.json";
 
 export const SIZE = 256;
 const LINE_HEIGHT = 16;
 const ROWS = [18, 32]; // where the bar's two rows go, from the top
 
-export function cardLines(text: string): string[] {
-  return fit(toAscii(text), CARD_LINES);
-}
-
-export function askLines(question: string, option: string): string[] {
-  return [...fit(toAscii(question), ASK_LINES), `> ${toAscii(option)}`];
-}
-
 /** `hint` says what sends it. The glasses name the press that is set to do so, a hold at first. */
 export function confirmLines(option: string, hint = "hold = yes"): string[] {
-  return ["Send?", toAscii(option), hint];
+  return ["Send?", option, hint];
 }
 
 /** One byte per pixel, 1 where the green channel is lit. */
@@ -48,25 +40,4 @@ export function lightScore(pixels: Uint8Array): number {
   let lit = 0;
   for (const pixel of pixels) lit += pixel;
   return lit / (SIZE * SIZE * 3);
-}
-
-/** Characters the font lacks, which show as "?". */
-export function replacedCount(text: string): number {
-  const marks = (s: string) => s.split("?").length - 1;
-  return marks(toAscii(text)) - marks(text);
-}
-
-/** How many lines the text needs before anything is cut. */
-export function linesNeeded(text: string): number {
-  return wrap(toAscii(text)).length;
-}
-
-/** What is wrong with a set of options, or null. */
-export function optionsProblem(options: string[]): string | null {
-  const shown = options.map((option) => toAscii(option).trim());
-  if (shown.some((option) => option === "")) return "Fill in every option.";
-  const long = shown.find((option) => option.length > OPTION_MAX);
-  if (long) return `“${long}” is ${long.length} characters. An option can have ${OPTION_MAX}.`;
-  if (new Set(shown).size < shown.length) return "Two options are the same.";
-  return null;
 }

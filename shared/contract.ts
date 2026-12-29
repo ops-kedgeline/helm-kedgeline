@@ -2,30 +2,37 @@
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
 export const COLS = 20; // characters per line
-export const CARD_LINES = 4; // lines on a card
+export const CARD_LINES = 4; // lines on a page of a card
+export const CARD_PAGES = 3; // longer text is cut, and kept whole for the web app
 export const ASK_LINES = 3; // lines for a question; line 4 shows the option
 export const OPTION_MAX = 11; // short, so that it reads at a glance
 
 export type Urgency = "low" | "normal" | "high";
-export type Kind = "info" | "ask";
 export type Status =
   | "queued" // waiting to be sent to the glasses now
   | "held" // waits for the next glance
   | "delivered" // shown on the glasses
-  | "answered" // asks only
+  | "answered" // questions only
   | "dismissed" // closed by the user without an answer
   | "expired" // passed expires_at with no answer
   | "dropped"; // the gate threw it away; kept in history
 
+/** Whoever puts cards on the screen. Each has a class in server/src/modules/ and a switch in FEATURES. */
+export const MODULES = ["agents", "webhooks", "todo", "helper"] as const;
+export type ModuleId = (typeof MODULES)[number];
+
+/** What a module publishes. With options it is a question, and stays open until it is answered. */
 export interface Card {
   id: string;
-  kind: Kind;
-  text: string; // what the glasses show: ASCII, already fits
+  module: ModuleId; // gets the wearer's response
+  source: string; // who is behind it: "github", "deploy-agent", ...
+  text: string; // ASCII, already fits
+  pages: string[] | null; // when the module lays out its own, such as a list. The wearer can go round them
   body: string | null; // full text, for the web app only
-  source: string; // "github", "deploy-agent", ...
+  options: string[]; // none, or 1 to 3
+  confirm: boolean; // questions: choosing has to be confirmed
+  context: unknown; // from the publisher, and given back with every response. null = none
   urgency: Urgency;
-  options: string[]; // asks: 2 or 3; info: empty
-  confirm: boolean; // asks: needs a second long press
   status: Status;
   gate_reason: string; // why the gate chose this, in plain words
   answer: number | null; // index into options
@@ -36,6 +43,39 @@ export interface Card {
   answered_at: string | null;
   expires_at: string | null;
 }
+export const isQuestion = (card: Pick<Card, "options">) => card.options.length > 0;
+
+/** What the glasses get of a card. */
+export interface ScreenCard {
+  id: string | null; // null = a note from the server, such as why nothing happened
+  pages: string[]; // each at most 8 lines of 20 characters, as they are shown
+  options: string[];
+  confirm: boolean;
+  loops: boolean; // after the last page comes the first, not the next card
+}
+
+/** A card's text as the glasses show it, page by page. The last line of a long one says 1/3. */
+export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | "options">): string[] {
+  if (pages) return pages;
+  const lines = wrap(text);
+  if (options.length || lines.length <= CARD_LINES) return [lines.join("\n")];
+  const count = Math.ceil(lines.length / CARD_LINES);
+  return Array.from({ length: count }, (_, i) => [...lines.slice(i * CARD_LINES, (i + 1) * CARD_LINES), `${i + 1}/${count}`].join("\n"));
+}
+export const toScreen = (card: Card): ScreenCard => ({
+  id: card.id, pages: pagesOf(card), options: card.options, confirm: card.confirm, loops: card.pages !== null,
+});
+
+/** What the wearer did with a card, or said with none on the screen. Goes back to whoever published the card. */
+export interface Response {
+  id: string;
+  created_at: string;
+  option: string | null; // chosen
+  text: string | null; // spoken
+  card: Pick<Card, "id" | "module" | "source" | "text" | "body"> | null; // null = something new
+  context: unknown; // the card's. For the to-do list: TodoContext
+}
+export const WORDS_MAX = 500; // characters in one go
 
 export interface Rule {
   source?: string; // exact match, case ignored
@@ -100,26 +140,28 @@ export interface InfoBarData {
 
 export type DeviceEvent = { event_id: string } & (
   | { type: "delivered"; card_id: string; battery?: number }
-  | { type: "timeout"; card_id: string } // an ask went dark unanswered
-  | { type: "later"; card_id: string } // double press on an ask
+  | { type: "timeout"; card_id: string } // a question went dark unanswered
+  | { type: "later"; card_id: string } // the wearer went past a question
   | { type: "answer"; card_id: string; option: number }
-  // What the wearer said: on the bar (neither of the two), about a card, or in the to-do list, where
-  // `todo_ids` are the items on the page they were at. None when the list is empty
-  | { type: "message"; text: string; card_id?: string; todo_ids?: string[] }
+  | { type: "said"; text: string; card_id?: string; page?: number } // no card = something new. Pages count from 0
   | { type: "status"; battery: number }
 );
 
-/** The answer to a DeviceEvent. Neither `show` nor `todos` = nothing to show for it now. */
+/** The answer to a DeviceEvent. */
 export interface EventReply {
   applied: boolean; // false for a repeat
-  show?: string; // a short note for the glasses, already in lines, such as why nothing happened
-  todos?: TodoPage[]; // bring up the to-do list. Never empty: an empty list has a page that says so
+  card?: ScreenCard; // to show right away, such as the to-do list, or why nothing happened
 }
 
 export interface Todo {
   id: string;
   text: string; // ASCII, no line breaks, fits TODO_LINES
   created_at: string;
+}
+/** What comes with a response from the to-do list. */
+export interface TodoContext {
+  todos: Pick<Todo, "id" | "text">[]; // the list when the wearer spoke
+  on: string[]; // the ids on the page they were at
 }
 /** As much of the to-do list as fits on the glasses. */
 export interface TodoPage {
@@ -152,13 +194,10 @@ export function todoPages(todos: Todo[]): TodoPage[] {
 /** Said first, it sends the rest to the agents. A placeholder until the real one is chosen. */
 export const WAKE_WORD = "helm";
 
-/** What the wearer wants when they speak on the bar. In a card or the list, everything goes to the agents. */
-export function command(text: string): { to: "agents"; text: string } | { to: "todo" } | { to: "nobody" } {
+/** What follows the wake word, or null if the text doesn't begin with it. */
+export function afterWakeWord(text: string): string | null {
   const [, first = "", rest = ""] = /^[^\p{L}\p{N}]*([\p{L}\p{N}'-]+)[\s\p{P}]*([^]*)$/u.exec(text.trim()) ?? [];
-  const word = first.toLowerCase();
-  if (word === WAKE_WORD && rest) return { to: "agents", text: rest };
-  if (/^to-?dos?$/.test(word) || (word === "to" && /^dos?\b/i.test(rest))) return { to: "todo" };
-  return { to: "nobody" };
+  return first.toLowerCase() === WAKE_WORD && rest ? rest : null;
 }
 
 /** Helm's own agent, and what it has used. Counts are as DeepSeek reports them. */
@@ -184,8 +223,8 @@ export interface LogEntry {
     | "answered" // note = the choice
     | "later" // put off on the glasses
     | "timeout" // went dark unanswered on the glasses
-    | "said" // the wearer spoke to the agents; note = the words, card = what they replied to
-    | "command" // they said a command, such as todo; note = the words
+    | "said" // the wearer spoke to whoever is behind the card, or to the agents; note = the words
+    | "command" // they opened a module, such as todo; note = the words
     | "unheard" // they said something that is no command, or is switched off; note = the words
     | "todo" // the list changed; note = "added: ..." or "done: ..."
     | "dismissed"
@@ -201,16 +240,6 @@ export interface LogEntry {
   card: Card | null; // as it is now; its body only when it arrived
   photo_id: string | null; // null once the photo is gone
 }
-
-/** What the wearer said, for the agents. */
-export interface Message {
-  id: string;
-  text: string;
-  created_at: string;
-  reply_to: { id: string; kind: Kind; text: string; body: string | null; source: string } | null; // a card or question
-  todo: { list: Todo[]; on: string[] } | null; // said in the to-do list; `on` = the items on the page they were at
-}
-export const MESSAGE_MAX = 500; // characters
 
 /** A photo for the agents: a JPEG no larger than the ones the glasses' camera takes. */
 export interface Photo {
@@ -261,10 +290,6 @@ export interface Usage {
   limit: number | null;
   cents: number | null;
 }
-
-export type Glance =
-  | { kind: "card"; card: Card } // open asks come first
-  | { kind: "empty" };
 
 /** Turn any text into the printable ASCII the glasses' font has. */
 export function toAscii(input: string): string {

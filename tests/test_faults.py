@@ -91,11 +91,11 @@ def send_and_check(server, wearer, news_may_repeat=False):
     """Three cards and three questions: each is seen once and answered once."""
     for n in range(3):
         call(f"{server.url}/v1/cards", {"text": f"News {n}", "source": "test", "urgency": "high"})
-        call(f"{server.url}/v1/asks", {"question": f"Question {n}", "options": ["Yes", "No"], "source": "test"})
+        call(f"{server.url}/v1/cards", {"text": f"Question {n}", "options": ["Yes", "No"], "source": "test"})
     cards = lambda: call(f"{server.url}/v1/cards")["cards"]
-    done = lambda: all(c["status"] == ("answered" if c["kind"] == "ask" else "delivered") for c in cards())
+    done = lambda: all(c["status"] == ("answered" if c["options"] else "delivered") for c in cards())
     assert wait_for(done, 60), [(c["text"], c["status"], c["gate_reason"]) for c in cards()]
-    assert {(c["answer"], c["answered_via"]) for c in cards() if c["kind"] == "ask"} == {(0, "glasses")}
+    assert {(c["answer"], c["answered_via"]) for c in cards() if c["options"]} == {(0, "glasses")}
     wait_for(lambda: len(set(wearer.saw)) >= 6)  # the last card may still be lit
     time.sleep(1)
     if news_may_repeat:
@@ -183,7 +183,7 @@ def test_the_server_dies_while_a_question_is_open(server):
     bridge = Bridge(server.url)
     wearer = Wearer(bridge.emulator, answers=False)
     with bridge:
-        ask = call(f"{server.url}/v1/asks", {"question": "Ship it?", "options": ["Yes", "No"], "source": "test"})
+        ask = call(f"{server.url}/v1/cards", {"text": "Ship it?", "options": ["Yes", "No"], "source": "test"})
         status = lambda: call(f"{server.url}/v1/cards/{ask['id']}")["status"]
         assert wait_for(lambda: status() == "delivered", 10)
         server.kill()

@@ -37,7 +37,7 @@ many = settings(max_examples=150, deadline=None, derandomize=True, suppress_heal
 
 def is_real(packet):
     """Random bytes can happen to be a valid message."""
-    return len(packet) >= 4 and packet[0] in (0x0A, 0x0B, 0x0C, 0x0D) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
+    return len(packet) >= 4 and packet[0] in (0x0A, 0x0C) and int.from_bytes(packet[1:3], "big") == len(packet) - 3
 
 
 def play(sequence, loses_wake):

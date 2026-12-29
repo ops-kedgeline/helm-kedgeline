@@ -5,7 +5,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import ROOT, ask, info, main_lua, page, wait_for
+from conftest import ROOT, ask, card, info, main_lua, note, page, wait_for
 
 from bridge.messages import encode_info_bar
 
@@ -38,15 +38,15 @@ def test_real_times(glasses):
     """With the numbers as they are in the file: 4 s for a card, 8 s for an ask."""
     g = glasses(CARD_S=4, ASK_S=8)
     assert main_lua() == main_lua(CARD_S=4, ASK_S=8, BAR_S=4, GLANCE_S=3, CHECK_S=0, HOLD_S=1)
-    for seq, card, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
-        g.show(seq, card)
+    for seq, shown, seconds in (1, info("Hi"), 4), (2, ask("Ship it?", "yes", "no"), 8):
+        g.show(seq, shown)
         start = time.monotonic()
         assert g.rests(timeout=seconds + 3)
         assert seconds - 0.5 < time.monotonic() - start < seconds + 2
 
 
 @pytest.mark.parametrize(
-    "name, card",
+    "name, shown",
     [
         ("card", info("Meeting moved to 3pm, room 4")),
         ("card_fullest", info(f"{W} " * 6)),
@@ -56,9 +56,9 @@ def test_real_times(glasses):
         ("ask_fullest", ask(f"{W} {W} {W}", "W" * 11, "no")),
     ],
 )
-def test_picture_of_a_card(glasses, name, card):
+def test_picture_of_a_card(glasses, name, shown):
     g = glasses(CARD_S=5, ASK_S=5)
-    g.show(1, card)
+    g.show(1, shown)
     g.save(name)
 
 
@@ -78,20 +78,22 @@ def test_picture_of_an_option_and_the_confirm_screen(glasses):
 # Text ------------------------------------------------------------------------
 
 
-def test_text_wraps_like_the_contract(glasses):
+def test_lines_are_shown_as_they_come(glasses):
     g = glasses(CARD_S=0.1, ASK_S=0.1)
     seq = 0
     for case in FIXTURES:
-        for want, card in (
-            (case["card"], info(case["ascii"])),
-            (case["ask"] + ["> ok"], ask(case["ascii"] or " ", "ok")),
+        for want, shown in (
+            (case["card"], card("\n".join(case["card"]))),
+            (case["ask"] + ["> ok"], card("\n".join(case["ask"]), options=["ok"])),
         ):
+            if not case["card"]:
+                continue  # the server refuses an empty text
             seq += 1
             g.drawn.clear()
             g.emu.clear_bluetooth_sent()
-            g.send(seq, card)  # wakes
+            g.send(seq, shown)  # wakes
             assert g.says("awake")
-            g.send(seq, card)
+            g.send(seq, shown)
             assert g.says(f"got {seq} 85")
             assert g.rests()
             assert g.drawn == want, case["input"]
@@ -154,7 +156,7 @@ def test_repeated_seq_is_shown_once(glasses):
 
 def test_malformed_packets_are_ignored(glasses):
     g = glasses(press_after=0)  # so that each one reaches the script
-    for packet in b"\x0a", b"\x0a\x00\x05\x01Hi", b"\x0a\x00\x00", b"\x0b\x00\x01\x01", b"\x0b\x00\x04\x01\x00Hi", b"\x0d\x00\x03\x01Hi", b"\x99\x00\x01\x01":
+    for packet in b"\x0a", b"\x0a\x00\x05\x01\x00Hi", b"\x0a\x00\x00", b"\x0a\x00\x01\x01", b"\x0a\x00\x02\x01\x00", b"\x0b\x00\x04\x01\x00Hi", b"\x99\x00\x01\x01":
         g.emu.inject_bluetooth_data(packet)
         assert g.rests()
     assert not any(words.startswith("got") for words in g.said)
@@ -348,8 +350,8 @@ def test_a_card_by_itself_has_the_bar_too(glasses):
 
 def test_next_goes_on_from_a_card_that_came_by_itself(glasses):
     g = glasses(CARD_S=5, ASK_S=5)
-    for seq, card in (1, info("Hi")), (2, ask("Ship it?", "yes")):
-        g.show(seq, card)
+    for seq, shown in (1, info("Hi")), (2, ask("Ship it?", "yes")):
+        g.show(seq, shown)
         g.send_info_bar(questions=seq - 1, cards=1)
         time.sleep(0.4)
         g.press()
@@ -467,7 +469,7 @@ def test_a_double_press_puts_the_bar_out(glasses):
     assert g.said == ["bar 85"]
 
 
-# The to-do list and notes ------------------------------------------------------
+# Pages and notes ------------------------------------------------------
 
 
 def test_a_full_page_as_it_comes_and_inside_the_round_display(glasses):
@@ -510,15 +512,39 @@ def test_a_press_always_asks_for_the_next_page(glasses):
     assert g.drawn == ["- Buy rope", "1/2", "- Mend the sail", "2/2"]
 
 
+def test_a_long_card_goes_on_with_its_pages_and_then_with_what_waits(glasses):
+    g = glasses(CARD_S=5, ASK_S=5, GLANCE_S=2)
+    long = card("a\nb\nc\nd\n1/2", "e\n2/2")
+    g.look(cards=1)
+    assert g.says("glance")
+    g.send(1, long)
+    assert g.draws("1/2")
+    assert g.bar == ["21:41", f"{FULL}85"], "it was the one that waited"
+    g.press()
+    assert wait_for(lambda: g.said.count("glance") == 2), "there is more"
+    g.send(2, long, page=1)
+    assert g.draws("2/2")
+    time.sleep(0.4)
+    g.press()
+    assert g.rests(timeout=1), "that was all"
+    assert g.said.count("glance") == 2
+    g.look()
+    assert g.draws("1/2"), "the last card again, from its first page"
+    time.sleep(0.4)
+    g.press()
+    assert g.rests(timeout=1), "and only that"
+    assert g.said.count("glance") == 2
+
+
 def test_pages_are_not_counted_among_the_cards_that_wait(glasses):
     g = glasses(ASK_S=5, GLANCE_S=2)
-    g.look(cards=2)
-    for seq in 1, 2:
-        assert wait_for(lambda: g.said.count("glance") == seq)
-        g.send(seq, page("- Buy rope", f"{seq}/2"))
-        assert g.draws(f"{seq}/2")
+    g.show(1, page("- Buy rope", "1/2"), cards=2)
+    for seq in 2, 3:
         g.press()
-    assert wait_for(lambda: g.said.count("glance") == 3)
+        assert g.says("glance")
+        g.emu.clear_bluetooth_sent()
+        g.send(seq, page("- Mend the sail", f"{seq}/3"))
+        assert g.draws(f"{seq}/3")
     assert g.bar == ["21:41", f"{FULL}85  {MAIL}2"]
 
 
@@ -533,7 +559,7 @@ def test_a_double_press_puts_a_page_out(glasses):
 def test_an_empty_look_after_a_note_shows_the_last_real_card(glasses):
     g = glasses()
     g.show(1, info("Hi"))
-    g.show(2, page("Agents are off"))
+    g.show(2, note("Agents are off"))
     assert g.drawn == ["Hi", "Agents are off"]
     assert g.rests()
     g.emu.clear_bluetooth_sent()
@@ -624,7 +650,7 @@ def test_after_sending_the_bar_waits_a_moment_for_a_quick_answer(glasses):
     g.press()
     assert g.says("said 7")
     assert g.bar_is("21:41", f"{FULL}85")
-    g.send(8, page("Agents are off"))
+    g.send(8, note("Agents are off"))
     assert g.draws("Agents are off")
     g.hold()
     assert g.says("talk 8")

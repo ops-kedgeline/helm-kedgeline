@@ -1,6 +1,7 @@
 // The lock that everything about cards goes through, and the one row of settings that it holds.
 import type { GateSettings, Feature, Features, InfoBarSettings } from "../../shared/contract.ts";
 import { FEATURES } from "../../shared/contract.ts";
+import { QUESTION } from "./cards.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
 
@@ -11,7 +12,14 @@ export interface State {
   last_seen_at: Date | null;
   battery: number | null;
 }
-type Work<T> = (sql: Sql, now: Date, state: State) => Promise<T>;
+/** One change, or one look: a transaction, with the time and the settings at its start. */
+export interface Turn {
+  sql: Sql;
+  now: Date;
+  state: State;
+  on: Features;
+}
+type Work<T> = (turn: Turn) => Promise<T>;
 
 /** What was switched, or else its default. A switch that no longer exists is left out. */
 export const switches = ({ features }: Pick<State, "features">): Features =>
@@ -25,10 +33,18 @@ export class Turns {
   readonly db: Db;
   readonly clock: () => Date;
   readonly changes = new Changes();
+  readonly helperReady: boolean;
 
-  constructor(db: Db, clock: () => Date) {
+  /** `helperReady`: there is a key for Helm's own agent. Without it that switch counts as off. */
+  constructor(db: Db, clock: () => Date, helperReady = false) {
     this.db = db;
     this.clock = clock;
+    this.helperReady = helperReady;
+  }
+
+  on(state: Pick<State, "features">): Features {
+    const on = switches(state);
+    return { ...on, helper: on.helper && this.helperReady };
   }
 
   /**
@@ -42,12 +58,12 @@ export class Turns {
       await sql.query(
         `with gone as (
           update cards set status = 'expired' where expires_at <= $1
-            and (status in ('queued', 'held') or (kind = 'ask' and status = 'delivered'))
+            and (status in ('queued', 'held') or (${QUESTION} and status = 'delivered'))
           returning id, expires_at)
          insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from gone`,
         [now.toISOString()],
       );
-      return work(sql, now, rows[0]);
+      return work({ sql, now, state: rows[0], on: this.on(rows[0]) });
     });
   }
 

@@ -16,13 +16,15 @@ const SCHEMA = [
   `create table if not exists cards (
     seq bigint generated always as identity primary key,
     id text not null unique,
-    kind text not null,
-    text text not null,
-    body text,
+    module text not null,
     source text not null,
-    urgency text not null,
+    text text not null,
+    pages jsonb,
+    body text,
     options jsonb not null,
     confirm boolean not null,
+    context jsonb,
+    urgency text not null,
     status text not null,
     gate_reason text not null,
     answer int,
@@ -36,7 +38,12 @@ const SCHEMA = [
     dedupe_key text,
     idempotency_key text unique
   )`,
-  `create index if not exists cards_open on cards (kind, status) where status in ('queued', 'held', 'delivered')`,
+  // Cards had a kind until December 2026. Those with options are questions. The index on it goes with it
+  "alter table cards add column if not exists module text not null default 'agents'",
+  "alter table cards add column if not exists pages jsonb",
+  "alter table cards add column if not exists context jsonb",
+  "alter table cards drop column if exists kind",
+  `create index if not exists cards_open on cards (status) where status in ('queued', 'held', 'delivered')`,
   `create index if not exists cards_created on cards (created_at)`,
   `create index if not exists cards_dedupe on cards (source, dedupe_key) where dedupe_key is not null`,
   `create table if not exists hooks (
@@ -73,16 +80,25 @@ const SCHEMA = [
     note text,
     created_at timestamptz not null
   )`,
-  // What the wearer said. An agent gets each one once
-  `create table if not exists messages (
+  // What the wearer chose and said. Until December 2026 it was only what they said, in "messages"
+  `do $$ begin
+    if to_regclass('messages') is not null and to_regclass('responses') is null then
+      alter table messages rename to responses;
+      alter table responses alter column text drop not null;
+      alter table responses drop column if exists todo_ids;
+    end if;
+  end $$`,
+  `create table if not exists responses (
     seq bigint generated always as identity primary key,
     id text not null unique,
-    text text not null,
+    text text,
     card_id text,
     created_at timestamptz not null,
     read_at timestamptz
   )`,
-  "alter table messages add column if not exists todo_ids text[]", // said in the to-do list, at these items. Some may be gone
+  "alter table responses add column if not exists option text",
+  "alter table responses add column if not exists context jsonb",
+  "alter table responses add column if not exists source text", // the agent it is for; null = whoever listens
   `create table if not exists todos (
     seq bigint generated always as identity primary key,
     id text not null unique,

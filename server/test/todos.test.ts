@@ -69,15 +69,25 @@ test("answers 403 while switched off, keeps the items, and is not for the bridge
   assert.equal((await t.device("GET", "/v1/todos")).status, 401);
 });
 
-test("a database from before gets the new tables, and its messages are still heard", async () => {
+test("a database from before December 2026 is brought up to date, and its messages are still heard", async () => {
   const t = await setup();
+  const [ask, card] = [await t.ask(), await t.card()];
   await t.say("helm hello");
-  await t.db.query("alter table messages drop column todo_ids");
-  await t.db.query("drop table todos");
-  await t.db.query("drop table usage");
+  await t.event({ type: "said", text: "Why?", card_id: card.id });
+  for (const statement of [
+    "alter table responses drop column option, drop column context, drop column source, add column todo_ids jsonb",
+    "alter table responses rename to messages",
+    "drop index cards_open",
+    "alter table cards drop column module, drop column pages, drop column context, add column kind text",
+    "update cards set kind = case when options = '[]' then 'info' else 'ask' end",
+    "alter table cards alter column kind set not null",
+    "drop table todos",
+    "drop table usage",
+  ]) await t.db.query(statement);
   for (let i = 0; i < 2; i++) await prepare(t.db);
-  const { message } = (await t.api("GET", "/v1/messages/next")).body;
-  assert.deepEqual([message.text, message.todo], ["hello", null]);
+  assert.deepEqual([await t.heard(), await t.heard()].map((r) => [r!.text, r!.option, r!.card?.id ?? null]), [["hello", null, null], ["Why?", null, card.id]]);
+  assert.equal((await t.read(ask.id)).module, "agents");
+  assert.deepEqual((await t.event({ type: "answer", card_id: ask.id, option: 0 })).body, { applied: true });
   await t.flip("todo", true);
   assert.deepEqual(await texts(t, { add: ["Milk"] }), ["Milk"]);
   assert.equal((await t.api("GET", "/v1/helper")).body.today.calls, 0);

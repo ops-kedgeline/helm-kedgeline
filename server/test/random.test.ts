@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
-import type { Card } from "../../shared/contract.ts";
+import { type Card, isQuestion } from "../../shared/contract.ts";
 import { HOUR, MINUTE, SECOND, setup } from "./helper.ts";
 
 const CAP = 3;
@@ -34,7 +34,7 @@ const step = fc.oneof(
   },
 ) as fc.Arbitrary<any>;
 
-const open = (card: Card) => card.status === "queued" || card.status === "held" || (card.kind === "ask" && card.status === "delivered");
+const open = (card: Card) => card.status === "queued" || card.status === "held" || (isQuestion(card) && card.status === "delivered");
 const seen = { answers: 0, looks: 0, refusedByCap: 0, repeats: 0 };
 
 async function play(steps: any[]) {
@@ -60,8 +60,8 @@ async function play(steps: any[]) {
     else if (what === "show") {
       const card = await t.next();
       const queued = (await t.api("GET", "/v1/cards?status=queued&limit=100")).body.cards as Card[];
-      assert.equal(card?.status, queued.length > 0 ? "queued" : undefined, "the bridge gets a queued card if there is one");
-      if (queued.some((c) => c.kind === "ask")) assert.equal(card!.kind, "ask", "questions come first");
+      assert.equal(queued.some(({ id }) => id === card?.id), queued.length > 0, "the bridge gets a queued card if there is one");
+      if (queued.some(isQuestion)) assert.ok(isQuestion(card!), "questions come first");
       if (card) {
         const event = { event_id: `show-${events.length}`, type: "delivered", card_id: card.id };
         events.push(event);
@@ -81,10 +81,10 @@ async function play(steps: any[]) {
       const id = `glance-${glances.length}`;
       const reply = await t.glance(id);
       glances.push({ id, reply });
-      if (reply.kind === "card" && reply.card.kind === "info") seen.looks++;
-      const waiting = cards().filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
-      if (reply.kind === "card") assert.ok(reply.card.kind === "ask" || !waiting.some((c) => c.kind === "ask" && c.expires_at === null), "questions come first");
-      if (reply.kind === "empty") assert.ok(waiting.every((c) => c.expires_at !== null), "news was kept from the wearer");
+      if (reply && !isQuestion(reply)) seen.looks++;
+      const waiting = cards().filter((c) => c.status === "held" || (isQuestion(c) && c.status === "delivered"));
+      if (reply) assert.ok(isQuestion(reply) || !waiting.some((c) => isQuestion(c) && c.expires_at === null), "questions come first");
+      if (!reply) assert.ok(waiting.every((c) => c.expires_at !== null), "news was kept from the wearer");
     } else if (what === "glance again" && glances.length > 0) {
       const earlier = glances[n % glances.length];
       assert.deepEqual(await t.glance(earlier.id), earlier.reply, "a retried glance gets the same reply");
@@ -101,8 +101,8 @@ async function play(steps: any[]) {
     for (const id of before.keys()) assert.ok(after.has(id), "cards are never deleted");
     for (const card of after.values()) {
       const old = before.get(card.id);
-      if (card.kind === "ask") assert.notEqual(card.status, "dropped", "questions are never dropped");
-      if (card.status === "answered") assert.ok(card.kind === "ask" && card.options[card.answer!] !== undefined && card.answered_via);
+      if (isQuestion(card)) assert.notEqual(card.status, "dropped", "questions are never dropped");
+      if (card.status === "answered") assert.ok(card.options[card.answer!] !== undefined && card.answered_via);
       else assert.equal(card.answer, null, "an answer needs the status answered");
       if (card.status === "answered" && old?.status !== "answered") {
         assert.equal(card.id, answering, "only an answer makes a card answered");
@@ -110,7 +110,7 @@ async function play(steps: any[]) {
         assert.equal(card.answer, s.option);
         seen.answers++;
       }
-      if (old && old.kind === "ask" && !open(old)) {
+      if (old && isQuestion(old) && !open(old)) {
         // A question that expired unanswered may still be put away in the inbox
         const allowed = what === "dismiss" && old.status !== "answered" ? { ...old, status: card.status } : old;
         assert.deepEqual(card, allowed, "a closed question does not change");
@@ -118,7 +118,7 @@ async function play(steps: any[]) {
       if (open(card) && card.expires_at) assert.ok(Date.parse(card.expires_at) > Date.parse("2026-01-15T12:00:00Z") + now, "still open after it expired");
     }
     if (created && !before.has(created.id)) {
-      const urgentAsk = created.kind === "ask" && created.urgency === "high";
+      const urgentAsk = isQuestion(created) && created.urgency === "high";
       const recent = letThrough.filter((at) => at > now - HOUR).length;
       if (created.status === "queued" && !urgentAsk) assert.ok(recent < CAP, "more cards an hour than the cap allows");
       if (created.gate_reason.startsWith("held: already")) seen.refusedByCap++;

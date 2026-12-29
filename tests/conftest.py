@@ -1,6 +1,7 @@
 """The glasses as the tests see them: the emulator running device/main.lua."""
 import json
 import re
+import textwrap
 import threading
 import time
 from pathlib import Path
@@ -48,17 +49,33 @@ def main_lua(**constants):
     return lua
 
 
+def fit(text, lines):
+    """As the server wraps and cuts it."""
+    wrapped = [line for part in text.split("\n") for line in textwrap.wrap(part, 20)]
+    return "\n".join(wrapped if len(wrapped) <= lines else [*wrapped[:lines - 1], wrapped[lines - 1][:18] + ".."])
+
+
+def card(*pages, id="c", options=(), confirm=False, loops=False):
+    """What the server sends of a card, in the contract a ScreenCard."""
+    return {"id": id, "pages": list(pages), "options": list(options), "confirm": confirm, "loops": loops}
+
+
 def info(text):
-    return {"kind": "info", "text": text}
+    return card(fit(text, 4))
 
 
 def page(*lines):
-    """Of the to-do list, or a note."""
-    return {"kind": "page", "text": "\n".join(lines)}
+    """Of a list that goes round, such as the to-dos."""
+    return card("\n".join(lines), loops=True)
+
+
+def note(text):
+    """From the server itself, such as why nothing happened."""
+    return card(text, id=None)
 
 
 def ask(text, *options, confirm=False):
-    return {"kind": "ask", "text": text, "options": options, "confirm": confirm}
+    return card(fit(text, 3), options=options, confirm=confirm)
 
 
 def info_bar(questions=0, cards=0, utc=1798148490, offset_min=0, talk=True, controls=CONTROLS, **show):
@@ -154,8 +171,8 @@ class Glasses:
     def says(self, words, timeout=5):
         return wait_for(lambda: words in self.said, timeout)
 
-    def send(self, seq, card):
-        self.emu.inject_bluetooth_data(encode(seq, card))
+    def send(self, seq, card, page=0):
+        self.emu.inject_bluetooth_data(encode(seq, card, page))
 
     def show(self, seq, card, **bar):
         """What the phone does: send, and send again if Halo says "awake". Then the info bar follows."""

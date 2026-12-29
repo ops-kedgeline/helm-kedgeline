@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { HelmClient } from "../../mcp/src/client.ts";
 import { createHelmMcpServer } from "../../mcp/src/server.ts";
-import { CARD_LINES, fit, toAscii, type Card, type Status, type Todo } from "../../shared/contract.ts";
+import { CARD_LINES, CARD_PAGES, fit, isQuestion, toAscii, type Card, type Status, type Todo } from "../../shared/contract.ts";
 import type { Tool } from "../src/agent.ts";
 
 export type Wearer =
@@ -24,9 +24,9 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
   const checks = new Map<string, number>();
   let todos: Todo[] = [];
 
-  const add = (kind: Card["kind"], text: string, input: any, status: Status): Card => {
+  const add = (text: string, input: any, status: Status): Card => {
     const card: Card = {
-      id: `c${cards.length + 1}`, kind, text, body: input.body ?? null, source: input.source,
+      id: `c${cards.length + 1}`, module: "agents", source: input.source, text, pages: null, body: input.body ?? null, context: null,
       urgency: input.urgency ?? "normal", options: input.options ?? [], confirm: input.confirm ?? false,
       status, gate_reason: status === "held" ? "held: not urgent" : status === "dropped" ? "dropped: rule 1" : "now: a question",
       answer: null, answered_via: null, repeats: 0, created_at: new Date().toISOString(),
@@ -39,7 +39,7 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
   const settle = (card: Card): Card => {
     const seen = checks.get(card.id) ?? 0;
     checks.set(card.id, seen + 1);
-    if (card.kind === "info" || card.status !== "queued") return card;
+    if (!isQuestion(card) || card.status !== "queued") return card;
     if (wearer.does === "dismiss") card.status = "dismissed";
     if (wearer.does === "answer" && seen >= (wearer.afterChecks ?? 0)) {
       Object.assign(card, { status: "answered", answer: Math.min(wearer.option, card.options.length - 1), answered_via: "glasses" });
@@ -49,20 +49,20 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
 
   const helm: HelmClient = {
     async createCard(input) {
+      if (input.options?.length) {
+        const asked = input.idempotency_key && keys.get(input.idempotency_key);
+        if (asked) return settle(asked);
+        const card = add(input.text, input, "queued");
+        if (input.idempotency_key) keys.set(input.idempotency_key, card);
+        return settle(card);
+      }
       const key = input.dedupe_key && `card/${input.source}/${input.dedupe_key}`;
-      const text = fit(toAscii(input.text), CARD_LINES).join("\n");
+      const text = fit(toAscii(input.text), CARD_LINES * CARD_PAGES).join("\n");
       const old = key && keys.get(key);
       if (old) return Object.assign(old, { text, repeats: old.repeats + 1 });
-      const card = add("info", text, input, input.urgency === "high" && cardStatus === "held" ? "queued" : cardStatus);
+      const card = add(text, input, input.urgency === "high" && cardStatus === "held" ? "queued" : cardStatus);
       if (key) keys.set(key, card);
       return card;
-    },
-    async createAsk(input) {
-      const old = input.idempotency_key && keys.get(input.idempotency_key);
-      if (old) return settle(old);
-      const card = add("ask", input.question, input, "queued");
-      if (input.idempotency_key) keys.set(input.idempotency_key, card);
-      return settle(card);
     },
     async getCard(id) {
       const card = cards.find((c) => c.id === id);
@@ -79,8 +79,8 @@ export async function createWorld(wearer: Wearer, cardStatus: Status = "held"): 
     async getPhoto() {
       throw new Error("The wearer has not sent a photo.");
     },
-    async nextMessage() {
-      return { message: null };
+    async nextResponse() {
+      return { response: null };
     },
     async todos({ add = [], remove = [] } = {}) {
       const created_at = new Date().toISOString();

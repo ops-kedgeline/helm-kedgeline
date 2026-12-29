@@ -4,7 +4,7 @@ import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import { ASK_LINES, CARD_LINES, ICON, type InfoBarData, barParts, fit, inWords, toAscii, wrap } from "../../shared/contract.ts";
 import fixtures from "../../shared/fixtures/wrap.json";
-import { SIZE, askLines, cardLines, confirmLines, lightScore, linesNeeded, optionsProblem, render, replacedCount } from "../src/render.ts";
+import { SIZE, confirmLines, lightScore, render } from "../src/render.ts";
 import drawn from "../../shared/fixtures/info-bar.json";
 import cases from "./reference/cases.json";
 
@@ -24,6 +24,7 @@ function picture(pixels: Uint8Array): { left: number; top: number; rows: string[
   return { left, top, rows };
 }
 
+const WIDEST = fit("W".repeat(80), CARD_LINES);
 const LETTER_L = [...Array(8).fill("#....."), "######"];
 
 describe("text", () => {
@@ -32,22 +33,6 @@ describe("text", () => {
     expect(wrap(ascii)).toEqual(wrapped);
     expect(fit(ascii, CARD_LINES)).toEqual(card);
     expect(fit(ascii, ASK_LINES)).toEqual(ask);
-    expect(cardLines(input)).toEqual(card);
-    expect(askLines(input, "Yes")).toEqual([...ask, "> Yes"]);
-    expect(linesNeeded(input)).toBe(wrapped.length);
-  });
-
-  it("counts characters the font lacks, but not real question marks", () => {
-    expect(replacedCount("Ship it?")).toBe(0);
-    expect(replacedCount("Café “done” 🚀?")).toBe(1);
-  });
-
-  it("finds bad options", () => {
-    expect(optionsProblem(["Yes", "No"])).toBeNull();
-    expect(optionsProblem(["exactly11ch", "No"])).toBeNull();
-    expect(optionsProblem(["twelve chars", "No"])).toContain("12 characters");
-    expect(optionsProblem(["Yes", " "])).toBe("Fill in every option.");
-    expect(optionsProblem(["Yes", "Yes "])).toBe("Two options are the same.");
   });
 });
 
@@ -77,7 +62,7 @@ it("writes the bar as the glasses do", () => {
 it("lights few dots: every stroke is one wide, and the 0 is empty", () => {
   const zero = picture(render([], ["0"])).rows;
   expect(zero).toEqual([".####.", ...Array(5).fill("#....#"), ".####."]);
-  expect(lightScore(render(cardLines("Call the dentist about Tuesday")))).toBeLessThan(0.0025); // 0.0038 with bold letters
+  expect(lightScore(render(wrap("Call the dentist about Tuesday")))).toBeLessThan(0.0025); // 0.0038 with bold letters
 });
 
 it("keeps the bar inside the round display, and cards out of the bar", () => {
@@ -89,18 +74,18 @@ it("keeps the bar inside the round display, and cards out of the bar", () => {
   const outside = (lines: string[], bar: string[]) => [...render(lines, bar)].filter((lit, i) => lit && Math.hypot((i % SIZE) - 127.5, Math.floor(i / SIZE) - 127.5) > 113);
   const widest = ["23:59", `${ICON.battery}100  ${ICON.mail}9+`];
   expect(outside([], widest)).toEqual([]);
-  expect(outside(cardLines("W".repeat(80)), [])).toEqual([]);
+  expect(outside(WIDEST, [])).toEqual([]);
   expect(rows([], widest)[1]).toBeLessThan(42);
-  expect(rows(cardLines("W".repeat(80)), [])[0]).toBeGreaterThan(42);
+  expect(rows(WIDEST, [])[0]).toBeGreaterThan(42);
 });
 
 describe("against device/main.lua in the emulator", () => {
   it.each(cases)("$name", (reference) => {
-    const { name, text = "", options = [], press, bar } = reference as { name: string; text?: string; options?: string[]; press?: string; bar?: number };
+    const { name, lines: text = [], options = [], press, bar } = reference as { name: string; lines?: string[]; options?: string[]; press?: string; bar?: number };
     const lines = bar !== undefined ? []
-      : options.length === 0 ? cardLines(text)
+      : options.length === 0 ? text
       : press === "long" ? confirmLines(options[0])
-      : askLines(text, options[press === "single" ? 1 : 0]);
+      : [...text, `> ${options[press === "single" ? 1 : 0]}`];
     const png = PNG.sync.read(readFileSync(new URL(`./reference/${name}.png`, import.meta.url)));
     expect([png.width, png.height]).toEqual([SIZE, SIZE]);
     const mine = render(lines, bar !== undefined ? bars[bar].bar : ["--:--", `${ICON.battery}85`]);

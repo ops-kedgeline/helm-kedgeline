@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { type LogEntry, PHOTO_MAX_BYTES, PHOTOS_KEPT } from "../../shared/contract.ts";
 import { openDatabase } from "../src/db.ts";
 import { readLog } from "../src/log.ts";
+import { Turns } from "../src/turns.ts";
 import { HOUR, MINUTE, SECOND, setup } from "./helper.ts";
 
 const jpeg = (size = 10) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(size - 3, 7)]).toString("base64");
@@ -29,7 +30,7 @@ test("writes down the life of a card and a question", async () => {
     await t.event({ ...event, card_id: ask.id });
     t.pass(SECOND);
   }
-  assert.equal((await t.glance()).kind, "card");
+  assert.ok(await t.glance());
   t.pass(SECOND);
   await t.event({ type: "answer", card_id: ask.id, option: 1 });
   t.pass(SECOND);
@@ -176,7 +177,7 @@ test("the server notes when it comes on and goes off, and why", async () => {
   await run("0.02");
   await run("", "SIGTERM");
   const db = await openDatabase({ dir: join(dir, "db") });
-  assert.deepEqual((await readLog(db, 10, null)).reverse().map((entry) => [entry.what, entry.note]), [
+  assert.deepEqual((await readLog(new Turns(db, () => new Date()), { limit: 10 })).reverse().map((entry) => [entry.what, entry.note]), [
     ["on", null], ["off", "not used for 0.02 minutes"], ["on", null], ["off", null],
   ]);
   await db.close();

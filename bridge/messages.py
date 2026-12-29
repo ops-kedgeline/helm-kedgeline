@@ -1,6 +1,7 @@
 """The bytes exchanged with the glasses."""
 
-CARD, ASK, INFO_BAR, PAGE, EVENT = 0x0A, 0x0B, 0x0C, 0x0D, 0x20
+CARD, INFO_BAR, EVENT = 0x0A, 0x0C, 0x20
+CONFIRM, MORE, KEEP = 1, 2, 4  # flags of a card
 INFO_BAR_FLAGS = {"time": 1, "talk": 2, "battery": 4, "waiting": 8, "hours24": 16, "chime": 32}
 INPUTS = ("press", "hold", "double_press", "tap", "double_tap", "triple_tap")  # both as in shared/contract.ts
 MOVES = ("none", "next", "speak", "back")
@@ -8,14 +9,20 @@ SEPARATOR = b"\x1f"
 ARGUMENTS = {"awake": 0, "bar": 1, "glance": 0, "got": 2, "answer": 2, "later": 1, "timeout": 1, "talk": 1, "said": 1, "hush": 1}
 
 
-def encode(seq: int, card: dict) -> bytes:
-    """A card, or a page of ready lines, as one packet. The server already fits text to the screen; the cuts
+def encode(seq: int, card: dict, page: int = 0) -> bytes:
+    """One page of a ScreenCard as one packet. The server already fits text to the screen; the cuts
     here only make sure that nothing can go over the 200 bytes of a packet."""
-    if card["kind"] == "ask":
-        parts = [_ascii(card["text"], 120), *(_ascii(o, 11) for o in card["options"][:3])]
-        payload = bytes([seq, 1 if card["confirm"] else 0]) + SEPARATOR.join(parts)
-        return _packet(ASK, payload)
-    return _packet(PAGE if card["kind"] == "page" else CARD, bytes([seq]) + _ascii(card["text"], 190))
+    options = [_ascii(option, 11) for option in card["options"][:3]]
+    text = _ascii(card["pages"][page], 120 if options else 190)
+    flags = CONFIRM * card["confirm"] + MORE * has_more(card, page)
+    if card["id"] and page == 0 and not options and not card["loops"]:
+        flags += KEEP
+    return _packet(CARD, bytes([seq, flags]) + SEPARATOR.join([text, *options]))
+
+
+def has_more(card: dict, page: int) -> bool:
+    """Next stays in this card."""
+    return card["loops"] or page + 1 < len(card["pages"])
 
 
 def encode_info_bar(info_bar: dict) -> bytes:

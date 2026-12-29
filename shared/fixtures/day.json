@@ -6,13 +6,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Ship build 42?",
+     "pages": [
+      "Ship build 42?"
+     ],
      "options": [
       "Ship",
       "Wait"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -22,34 +24,44 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -58,10 +70,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Site is down: 502 from checkout",
+     "pages": [
+      "Site is down: 502\nfrom checkout"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -71,40 +85,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -113,14 +139,16 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -130,46 +158,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -178,10 +220,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Build failed on main",
+     "pages": [
+      "Build failed on main"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -191,13 +235,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Retry the failed test?",
+     "pages": [
+      "Retry the failed\ntest?"
+     ],
      "options": [
       "Retry",
       "Skip"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "single, long"
@@ -207,40 +253,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -249,40 +307,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -291,13 +361,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Delete 14 old branches?",
+     "pages": [
+      "Delete 14 old\nbranches?"
+     ],
      "options": [
       "Delete",
       "Keep"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -307,46 +379,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -355,10 +441,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Meeting moved to 3pm, room 4",
+     "pages": [
+      "Meeting moved to\n3pm, room 4"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -368,13 +456,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Ship build 42?",
+     "pages": [
+      "Ship build 42?"
+     ],
      "options": [
       "Ship",
       "Wait"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -384,49 +474,63 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Ship build 42?",
+     "pages": [
+      "Ship build 42?"
+     ],
      "options": [
       "Ship",
       "Wait"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -435,46 +539,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -483,14 +601,16 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -500,10 +620,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Card payment was refused",
+     "pages": [
+      "Card payment was\nrefused"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -513,40 +635,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -555,13 +689,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Retry the failed test?",
+     "pages": [
+      "Retry the failed\ntest?"
+     ],
      "options": [
       "Retry",
       "Skip"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -571,46 +707,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -619,10 +769,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Site is down: 502 from checkout",
+     "pages": [
+      "Site is down: 502\nfrom checkout"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -632,13 +784,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Delete 14 old branches?",
+     "pages": [
+      "Delete 14 old\nbranches?"
+     ],
      "options": [
       "Delete",
       "Keep"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "single, long"
@@ -648,40 +802,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -690,40 +856,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -732,13 +910,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Ship build 42?",
+     "pages": [
+      "Ship build 42?"
+     ],
      "options": [
       "Ship",
       "Wait"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -748,46 +928,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -796,10 +990,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Build failed on main",
+     "pages": [
+      "Build failed on main"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -809,14 +1005,16 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -826,50 +1024,64 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -878,56 +1090,72 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -936,13 +1164,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Retry the failed test?",
+     "pages": [
+      "Retry the failed\ntest?"
+     ],
      "options": [
       "Retry",
       "Skip"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -952,10 +1182,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Meeting moved to 3pm, room 4",
+     "pages": [
+      "Meeting moved to\n3pm, room 4"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -965,40 +1197,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -1007,13 +1251,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Delete 14 old branches?",
+     "pages": [
+      "Delete 14 old\nbranches?"
+     ],
      "options": [
       "Delete",
       "Keep"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -1023,46 +1269,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -1071,40 +1331,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -1113,13 +1385,15 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Ship build 42?",
+     "pages": [
+      "Ship build 42?"
+     ],
      "options": [
       "Ship",
       "Wait"
      ],
-     "confirm": true
+     "confirm": true,
+     "loops": false
     }
    ],
    "wearer": "single, long"
@@ -1129,10 +1403,12 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "info",
-     "text": "Card payment was refused",
+     "pages": [
+      "Card payment was\nrefused"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "nothing"
@@ -1142,40 +1418,52 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -1184,14 +1472,16 @@
    "why": "sent",
    "cards": [
     {
-     "kind": "ask",
-     "text": "Reply to Ana: yes to Friday?",
+     "pages": [
+      "Reply to Ana: yes to\nFriday?"
+     ],
      "options": [
       "Yes",
       "No",
       "Later"
      ],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ],
    "wearer": "long"
@@ -1201,46 +1491,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Backup finished in 4m 12s",
+     "pages": [
+      "Backup finished in\n4m 12s"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "New signup: Kim",
+     "pages": [
+      "New signup: Kim"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   },
@@ -1249,46 +1553,60 @@
    "why": "glance",
    "cards": [
     {
-     "kind": "info",
-     "text": "Site is down: 502 from checkout",
+     "pages": [
+      "Site is down: 502\nfrom checkout"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Rain from 4pm",
+     "pages": [
+      "Rain from 4pm"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Invoice 881 was paid",
+     "pages": [
+      "Invoice 881 was paid"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "PR 12 merged",
+     "pages": [
+      "PR 12 merged"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Ana replied in #design",
+     "pages": [
+      "Ana replied in\n#design"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Build 42 passed",
+     "pages": [
+      "Build 42 passed"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     },
     {
-     "kind": "info",
-     "text": "Tests are green again",
+     "pages": [
+      "Tests are green\nagain"
+     ],
      "options": [],
-     "confirm": false
+     "confirm": false,
+     "loops": false
     }
    ]
   }

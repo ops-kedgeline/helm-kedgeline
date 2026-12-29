@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { wrap } from "../../shared/contract.ts";
+import { CARD_LINES, CARD_PAGES, wrap } from "../../shared/contract.ts";
 import { createApp } from "../src/app.ts";
 import type { Db } from "../src/db.ts";
 import { API, DEVICE, MINUTE, SECOND, setup, WEB } from "./helper.ts";
@@ -10,9 +10,9 @@ test("card text is made to fit, and the full text is kept", async () => {
   const short = await t.card({ text: "  Caf\u00e9   is open \n\n now " });
   assert.deepEqual([short.text, short.body], ["Cafe is open\nnow", null]);
 
-  const long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
+  const long = "one two three four five six seven eight nine ten ".repeat(6).trim();
   const cut = await t.card({ text: long });
-  assert.equal(wrap(cut.text).length, 4);
+  assert.equal(wrap(cut.text).length, CARD_LINES * CARD_PAGES);
   assert.match(cut.text, /\.\.$/);
   assert.equal(cut.body, long);
   assert.equal((await t.card({ text: long, body: "mine" })).body, `${long}\n\nmine`);
@@ -34,10 +34,13 @@ test("bad input gets a plain error", async () => {
   assert.equal((await t.api("POST", "/v1/cards", { text: " \n ", source: "s" })).status, 422);
   assert.equal((await t.api("POST", "/v1/cards", { text: "x" })).status, 422);
   const ask = (fields: object) =>
-    t.api("POST", "/v1/asks", { question: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
+    t.api("POST", "/v1/cards", { text: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
   for (const bad of [
-    { question: "This question is far too long for the glasses, which have room for only three lines of twenty" },
-    { options: ["Yes"] },
+    { text: "This question is far too long for the glasses, which have room for only three lines of twenty" },
+    { options: ["Yes", 5] },
+    { options: [], confirm: true },
+    { dedupe_key: "k" },
+    { context: "x".repeat(4000) },
     { options: ["1", "2", "3", "4"] },
     { options: ["Yes", "Yes"] },
     { options: ["Yes", " "] },
@@ -45,6 +48,7 @@ test("bad input gets a plain error", async () => {
   ])
     assert.equal((await ask(bad)).status, 422, JSON.stringify(bad));
   assert.equal((await ask({ options: ["Yes", "11 chars ok"] })).status, 201);
+  assert.equal((await ask({ options: ["OK"] })).status, 201, "one option is enough, such as OK");
 
   assert.equal((await t.api("GET", "/v1/cards?limit=lots")).status, 400);
   assert.equal((await t.api("GET", "/v1/cards/nope")).status, 404);
@@ -61,16 +65,18 @@ test("cards are listed newest first, with filters and pages", async () => {
   const list = async (query: string) =>
     (await t.api("GET", `/v1/cards${query}`)).body.cards.map((c: { id: string }) => c.id);
   assert.deepEqual(await list(""), [ask.id, ...ids]);
-  assert.deepEqual(await list("?kind=ask"), [ask.id]);
+  assert.deepEqual(await list("?questions=true"), [ask.id]);
+  assert.deepEqual(await list("?questions=false&limit=1"), ids.slice(0, 1));
+  assert.equal((await t.api("GET", "/v1/cards?questions=maybe")).status, 400);
   assert.deepEqual(await list("?status=held&limit=2"), ids.slice(0, 2));
   assert.deepEqual(await list(`?status=held&limit=2&before=${ids[1]}`), ids.slice(2, 4));
   assert.equal((await t.api("GET", `/v1/cards?before=${crypto.randomUUID()}`)).status, 404);
 });
 
-test("the same idempotency key makes one ask", async () => {
+test("the same idempotency key makes one question", async () => {
   const t = await setup();
   const post = () =>
-    t.api("POST", "/v1/asks", { question: "Go?", options: ["Yes", "No"], source: "s", idempotency_key: "k" });
+    t.api("POST", "/v1/cards", { text: "Go?", options: ["Yes", "No"], source: "s", idempotency_key: "k" });
   const results = await Promise.all(Array.from({ length: 10 }, post));
   assert.equal(new Set(results.map((r) => r.body.id)).size, 1);
   assert.deepEqual(results.map((r) => r.status).sort(), [...Array(9).fill(200), 201]);
@@ -174,10 +180,10 @@ test("webhooks: secrets, templates and fallbacks", async () => {
   const proto = await create({ name: "p", template: "{{constructor.name}}{{__proto__}}" });
   assert.equal(await textOf(proto.path, {}), "p: new event");
 
-  const sent = await send(plain.path, '{"text": "hi", "kind": "ask", "options": ["a", "b"], "urgency": "high"}');
+  const sent = await send(plain.path, '{"text": "hi", "options": ["a", "b"], "urgency": "high"}');
   assert.deepEqual([sent.status, sent.body.status], [202, "held"]);
   const card = await t.read(sent.body.id);
-  assert.deepEqual([card.kind, card.source, card.urgency], ["info", "ci", "normal"]);
+  assert.deepEqual([card.module, card.options, card.source, card.urgency], ["webhooks", [], "ci", "normal"]);
 
   const secret = plain.path.split("/")[3];
   for (const path of [`/hooks/${plain.id}/wrong`, `/hooks/${hook.id}/${secret}`, `/hooks/nope/${secret}`])

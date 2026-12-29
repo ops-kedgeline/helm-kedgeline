@@ -44,7 +44,7 @@ def live_through(day, motion_every_s=MINUTE, **constants):
         number = next(numbers) % 255 + 1
         if not asked_for:
             by_itself.add(number)
-        glasses.send(encode(number, card))
+        glasses.send(encode(number, {"id": "c"} | card))
         kinds = [] if wearer == "nothing" else wearer.split(", ")
         if kinds and card["confirm"] and kinds[-1] == "long":
             kinds.append("long")
@@ -55,7 +55,7 @@ def live_through(day, motion_every_s=MINUTE, **constants):
         """The first press lights the bar. When something waits, the wearer goes through all of it."""
         if words[0] == "bar" or words[0] == "got" and words[1] in by_itself:
             by_itself.discard(words[1])
-            asks = sum(card["kind"] == "ask" for card in waiting)
+            asks = sum(bool(card["options"]) for card in waiting)
             glasses.after(REPLY_S, lambda: glasses.send(encode_info_bar(info_bar(asks, len(waiting) - asks, utc=round(MORNING + glasses.now)))))
             if words[0] == "bar" and waiting:
                 glasses.after(READ_S, lambda: glasses.press("single"))

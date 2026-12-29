@@ -14,9 +14,9 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
 - **Anything can send a card.** Your own scripts and services can, with one request to the API.
-- **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button.
+- **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button. A long message comes in pages.
 - **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
-- **It keeps the half hours.** The time also lights up by itself for 10 seconds at every full and half hour. You can switch that off.
+- **It keeps the half hours.** The same bar also lights up by itself for 5 seconds at every full and half hour. You can switch that off.
 - **You choose the controls.** Press, hold, press twice, or tap the frame once, twice or three times. Decide in the web app what each one does. Taps start switched off.
 - **You can talk back.** Hold the button and say "helm" and then your message, or hold it on a card to reply to that card. For now you type what you would say; the microphone comes later.
 - **It keeps your to-dos.** Hold the button and say "todo", and your list lights up. Press to scroll when it is long. Hold the button there to have your agent add something or cross it off.
@@ -35,6 +35,8 @@ agents, webhooks  →  server  →  bridge  →  glasses
 ```
 
 The server collects cards and decides which ones may light up. The bridge carries them to the glasses, and your answer back. For now the bridge runs on your computer, with the emulated glasses. Real glasses and an iPhone app come next.
+
+Everything that shows up on the glasses is a card: a few lines of text, and options if there is something to choose. The to-do list, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
 
 ## Try it
 
@@ -89,6 +91,19 @@ claude mcp add --transport http helm http://localhost:8787/mcp --header "Authori
 
 Then ask Claude to check something with you on your glasses, to look at your latest photo, or to listen for your messages and answer them. It hears you only while it is listening. Other MCP clients can use the same address and header.
 
+## Send a card yourself
+
+```sh
+curl http://localhost:8787/v1/cards -H "Authorization: Bearer dev-api" -H "Content-Type: application/json" \
+  -d '{"source": "my-script", "text": "Build 42 passed. Ship it?", "options": ["Ship it", "Wait"], "context": {"build": 42}}'
+```
+
+Leave out `options` for a plain message. Add `"urgency": "high"` to light it up right away. Your answer comes back with the same `context`:
+
+```sh
+curl "http://localhost:8787/v1/responses/next?source=my-script&wait=25" -H "Authorization: Bearer dev-api"
+```
+
 ## Host it
 
 The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Postgres.
@@ -101,7 +116,7 @@ The web app runs on Vercel, the server on Fly.io, and the data lives in Neon Pos
 
 | Folder | What's in it |
 |---|---|
-| `server/` | The API, the rules and the webhooks (TypeScript, Hono, Postgres) |
+| `server/` | The screen, its modules and the API (TypeScript, Hono, Postgres) |
 | `web/` | The web app (React, Vite) |
 | `mcp/` | The tools agents use |
 | `bridge/` | The link between the server and the glasses (Python) |

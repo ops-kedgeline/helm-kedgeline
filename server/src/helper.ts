@@ -1,11 +1,11 @@
 // Helm's own agent: one request to the cheapest model for one message, and one card back.
 import { z } from "zod";
-import { CARD_LINES, COLS, type Helper, HELPER_TOKENS_A_DAY, type Message, type Todo, TODO_MAX } from "../../shared/contract.ts";
+import { CARD_LINES, COLS, type Helper, HELPER_TOKENS_A_DAY, type Response, type Todo, type TodoContext, TODO_MAX } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 export interface HelperStore {
-  claim(): Promise<Message | null>; // the oldest unread message, marked read; null unless switched on
-  say(text: string): Promise<unknown>; // shows a card, cut to 4 lines of 20 characters
+  claim(): Promise<Response | null>; // the oldest response nobody had, and now it has; null unless switched on
+  say(text: string): Promise<unknown>; // shows a card
   todos(change: { add?: string[]; remove?: string[] }): Promise<Todo[]>; // throws when a text is refused
   todosOn(): Promise<boolean>;
   used(): Promise<Pick<Helper, "today" | "month">>;
@@ -66,7 +66,7 @@ export function createHelper({ key, store, fetch = globalThis.fetch }: { key: st
     return response.json();
   }
 
-  async function ask(message: Message): Promise<z.output<typeof Reply>> {
+  async function ask(message: Response): Promise<z.output<typeof Reply>> {
     const { usage, choices } = Completion.parse(
       await call("/chat/completions", {
         model: "deepseek-flash",
@@ -85,7 +85,7 @@ export function createHelper({ key, store, fetch = globalThis.fetch }: { key: st
   }
 
   /** Does what the message asks, and gives the text for the card. */
-  async function answer(message: Message): Promise<string> {
+  async function answer(message: Response): Promise<string> {
     if ((await store.used()).today.tokens >= HELPER_TOKENS_A_DAY) return "Helm's agent is done for today";
     const { say, add, done } = await ask(message);
     if (add.length + done.length === 0) {
@@ -94,7 +94,7 @@ export function createHelper({ key, store, fetch = globalThis.fetch }: { key: st
     }
     if (!(await store.todosOn())) return "To-dos are off";
     if (add.length + done.length > CHANGES_MAX) return `Nothing changed: at most ${CHANGES_MAX} to-dos at once`;
-    const gone = done.map((number) => message.todo?.list[number - 1]).filter((todo) => todo !== undefined);
+    const gone = done.map((number) => listOf(message)?.todos[number - 1]).filter((todo) => todo !== undefined);
     if (gone.length < done.length) return "Nothing changed: no such to-do";
     try {
       await store.todos({ add, remove: gone.map((todo) => todo.id) });
@@ -105,7 +105,7 @@ export function createHelper({ key, store, fetch = globalThis.fetch }: { key: st
     return say || lines.filter(Boolean).join("\n");
   }
 
-  async function handle(message: Message): Promise<void> {
+  async function handle(message: Response): Promise<void> {
     const text = await answer(message).catch((error: unknown) => {
       const why = error instanceof Failure ? error.message : nameOf(error) === "TimeoutError" ? "too slow" : "";
       console.error(`Helm's agent could not answer: ${why || nameOf(error)}`);
@@ -148,13 +148,18 @@ export function createHelper({ key, store, fetch = globalThis.fetch }: { key: st
   };
 }
 
+/** The to-do list, if that is where they spoke. */
+const listOf = ({ card, context }: Response) => (card?.module === "todo" ? (context as TodoContext) : undefined);
+
 /** What the model gets to see, as JSON, so that no text can pass for another part. */
-function question({ text, reply_to: card, todo }: Message): string {
+function question(message: Response): string {
+  const { text, option, card } = message;
+  const list = listOf(message);
   return JSON.stringify({
-    said: text,
-    card: card ? { source: card.source, text: card.text, body: card.body?.slice(0, BODY_MAX) } : undefined,
-    list: todo?.list.map((item, i) => `${i + 1}. ${item.text}`),
-    at: todo?.list.flatMap((item, i) => (todo.on.includes(item.id) ? i + 1 : [])),
+    said: text ?? option,
+    card: card && !list ? { source: card.source, text: card.text, body: card.body?.slice(0, BODY_MAX) } : undefined,
+    list: list?.todos.map((item, i) => `${i + 1}. ${item.text}`),
+    at: list?.todos.flatMap((item, i) => (list.on.includes(item.id) ? i + 1 : [])),
   });
 }
 

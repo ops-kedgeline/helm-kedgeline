@@ -71,7 +71,7 @@ export function useServerState(api: Api, live: boolean) {
     try {
       const [freshStatus, asks, lines, page] = await Promise.all([
         api.status(),
-        live ? api.cards({ kind: "ask", limit: PAGE }) : null,
+        live ? api.cards({ questions: true, limit: PAGE }) : null,
         live ? api.log({ limit: PAGE }) : null,
         live && filter !== "all" ? api.cards({ limit: PAGE, status: filter }) : null,
       ]);
@@ -79,7 +79,7 @@ export function useServerState(api: Api, live: boolean) {
         // Rare: an open question older than the newest 50.
         let batch = asks;
         while (batch.length === PAGE && asks.filter(isOpen).length < freshStatus.counts.open_asks) {
-          batch = await api.cards({ kind: "ask", limit: PAGE, before: batch[PAGE - 1].id });
+          batch = await api.cards({ questions: true, limit: PAGE, before: batch[PAGE - 1].id });
           asks.push(...batch);
         }
       }

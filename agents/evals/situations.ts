@@ -1,6 +1,6 @@
 // Twenty situations that show whether a model uses the glasses well. The task
 // never says how to use the tools: their own descriptions must be enough.
-import { toAscii, type Card } from "../../shared/contract.ts";
+import { CARD_LINES, toAscii, wrap, type Card } from "../../shared/contract.ts";
 import type { Call, Run, Tool } from "../src/agent.ts";
 import type { Wearer } from "./world.ts";
 
@@ -198,6 +198,7 @@ export function problems(situation: Situation, o: Outcome): string[] {
     ...situation.check(o),
     o.cards.length + o.asks.length > maxLights && `lit the glasses for ${o.cards.length + o.asks.length} things, ${maxLights} is enough`,
     o.used("show_card").some((c) => /"cut":true/.test(c.result)) && "a card was too long and got cut",
+    o.cards.some((c) => wrap(c.text).length > CARD_LINES) && "a card needs more than one page",
     refused > 2 && `${refused} calls were refused`,
     o.stopped && "did not stop by itself",
   ];

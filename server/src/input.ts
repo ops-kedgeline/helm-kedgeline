@@ -2,40 +2,44 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ASK_LINES, COLS, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, MESSAGE_MAX, OPTION_MAX, PHOTO_MAX_BYTES, TODO_LINES, TODO_MAX, TODOS_MAX, wrap } from "../../shared/contract.ts";
+import { ASK_LINES, COLS, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, TODO_LINES, TODO_MAX, WORDS_MAX, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
 const key = z.string().min(1).max(200);
 const urgency = z.enum(["low", "normal", "high"]);
+const QUESTION_TTL_S = 3600;
 const seconds = z.int().min(1).max(365 * 24 * 3600);
 const shown = z.string().refine((text) => tidy(text) !== "", "must not be empty");
 
-export const NewCard = z.object({
-  text: shown,
-  source: name,
-  body: z.string().nullish(),
-  urgency: urgency.default("normal"),
-  dedupe_key: key.nullish(),
-  ttl_s: seconds.nullish(),
-});
+const CONTEXT_MAX = 4000; // characters of JSON
 
-export const NewAsk = z.object({
-  question: shown
-    .transform(tidy)
-    .refine((text) => wrap(text).length <= ASK_LINES, `needs more than ${ASK_LINES} lines on the glasses, make it shorter`),
-  options: z
-    .array(shown.transform((text) => tidy(text).replaceAll("\n", " ")).refine((o) => o.length <= OPTION_MAX, `must be at most ${OPTION_MAX} characters`))
-    .min(2, "must have 2 or 3 choices")
-    .max(3, "must have 2 or 3 choices")
-    .refine((options) => new Set(options).size === options.length, "must all be different"),
-  source: name,
-  body: z.string().nullish(),
-  urgency: urgency.default("normal"),
-  confirm: z.boolean().default(false),
-  ttl_s: seconds.default(3600),
-  idempotency_key: key.nullish(),
-});
+/** Without options a card to read, with options a question. */
+export const NewCard = z
+  .object({
+    text: shown,
+    source: name,
+    body: z.string().nullish(),
+    options: z
+      .array(shown.transform((text) => tidy(text).replaceAll("\n", " ")).refine((o) => o.length <= OPTION_MAX, `must be at most ${OPTION_MAX} characters`))
+      .max(3, "must have at most 3 choices")
+      .refine((options) => new Set(options).size === options.length, "must all be different")
+      .default([]),
+    confirm: z.boolean().default(false),
+    context: z.unknown().optional().refine((context) => (JSON.stringify(context) ?? "").length <= CONTEXT_MAX, `must be at most ${CONTEXT_MAX} characters of JSON`),
+    urgency: urgency.default("normal"),
+    ttl_s: seconds.nullish(),
+    dedupe_key: key.nullish(),
+    idempotency_key: key.nullish(),
+  })
+  .superRefine(({ text, options, confirm, dedupe_key }, context) => {
+    const problem = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
+    if (options.length) {
+      if (wrap(tidy(text)).length > ASK_LINES) problem("text", `needs more than ${ASK_LINES} lines on the glasses, make it shorter`);
+      if (dedupe_key) problem("dedupe_key", "is for cards without options");
+    } else if (confirm) problem("confirm", "is for cards with options");
+  })
+  .transform((card) => (card.options.length ? { ...card, text: tidy(card.text), ttl_s: card.ttl_s ?? QUESTION_TTL_S } : card));
 
 export const TodoChange = z.object({
   add: z
@@ -104,7 +108,7 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("timeout"), event_id: key, card_id: key }),
   z.object({ type: z.literal("later"), event_id: key, card_id: key }),
   z.object({ type: z.literal("answer"), event_id: key, card_id: key, option: z.int().min(0) }),
-  z.object({ type: z.literal("message"), event_id: key, card_id: key.optional(), todo_ids: z.array(key).max(TODOS_MAX).optional(), text: z.string().trim().min(1).max(MESSAGE_MAX) }),
+  z.object({ type: z.literal("said"), event_id: key, card_id: key.optional(), page: z.int().min(0).optional(), text: z.string().trim().min(1).max(WORDS_MAX) }),
   z.object({ type: z.literal("status"), event_id: key, battery }),
 ]);
 
@@ -122,9 +126,10 @@ export const NewPhoto = z.object({
 
 const wait = z.coerce.number().int().min(0).max(25).default(0);
 export const WaitQuery = z.object({ wait });
+export const ResponseQuery = z.object({ wait, source: name });
 export const ListQuery = z.object({
   status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]).optional(),
-  kind: z.enum(["info", "ask"]).optional(),
+  questions: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.uuid().optional(),
 });

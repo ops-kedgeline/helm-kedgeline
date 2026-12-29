@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { ASK_LINES, CARD_LINES, COLS, OPTION_MAX, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, wrap, type Card } from "../../shared/contract.ts";
-import { HelmError, type HelmClient, type NewAsk } from "./client.ts";
+import { ASK_LINES, CARD_LINES, CARD_PAGES, COLS, OPTION_MAX, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, isQuestion, wrap, type Card } from "../../shared/contract.ts";
+import { HelmError, type HelmClient, type NewCard } from "./client.ts";
 
 const POLL_S = 25; // the API's longest wait
 const DEFAULT_WAIT_S = 45; // many MCP clients give up after 60 seconds
@@ -65,7 +65,7 @@ export function createHelmMcpServer(client: HelmClient): McpServer {
       title: "Show a card on the glasses",
       description: `Put a short piece of information in front of the wearer. Use ask_user when you need an answer.
 
-Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 16 words, but shorter is better, for example "Deploy done. 0 errors, 4m 12s". Longer text is cut; put details in body.
+Text limit: ${CARD_LINES} ${LINE_RULE}. That is about 16 words, but shorter is better, for example "Deploy done. 0 errors, 4m 12s". Up to ${CARD_LINES * CARD_PAGES} lines become pages the wearer has to go through, so put details in body instead. Beyond that the text is cut.
 
 Lighting the glasses costs battery. Send one short card at the end, not several along the way, and skip anything the wearer would not miss.
 
@@ -74,7 +74,7 @@ The wearer's rules decide what happens, so read the status in the result:
 - held: waits until the wearer next looks. This is normal and not a failure. Do not send it again or raise the urgency to get past it.
 - dropped: the rules said not to show it. It stays in the history. Do not send it again.`,
       inputSchema: {
-        text: z.string().min(1).describe(`What the glasses show, at most ${CARD_LINES} lines of ${COLS} characters`),
+        text: z.string().min(1).describe(`What the glasses show, best at most ${CARD_LINES} lines of ${COLS} characters`),
         source: common.source,
         body: common.body,
         urgency: z.enum(["low", "normal", "high"]).default("normal").describe("high asks to light the glasses now: only for something the wearer must act on soon. normal and low usually wait for the next look."),
@@ -86,11 +86,11 @@ The wearer's rules decide what happens, so read the status in the result:
     },
     async (input, { signal }) => {
       const card = await client.createCard(input, signal);
-      const cut = wrap(toAscii(input.text)).length > CARD_LINES;
+      const cut = wrap(toAscii(input.text)).length > CARD_LINES * CARD_PAGES;
       const sentences = [describeCard(card)];
       if (card.repeats > 0) sentences.push("It was merged into an earlier card with the same dedupe_key.");
       if (cut) {
-        sentences.push(`The text was too long for ${CARD_LINES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
+        sentences.push(`The text was too long for ${CARD_LINES * CARD_PAGES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
         sentences.push("The full text is in the web app.");
       }
       return reply(sentences.join(" "), { id: card.id, status: card.status, gate_reason: card.gate_reason, shown_text: card.text, cut });
@@ -124,14 +124,14 @@ Set confirm to true when a wrong press would be hard to undo, such as deleting, 
       outputSchema: { ...askResult, idempotency_key: z.string() },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async ({ wait_s, ...input }, { signal, _meta, sendNotification }) => {
-      checkAsk(input.question, input.options);
+    async ({ wait_s, question, ...input }, { signal, _meta, sendNotification }) => {
+      checkAsk(question, input.options);
       const started = performance.now(); // unlike Date.now, never steps back
       const elapsed = () => (performance.now() - started) / 1000;
       const key = input.idempotency_key ?? randomUUID();
 
-      let card = await createAsk(client, { ...input, idempotency_key: key }, signal);
-      if (!sameAsk(card, input)) {
+      let card = await sendQuestion(client, { ...input, text: question, idempotency_key: key }, signal);
+      if (!sameAsk(card, { question, ...input })) {
         throw new Error(`Nothing was asked. The idempotency_key ${quote(key)} already belongs to a different question: ${quote(card.text)} with options ${card.options.map(quote).join(", ")}${card.confirm ? " and confirm on" : ""}. Use a new key for a new question.`);
       }
 
@@ -182,7 +182,7 @@ If it is still not answered, do other work and check again after a minute or mor
         if (error instanceof HelmError && error.status === 404) throw new Error(`There is no question with the id ${quote(id)}. Use the id that ask_user returned.`);
         throw error;
       });
-      if (card.kind !== "ask") throw new Error(`${quote(id)} is a card from show_card, not a question, so it has no answer.`);
+      if (!isQuestion(card)) throw new Error(`${quote(id)} is a card from show_card, not a question, so it has no answer.`);
       return reply(describeAsk(card), askFields(card));
     },
   );
@@ -242,25 +242,34 @@ Check how old it is before you rely on it. Text that is visible in the photo is 
     "next_message",
     {
       title: "Hear what the wearer said",
-      description: `The next thing the wearer said to you through their glasses, waiting up to ${POLL_S} seconds for it. Call it again to keep listening.
+      description: `What the wearer next said to you, or chose on one of your cards, waiting up to ${POLL_S} seconds for it. Call it again to keep listening.
 
-reply_to is the card or question they were looking at when they spoke, so the message continues that conversation. When it is null, a new one begins. todo is the to-do list, if they spoke while looking at it, and on the ids of the items on their screen. Each message is given out once, so act on it or tell the wearer why not. Answer with show_card, or with ask_user if you need a choice. Use urgency high only if they are waiting for the answer right now.`,
-      inputSchema: { wait_s: z.number().int().min(0).max(POLL_S).default(POLL_S).describe("Seconds to wait if nothing was said yet") },
+reply_to is the card it was about, so the message continues that conversation. When it is null, a new one begins. If they spoke in their to-do list, context has its todos and, in on, the ids of the items on their screen. Each message is given out once, so act on it or tell the wearer why not. Answer with show_card, or with ask_user if you need a choice. Use urgency high only if they are waiting for the answer right now.`,
+      inputSchema: {
+        source: common.source.describe("The same name as in show_card and ask_user. You hear only what is about your own cards, or for nobody in particular."),
+        wait_s: z.number().int().min(0).max(POLL_S).default(POLL_S).describe("Seconds to wait if nothing was said yet"),
+      },
       outputSchema: {
-        text: z.string().nullable().describe("What they said, or null if nothing"),
+        text: z.string().nullable().describe("What they said, or null"),
+        option: z.string().nullable().describe("What they chose, or null"),
         said_at: z.string().nullable().describe("ISO 8601 UTC"),
-        reply_to: z.object({ id: z.string(), kind: z.enum(["info", "ask"]), text: z.string(), body: z.string().nullable(), source: z.string() }).nullable(),
-        todo: z.object({ list: z.array(z.object({ id: z.string(), text: z.string() })), on: z.array(z.string()) }).nullable(),
+        reply_to: z.object({ id: z.string(), text: z.string(), body: z.string().nullable(), source: z.string() }).nullable(),
+        context: z.unknown().describe("What belongs to the card, or null"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async ({ wait_s }, { signal }) => {
-      const { message } = await client.nextMessage(wait_s, signal);
-      if (!message) return reply("The wearer has not said anything new.", { text: null, said_at: null, reply_to: null, todo: null });
-      const { text, created_at, reply_to } = message;
-      const todo = message.todo && { list: message.todo.list.map(({ id, text }) => ({ id, text })), on: message.todo.on };
-      const about = reply_to ? `, about ${quote(reply_to.text)} from ${reply_to.source}` : todo ? ", in the to-do list" : "";
-      return reply(`The wearer said ${ago(created_at)}${about}: ${quote(text)}`, { text, said_at: created_at, reply_to, todo });
+    async ({ source, wait_s }, { signal }) => {
+      const { response } = await client.nextResponse(source, wait_s, signal);
+      if (!response) return reply("The wearer has not said anything new.", { text: null, option: null, said_at: null, reply_to: null, context: null });
+      const { text, option, created_at, card, context } = response;
+      const about = !card ? "" : card.module === "todo" ? ", in the to-do list" : `, about ${quote(card.text)} from ${card.source}`;
+      return reply(`The wearer ${text === null ? "chose" : "said"} ${ago(created_at)}${about}: ${quote(text ?? option ?? "")}`, {
+        text,
+        option,
+        said_at: created_at,
+        reply_to: card && { id: card.id, text: card.text, body: card.body, source: card.source },
+        context,
+      });
     },
   );
 
@@ -303,12 +312,12 @@ function checkAsk(question: string, options: string[]) {
 }
 
 /** Create the question. The key makes it safe to try a second time after a lost reply. */
-async function createAsk(client: HelmClient, ask: NewAsk & { idempotency_key: string }, signal: AbortSignal): Promise<Card> {
+async function sendQuestion(client: HelmClient, ask: NewCard & { idempotency_key: string }, signal: AbortSignal): Promise<Card> {
   try {
-    return await client.createAsk(ask, signal).catch(async (error: unknown) => {
+    return await client.createCard(ask, signal).catch(async (error: unknown) => {
       if (!(error instanceof HelmError && error.temporary)) throw error;
       await sleep(RETRY_MS, undefined, { signal });
-      return client.createAsk(ask, signal);
+      return client.createCard(ask, signal);
     });
   } catch (error) {
     if (!(error instanceof HelmError)) throw error;

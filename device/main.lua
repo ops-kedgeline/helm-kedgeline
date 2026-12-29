@@ -2,11 +2,11 @@
 -- Needs no SDK libraries, so it can live on Halo as main.lua and run at power-on.
 --
 -- Rest state: display off, script parked in frame.standby(), Bluetooth still up.
--- A card or an ask lights a few green pixels for some seconds, then it is dark again.
+-- A card lights a few green pixels for some seconds, then it is dark again. With options it is an ask.
 -- Whatever lights up has the info bar at the top: time, battery, and how many cards wait.
 -- A press in the dark lights only that. Each further press goes past what is
--- on the screen, to the next one that waits, or scrolls the to-do list. Holding it on the bar
--- listens for a command, and on a card or the list it replies. A double press goes back, or out.
+-- on the screen: to the next page, option, or card that waits. Holding it on the bar
+-- listens for a command, and on a card it replies. A double press goes back, or out.
 -- The wearer can swap these three, and give them to taps on the frame as well.
 -- The phone turns the voice into words, and the server decides what they mean.
 -- At every full and half hour the info bar lights up by itself, by the glasses' own clock.
@@ -17,7 +17,7 @@
 -- emulator, never on the glasses), so both cases are handled.
 
 local CARD_S = 4        -- how long a card stays lit
-local ASK_S = 8         -- how long an ask or a page of the to-do list waits for a press
+local ASK_S = 8         -- how long an ask, or a card with more pages, waits for a press
 local BAR_S = 4         -- how long the info bar stays lit after a press
 local HALF_HOUR_S = 5   -- how long it stays lit at a full or half hour
 local TALK_S = 30       -- how long the wearer can speak
@@ -31,7 +31,7 @@ local WAKE_S = 1        -- the press that woke Halo is reported this soon after 
 local BRIGHTNESS = 25   -- percent; Halo's default is 50. Tune on real glasses
 local INTERVAL_MS = 120 -- slower Bluetooth check-ins while idle; the phone decides
 local INK = 9           -- palette colour 9 + 1, green: one lit colour channel instead of white's three
-local COLS, LINE_H, CARD_LINES, ASK_LINES = 20, 16, 4, 3
+local COLS, LINE_H, CARD_LINES = 20, 16, 4
 -- The info bar: the time at the very top, and in one row below it the battery and what waits. Their
 -- places from the top. Cards never reach up to where it ends
 local ROWS, BAR_END = { 18, 32 }, 42
@@ -78,11 +78,12 @@ local FONT = ('00000000000000000000000000000010101010101010001000000000242424000
     '000000000042241818244200000000000000424242463A02423C00000000007E040810207E000000000E101008300810100E0000' ..
     '000010101010101010101000000000700808100C10080870000000002454480000000000000000000018242424A599423C183C00'):gsub('..', function(byte) return string.char(tonumber(byte, 16)) end)
 
-local CARD, ASK, INFO_BAR, PAGE, EVENT = 0x0a, 0x0b, 0x0c, 0x0d, 0x20 -- message codes
+local CARD, INFO_BAR, EVENT = 0x0a, 0x0c, 0x20 -- message codes
+local CONFIRM, MORE, KEEP = 1, 2, 4 -- of a card: confirm the answer, it has more pages, show it again when nothing waits
 local TIME, TALK, BATTERY, WAITING, HOURS24, CHIME = 1, 2, 4, 8, 16, 32 -- what the bar shows, and what else is on
 
 local pending, last_seq = nil, nil -- message to show next, newest seq seen
-local last                         -- the last info card
+local last                         -- the last card to keep
 -- What each input does: 'single' = on to the next one, 'long' = speak or choose, 'double' = back, nil = nothing.
 -- In the order of INPUTS in shared/contract.ts. The phone says if the wearer chose differently
 local INPUTS = { 'press', 'hold', 'double press', 'tap', 'double tap', 'triple tap' }
@@ -129,7 +130,7 @@ local function input_for(kind, other)
     end
 end
 
--- Same result as fit() in shared/contract.ts
+-- Only for iPhone notifications: the lines of cards come ready. Same result as fit() in shared/contract.ts
 local function fit(text, max)
     local lines = {}
     for paragraph in text:gmatch('[^\n]+') do
@@ -266,7 +267,7 @@ local function await()
 end
 
 -- Sends the phone what the wearer says until a press, then waits for a quick answer. `seq` is the
--- card or page they reply to, or 0. A message that comes meanwhile waits. True if a double press
+-- card they reply to, or 0. A message that comes meanwhile waits. True if a double press
 -- dropped it
 local function talk(seq)
     light({ MIC, input_for('single', 'long') .. ' = send' })
@@ -282,20 +283,17 @@ end
 
 -- These two return 'single' if the wearer wants to go on
 local function show_card(card)
-    local lines, key = card.lines or fit(card.text, CARD_LINES), nil
-    if #lines == 0 then return end
-    if not card.lines then last = card end
+    local key
+    if card.keep then last = card end
     repeat
-        light(lines)
-        key = wait_here(card.lines and ASK_S or CARD_S)
+        light(card.lines)
+        key = wait_here((card.more or #card.lines > CARD_LINES) and ASK_S or CARD_S)
     until key ~= 'long' or show & TALK == 0 or not talk(card.seq or 0)
-    if key ~= 'single' then return end
-    if card.lines then left = nil end -- the list goes round, whatever else waits
-    return key
+    return key == 'single' and key or nil
 end
 
 local function show_ask(ask)
-    local lines = fit(ask.text, ASK_LINES)
+    local lines = ask.lines
     local row, choice, key = #lines + 1, 1, nil
     lines[row] = '> ' .. ask.options[choice]
     light(lines)
@@ -321,21 +319,23 @@ local function show_ask(ask)
     return key == 'single' and key or nil
 end
 
--- Asks the phone for the next one that waits, with only the bar lit. False if none came
-local function ask_for_next()
+-- Asks the phone for the next one that waits, or for the next page if there is `more`, with only the
+-- bar lit. False if none came
+local function ask_for_next(more)
     -- When the phone said how many wait and all were shown, there is no need to ask
-    if left == 0 or not frame.bluetooth.is_connected() then return false end
+    if left == 0 and not more or not frame.bluetooth.is_connected() then return false end
     send('glance')
     if not await() then return false end
+    if more then return true end
     if left then left = left - 1 end
-    if cards and not pending.options and not pending.lines then cards = math.max(0, cards - 1) end
+    if cards and not pending.options then cards = math.max(0, cards - 1) end
     return true
 end
 
 -- Lights the screen, for a message that came, a press or the half hour, until it is dark again.
 -- What waits is not known until the phone says so: at once for a message, else because it is asked
 local function be_lit()
-    local key, some
+    local key, some, more
     charge = frame.battery_level() // 1
     questions, cards, left = nil, nil, nil
     if not pending then
@@ -350,12 +350,12 @@ local function be_lit()
             local message = pending
             asking = message.options ~= nil -- before it stops being pending: the info bar may come right now
             pending = nil
-            some = true
+            some, more = true, message.more
             if message.options then key = show_ask(message) else key = show_card(message) end
         elseif key == 'single' then
             key = nil
-            if not ask_for_next() and not some and last and press ~= 'double' then
-                some = true
+            if not ask_for_next(more) and not some and last and press ~= 'double' then
+                some, last.more = true, nil -- its other pages are gone
                 key = show_card(last)
             end
         else
@@ -372,19 +372,15 @@ frame.bluetooth.receive_callback(function(data)
     local code, size = data:byte(1), #data - 3
     if size < 1 or data:byte(2) * 256 + data:byte(3) ~= size then return end
     local message = { seq = data:byte(4) }
-    if code == CARD then
-        message.text = data:sub(5)
-    elseif code == PAGE then -- of the to-do list, or a note. Its lines are ready
+    if code == CARD and size > 2 then -- a page of it, as lines that fit, and the options
+        local flags, text, options = data:byte(5), data:sub(6):match('^([^\x1f]*)(.*)$')
+        message.confirm, message.more, message.keep = flags & CONFIRM > 0, flags & MORE > 0, flags & KEEP > 0
         message.lines = {}
-        for line in data:sub(5):gmatch('[^\n]+') do table.insert(message.lines, line) end
-    elseif code == ASK and size > 1 then
-        message.confirm = data:byte(5) & 1 == 1
-        message.options = {}
-        for part in data:sub(6):gmatch('[^\x1f]+') do
-            if message.text then table.insert(message.options, part)
-            else message.text = part end
+        for line in text:gmatch('[^\n]+') do table.insert(message.lines, line) end
+        for option in options:gmatch('[^\x1f]+') do
+            message.options = message.options or {}
+            table.insert(message.options, option)
         end
-        if #message.options == 0 then return end
     elseif code == INFO_BAR then
         local utc, minutes, asks, infos, chosen = data:sub(5):match('^(%d+) (-?%d+) (%d+) (%d+) (%d%d%d%d%d%d)$')
         if not utc then return end
@@ -521,7 +517,7 @@ while true do
         be_lit()
         by_itself = false
     elseif notice then
-        pending, notice = { text = notice }, nil
+        pending, notice = { lines = fit(notice, CARD_LINES), keep = true }, nil
     elseif uids[1] then
         fetch_notification()
     else

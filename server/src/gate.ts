@@ -1,7 +1,7 @@
-import type { GateSettings, Kind, Status, Urgency } from "../../shared/contract.ts";
+import type { GateSettings, Status, Urgency } from "../../shared/contract.ts";
 
 export interface GateInput {
-  kind: Kind;
+  question: boolean;
   source: string;
   urgency: Urgency;
   searchable: string; // everything a rule's `contains` may match
@@ -25,12 +25,12 @@ export function decide(
   const ruleName = `rule ${index + 1}`;
   const action = gate.rules[index]?.action;
 
-  if (action === "drop" && card.kind === "ask") return held(`${ruleName} (asks are never dropped)`);
+  if (action === "drop" && card.question) return held(`${ruleName} (questions are never dropped)`);
   if (action === "drop") return { status: "dropped", gate_reason: `dropped: ${ruleName}` };
   if (action === "hold") return held(ruleName);
-  if (action === undefined && card.kind === "info" && card.urgency !== "high") return held("not urgent");
+  if (action === undefined && !card.question && card.urgency !== "high") return held("not urgent");
 
-  if (!(card.kind === "ask" && card.urgency === "high")) {
+  if (!(card.question && card.urgency === "high")) {
     if (gate.quiet && isQuiet(gate.quiet, now)) return held("quiet hours");
     if (nowLastHour >= gate.max_now_per_hour) return held(`already ${nowLastHour} in the last hour`);
   }

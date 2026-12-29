@@ -1,8 +1,8 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
-  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type Todo, type InfoBarData, type InfoBarSettings,
+  ASK_LINES, CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, INFO_BAR_DEFAULT, afterWakeWord, fit, isQuestion, offsetMinutes, toAscii, toScreen, todoPages, wrap,
+  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
 export interface MockOptions {
@@ -13,7 +13,7 @@ export interface MockOptions {
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const fail = (status: number, error: string) => json({ error }, status);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
-const isOpen = (c: Card) => ["queued", "held"].includes(c.status) || (c.kind === "ask" && c.status === "delivered");
+const isOpen = (c: Card) => ["queued", "held"].includes(c.status) || (isQuestion(c) && c.status === "delivered");
 
 export class MockServer {
   cards: Card[] = []; // newest first
@@ -37,15 +37,21 @@ export class MockServer {
   }
 
   add(card: Partial<Card> & { text: string }, minutesAgo = 0): Card {
+    const full = this.#put(card, minutesAgo);
+    this.write("arrived", { card: full, note: full.gate_reason, at: full.created_at });
+    return full;
+  }
+
+  /** Without a line in the log. */
+  #put(card: Partial<Card> & { text: string }, minutesAgo = 0): Card {
     const created = new Date(Date.now() - minutesAgo * 60_000).toISOString();
     const full: Card = {
-      id: crypto.randomUUID(), kind: "info", body: null, source: "test", urgency: "normal", options: [],
+      id: crypto.randomUUID(), module: "agents", pages: null, context: null, body: null, source: "test", urgency: "normal", options: [],
       confirm: false, status: "held", gate_reason: "held: no rule matched", answer: null, answered_via: null,
       repeats: 0, created_at: created, delivered_at: null, answered_at: null, expires_at: null, ...card,
     };
     this.cards.push(full);
     this.cards.sort((a, b) => b.created_at.localeCompare(a.created_at));
-    this.write("arrived", { card: full, note: full.gate_reason, at: created });
     return full;
   }
 
@@ -63,14 +69,14 @@ export class MockServer {
     this.write("on", { at: ago(425) });
     this.write("photo", { at: ago(40), note: "What is this?", photo_id: null });
     this.write("gate", { at: ago(30) });
-    const shipIt = this.add({ kind: "ask", text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
-    this.add({ kind: "ask", text: "Delete the\nold backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
+    const shipIt = this.add({ text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
+    this.add({ text: "Delete the\nold backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
     this.add({ text: "helm: PR 12\nmerged", source: "github", gate_reason: "held: no rule matched", repeats: 3 }, 6);
     const declined = this.add({ text: "Card declined\nfor hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
     this.add({ text: "The nightly\nreport is\nready with 4\nwarnings to..", body: "The nightly report is ready with 4 warnings to look at before Monday's review.", source: "report-agent", urgency: "low", gate_reason: "held: quiet hours" }, 70);
     this.add({ text: "dependabot:\nbump vite", source: "github", status: "dropped", gate_reason: "dropped: rule 1" }, 95);
-    const train = this.add({ kind: "ask", text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
-    this.add({ kind: "ask", text: "Reply to\nSam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
+    const train = this.add({ text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
+    this.add({ text: "Reply to\nSam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
     this.add({ text: "<b>hi</b><img\nsrc=x onerror", source: "uptime", gate_reason: "held: no rule matched" }, 420);
     this.write("shown", { card: train, at: ago(209) });
     this.write("answered", { card: train, note: "Book", at: ago(200) });
@@ -125,7 +131,7 @@ export class MockServer {
           counts: {
             queued: this.cards.filter((c) => c.status === "queued").length,
             held: this.cards.filter((c) => c.status === "held").length,
-            open_asks: this.cards.filter((c) => c.kind === "ask" && isOpen(c)).length,
+            open_asks: this.cards.filter((c) => isQuestion(c) && isOpen(c)).length,
           },
           now_last_hour: this.#nowLastHour(),
           controls: this.#controls(),
@@ -135,29 +141,22 @@ export class MockServer {
         const q = url.searchParams;
         let found = this.cards;
         if (q.get("before")) found = found.slice(found.findIndex((c) => c.id === q.get("before")) + 1);
-        found = found.filter((c) => (!q.get("status") || c.status === q.get("status")) && (!q.get("kind") || c.kind === q.get("kind")));
+        found = found.filter((c) => (!q.get("status") || c.status === q.get("status")) && (!q.get("questions") || isQuestion(c) === (q.get("questions") === "true")));
         return json({ cards: found.slice(0, Number(q.get("limit") ?? 50)) });
       }
       case "POST /v1/cards": {
         if (!text(body.text).trim() || !text(body.source)) return fail(400, "A card needs text and a source.");
         const lines = wrap(toAscii(body.text));
-        return this.#create({
-          text: fit(toAscii(body.text), CARD_LINES).join("\n"),
-          body: body.body ?? (lines.length > CARD_LINES ? body.text : null),
-          source: body.source, urgency: body.urgency,
-        }, body.dedupe_key);
-      }
-      case "POST /v1/asks": {
         const options: string[] = (body.options ?? []).map((o: unknown) => toAscii(text(o)).trim());
-        const lines = wrap(toAscii(text(body.question)));
-        if (lines.length === 0) return fail(400, "An ask needs a question.");
-        if (lines.length > ASK_LINES) return fail(422, `The question needs ${lines.length} lines and only ${ASK_LINES} fit.`);
-        if (options.length < 2 || options.length > 3 || new Set(options).size < options.length || options.some((o) => !o || o.length > OPTION_MAX)) {
-          return fail(422, `Give 2 or 3 different options of at most ${OPTION_MAX} characters.`);
+        const max = options.length ? ASK_LINES : CARD_LINES * CARD_PAGES;
+        if (options.length && lines.length > max) return fail(422, `The question needs ${lines.length} lines and only ${max} fit.`);
+        if (options.length > 3 || new Set(options).size < options.length || options.some((o) => !o || o.length > OPTION_MAX)) {
+          return fail(422, `Give up to 3 different options of at most ${OPTION_MAX} characters.`);
         }
         return this.#create({
-          kind: "ask", text: lines.join("\n"), options, source: body.source, urgency: body.urgency, confirm: body.confirm === true,
-          expires_at: new Date(Date.now() + (body.ttl_s ?? 3600) * 1000).toISOString(),
+          text: fit(toAscii(body.text), max).join("\n"), body: body.body ?? (lines.length > max ? body.text : null),
+          source: body.source, urgency: body.urgency, options, confirm: body.confirm === true,
+          expires_at: options.length ? new Date(Date.now() + (body.ttl_s ?? 3600) * 1000).toISOString() : null,
         }, body.idempotency_key);
       }
       case "GET /v1/log": {
@@ -173,8 +172,8 @@ export class MockServer {
       case "POST /v1/drill/glance":
         return this.#glance(body.seen as string[]);
       case "POST /v1/drill/info-bar": {
-        const waiting = this.cards.filter((c) => c.status === "held" || (c.kind === "ask" && c.status === "delivered"));
-        const questions = waiting.filter((c) => c.kind === "ask").length;
+        const waiting = this.cards.filter((c) => c.status === "held" || (isQuestion(c) && c.status === "delivered"));
+        const questions = waiting.filter(isQuestion).length;
         return json({
           show: this.infoBar, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.infoBar.timezone, new Date()),
           questions, cards: waiting.length - questions, battery: this.device.battery, talk: this.features.agents || this.features.todo, controls: this.#controls(),
@@ -218,26 +217,31 @@ export class MockServer {
     const end = Date.now() + wait * 1000;
     while (true) {
       const queued = this.cards.filter((c) => c.status === "queued");
-      const card = queued.findLast((c) => c.kind === "ask") ?? queued.at(-1);
-      if (card) return json({ card });
+      const card = queued.findLast(isQuestion) ?? queued.at(-1);
+      if (card) return json({ card: toScreen(card) });
       if (Date.now() >= end) return new Response(null, { status: 204 });
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
 
   /** What the wearer said, as the server takes it. */
-  #message({ text: words, card_id, todo_ids }: Extract<DeviceEvent, { type: "message" }>): Response {
+  #said({ text: words, card_id }: Extract<DeviceEvent, { type: "said" }>): Response {
     const { agents, todo, helper } = this.features;
     if (!agents && !todo) return fail(403, "Agents and to-dos are switched off in Helm.");
-    const said = command(words);
-    const about = card_id !== undefined || todo_ids !== undefined;
-    const reply = (what: "said" | "command" | "unheard", more: Omit<EventReply, "applied"> = {}) => {
-      this.write(what, { card: this.cards.find((c) => c.id === card_id), note: said.to === "agents" ? said.text : words, drill: true });
-      return json({ applied: true, ...more } satisfies EventReply);
+    const called = afterWakeWord(words);
+    const card = this.cards.find((c) => c.id === card_id);
+    const reply = (what: "said" | "command" | "unheard", shown?: ScreenCard) => {
+      this.write(what, { card, note: what === "said" ? (called ?? words) : words, drill: true });
+      return json({ applied: true, ...(shown && { card: shown }) } satisfies EventReply);
     };
-    if (!about && said.to === "todo") return todo ? reply("command", { todos: todoPages(this.todos) }) : reply("unheard", { show: "To-dos are off" });
-    if (!about && said.to === "nobody") return reply("unheard", { show: wrap(`Say "${WAKE_WORD}" first, or "todo"`).join("\n") });
-    if (!agents) return reply("unheard", { show: "Agents are off" });
+    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], options: [], confirm: false, loops: false });
+    if (!card && !called) {
+      if (!/^to-?do/i.test(words)) return note(`Say "${WAKE_WORD}" first, or "todo"`);
+      if (!todo) return note("To-dos are off");
+      const list = { module: "todo", source: "To-do list", text: "To-do list", pages: todoPages(this.todos).map((page) => page.text), status: "delivered" } as const;
+      return reply("command", toScreen(this.#put({ ...list, pages: [...list.pages] })));
+    }
+    if (!agents) return note("Agents are off");
     const answer = reply("said");
     if (helper && this.helper.ready) this.#create({ text: "Aye, captain.", source: "Helm", urgency: "high" });
     return answer;
@@ -246,7 +250,7 @@ export class MockServer {
   #event(event: DeviceEvent): Response {
     this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
     if (event.type === "status") return json({ applied: true });
-    if (event.type === "message") return this.#message(event);
+    if (event.type === "said") return this.#said(event);
     const card = this.cards.find((c) => c.id === event.card_id);
     if (!card || !isOpen(card)) return json({ applied: false });
     const note = event.type === "answer" ? card.options[event.option] : null;
@@ -257,11 +261,11 @@ export class MockServer {
   }
 
   #glance(seen: string[]): Response {
-    const card = this.cards.findLast((c) => c.kind === "ask" && ["held", "delivered"].includes(c.status) && !seen.includes(c.id))
-      ?? this.cards.find((c) => c.kind === "info" && c.status === "held");
-    if (card?.kind === "info") card.status = "delivered";
+    const card = this.cards.findLast((c) => isQuestion(c) && ["held", "delivered"].includes(c.status) && !seen.includes(c.id))
+      ?? this.cards.find((c) => !isQuestion(c) && c.status === "held");
+    if (card && !isQuestion(card)) card.status = "delivered";
     this.write("looked", { card, drill: true });
-    return json(card ? { kind: "card", card } : { kind: "empty" });
+    return json({ card: card ? toScreen(card) : null });
   }
 
   #onePhoto(method: string, id: string): Response {
@@ -281,7 +285,7 @@ export class MockServer {
   #create(card: Partial<Card> & { text: string }, key?: string): Response {
     const known = key && this.cards.find((c) => c.id === this.#keys.get(key));
     if (known) return json(known);
-    const why = card.kind === "ask" ? "a question" : card.urgency === "high" ? "high urgency" : null;
+    const why = card.options?.length ? "a question" : card.urgency === "high" ? "high urgency" : null;
     const made = this.add({ ...card, urgency: card.urgency ?? "normal", status: why ? "queued" : "held", gate_reason: why ? `now: ${why}` : "held: not urgent" });
     if (key) this.#keys.set(key, made.id);
     return json(made, 201);

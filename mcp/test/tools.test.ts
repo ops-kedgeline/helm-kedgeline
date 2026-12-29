@@ -43,25 +43,34 @@ for (const kind of ["stdio", "http"] as const) {
       assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "next_message", "show_card", "todo_list"]);
     });
 
-    test("next_message gives what was said, and what it was about", async () => {
-      const nothing = await call("next_message", { wait_s: 0 });
+    test("next_message gives what was said or chosen, and what it was about", async () => {
+      const nothing = await call("next_message", { wait_s: 0, source: "deploy agent" });
       assert.deepEqual([nothing.text.split("\n")[0], nothing.data.text], ["The wearer has not said anything new.", null]);
+      assert.equal(api.requests.at(-1), "GET /v1/responses/next?source=deploy+agent&wait=0");
       const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
-      const reply_to = { id: "c1", kind: "info" as const, text: "Build failed", body: null, source: "ci" };
-      api.messages.push({ id: "m1", text: "Try again", created_at, reply_to, todo: null }, { id: "m2", text: "Hello", created_at, reply_to: null, todo: null });
+      const reply_to = { id: "c1", text: "Build failed", body: null, source: "ci" };
+      const card = { ...reply_to, module: "agents" as const };
+      api.responses.push(
+        { id: "m1", text: "Try again", option: null, created_at, card, context: { run: 7 } },
+        { id: "m2", text: "Hello", option: null, created_at, card: null, context: null },
+        { id: "m3", text: null, option: "Retry", created_at, card, context: null },
+      );
       const { text, data } = await call("next_message", { wait_s: 1 });
       assert.match(text, /^The wearer said 5 minutes ago, about "Build failed" from ci: "Try again"/);
-      assert.deepEqual(data, { text: "Try again", said_at: created_at, reply_to, todo: null });
+      assert.deepEqual(data, { text: "Try again", option: null, said_at: created_at, reply_to, context: { run: 7 } });
       assert.match((await call("next_message", {})).text, /^The wearer said 5 minutes ago: "Hello"/);
+      const chosen = await call("next_message", {});
+      assert.match(chosen.text, /^The wearer chose 5 minutes ago, about "Build failed" from ci: "Retry"/);
+      assert.deepEqual([chosen.data.text, chosen.data.option], [null, "Retry"]);
     });
 
     test("next_message gives the to-do list that was said in, and the items on the page", async () => {
-      const created_at = new Date().toISOString();
-      const list = [{ id: "a", text: "Buy milk", created_at }, { id: "b", text: "Call Ann", created_at }];
-      api.messages.push({ id: "m", text: "This is done", created_at, reply_to: null, todo: { list, on: ["b"] } });
+      const context = { todos: [{ id: "a", text: "Buy milk" }, { id: "b", text: "Call Ann" }], on: ["b"] };
+      const card = { id: "t", module: "todo" as const, source: "To-do list", text: "To-do list", body: null };
+      api.responses.push({ id: "m", text: "This is done", option: null, created_at: new Date().toISOString(), card, context });
       const { text, data } = await call("next_message", { wait_s: 0 });
       assert.match(text, /ago, in the to-do list: "This is done"/);
-      assert.deepEqual(data.todo, { list: [{ id: "a", text: "Buy milk" }, { id: "b", text: "Call Ann" }], on: ["b"] });
+      assert.deepEqual(data.context, context);
     });
 
     test("todo_list reads and changes the list, and says when it is switched off", async () => {
@@ -108,11 +117,13 @@ for (const kind of ["stdio", "http"] as const) {
 
       api.nextStatus = "held";
       api.gateReason = "held: quiet hours";
-      const held = await call("show_card", { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" });
+      const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(6) });
       assert.equal(held.isError, false);
       assert.match(held.text, /held until .*quiet hours.*normal/);
-      assert.match(held.text, /too long for 4 lines/);
+      assert.match(held.text, /too long for 12 lines/);
       assert.equal(held.data.cut, true);
+
+      assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(3) })).data.cut, false, "it has pages");
 
       api.nextStatus = "dropped";
       api.gateReason = "dropped: rule 1";
@@ -153,7 +164,7 @@ for (const kind of ["stdio", "http"] as const) {
     test("ask_user with wait_s 0 asks and does not poll", async () => {
       const before = api.requests.length;
       assert.match((await ask({ wait_s: 0 })).text, /^Not answered yet\./);
-      assert.deepEqual(api.requests.slice(before), ["POST /v1/asks"]);
+      assert.deepEqual(api.requests.slice(before), ["POST /v1/cards"]);
     });
 
     test("dismissed and expired questions have no answer", async () => {
@@ -185,7 +196,7 @@ for (const kind of ["stdio", "http"] as const) {
 
     test("a reply lost on the way does not ask twice", async () => {
       const cards = api.cards.size;
-      api.failures.push({ match: "POST /v1/asks", status: 0 });
+      api.failures.push({ match: "POST /v1/cards", status: 0 });
       const result = await ask({ wait_s: 0 });
       assert.equal(result.isError, false);
       assert.equal(api.cards.size, cards + 1);

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Card, type Features, MESSAGE_MAX, WAKE_WORD } from "../../shared/contract.ts";
+import { type Card, type Features, type ScreenCard, WAKE_WORD, WORDS_MAX, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
@@ -49,13 +49,14 @@ function TestCards({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }
     }
     setBusy(false);
   }
-  const from = { source: "simulator", urgency: "high" } as const; // high: it lights up at once
+  const test = (text: string, options?: string[]) => // high: it lights up at once
+    void send(() => api.createCard({ source: "simulator", urgency: "high", text, options, idempotency_key: crypto.randomUUID() }));
   return (
     <section aria-labelledby="test">
       <h2 id="test">Send a test</h2>
       <div className="actions">
-        <button disabled={busy} onClick={() => void send(() => api.createCard({ ...from, text: "Site is down since 9:40", dedupe_key: crypto.randomUUID() }))}>Card</button>
-        <button disabled={busy} onClick={() => void send(() => api.createAsk({ ...from, question: "Build 42 passed. Ship it?", options: ["Ship it", "Wait"], confirm: false, idempotency_key: crypto.randomUUID() }))}>Question</button>
+        <button disabled={busy} onClick={() => test("Site is down since 9:40")}>Card</button>
+        <button disabled={busy} onClick={() => test("Build 42 passed. Ship it?", ["Ship it", "Wait"])}>Question</button>
       </div>
       {problem && <p role="alert" className="problem">{problem}</p>}
     </section>
@@ -68,7 +69,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   const [words, setWords] = useState(""); // typed, in place of a voice
   const [problem, setProblem] = useState("");
   const [hidden, setHidden] = useState(document.hidden);
-  const last = useRef<Card | null>(null); // the last card, which an empty look shows again
+  const last = useRef<ScreenCard | null>(null); // the last card, which an empty look shows again
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden);
@@ -82,13 +83,13 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     return reply;
   }, [api, onDone]);
 
-  const show = useCallback(async (card: Card, look?: Look) => {
-    await send({ type: "delivered", card_id: card.id });
-    if (card.kind === "info") last.current = card;
+  const show = useCallback(async (card: ScreenCard, look?: Look) => {
+    if (card.id && (!look || isQuestion(card))) await send({ type: "delivered", card_id: card.id }); // else the server knows
+    last.current = keep(card) ?? last.current;
     setSaid("");
     // The info bar comes with whatever lights up. Without it the card is still shown
     const bar = look ? null : await api.drillInfoBar().catch(() => null);
-    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look) : bar ? arrived(bar, card) : undefined));
+    setScreen((now) => light(card, look ? past(look, card) : now.on === "wait" ? shown(now.look, card) : bar ? arrived(bar, card) : undefined));
   }, [api, send]);
 
   // While dark or waiting for an answer, ask for the next card, as the bridge does. A hidden page asks for nothing.
@@ -144,17 +145,17 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
           setScreen(DARK);
           return setSaid("Nothing was said, so nothing was sent.");
         }
-        const { show: note, todos } = await send({ type: "message", text, ...spoken });
-        if (note || todos) {
-          return setScreen((now) => {
-            if (now.on !== "wait") return now; // the wearer went on
-            const up = shown(now.look);
-            return todos ? { on: "todo", pages: todos, at: 0, look: up } : { on: "note", text: note!, look: up };
-          });
+        const { card } = await send({ type: "said", text, ...spoken });
+        if (card) {
+          last.current = keep(card) ?? last.current;
+          return setScreen((now) => (now.on === "wait" ? light(card, shown(now.look, card)) : now)); // else the wearer went on
         }
         setSaid("Sent to your agents.");
       }
-      if (report) await send(report);
+      if (report) {
+        const { card } = await send(report);
+        if (card) return await show(card);
+      }
       if (look) {
         const lit = open(await api.drillInfoBar());
         return setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.infoBar.talk ? { ...now, look: lit.look } : lit));
@@ -162,7 +163,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       if (glance) {
         const found = await api.drillGlance(crypto.randomUUID(), glance.seen);
         void onDone();
-        if (found.kind === "card") return await show(found.card, glance);
+        if (found) return await show(found, glance);
         setScreen(DARK);
       }
       if (!again) return;
@@ -187,7 +188,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
 
   const { agents = true, todo = false } = features ?? {};
   const talk = agents || todo;
-  const topic = screen.on === "talk" ? screen.from : undefined;
+  const replying = screen.on === "talk" && Boolean(screen.from?.card.id);
   const hint =
     said ? said
     : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
@@ -195,9 +196,10 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     : screen.on === "talk" ? "Listening. Speak again to send it, or Back to drop it."
     : screen.on === "confirm" ? "Speak once more to send your answer. Next to go back to the question."
     : screen.on === "wait" ? "Waiting for an answer."
-    : screen.on === "card" ? `Next to go past it.${agents ? " Speak to reply." : ""}`
-    : screen.on === "note" ? `Next to go past it.${talk ? " Speak to try again." : ""}`
-    : screen.on === "todo" ? `${screen.pages.length > 1 ? "Next to scroll. " : ""}Back to leave.${agents ? " Speak to tell your agents what to change." : ""}`
+    : screen.on === "card" ? [
+        !hasMore(screen) ? "Next to go past it." : screen.card.pages.length > 1 ? "Next to turn the page. Back to leave." : "Back to leave.",
+        screen.card.id ? agents && "Speak to reply." : talk && "Speak to try again.",
+      ].filter(Boolean).join(" ")
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list"].filter(Boolean).join(", or ");
@@ -207,9 +209,9 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />
       <p role="status" className="hint">{hint}</p>
       {worn && screen.on === "talk" && (
-        <label className="field">{topic?.on === "card" ? `Your reply to “${topic.card.text}”` : topic?.on === "todo" ? "About your list" : "Your message"}
-          <input value={words} maxLength={MESSAGE_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
-          <span className="hint">Type {topic?.on === "card" || topic?.on === "todo" ? "what you would say" : say}. The microphone comes with the real glasses.</span>
+        <label className="field">{replying ? "Your reply" : "Your message"}
+          <input value={words} maxLength={WORDS_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
+          <span className="hint">Type {replying ? "what you would say" : say}. The microphone comes with the real glasses.</span>
         </label>
       )}
       {worn ? (

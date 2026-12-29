@@ -15,19 +15,19 @@ import uuid
 
 from .api import Api, Refused, Unavailable
 from .link import Link
-from .messages import encode, encode_info_bar, parse
+from .messages import encode, encode_info_bar, has_more, parse
 
 POLL_WAIT_S = 25  # how long the server may hold a request for the next card
 RESEND_S = 2  # no answer from the glasses: send again
 TRIES = 3
 TALK_S = 32  # device/main.lua lets the wearer speak for 30 s
-CARD_LIT_S, PAGE_LIT_S = 5, 9  # device/main.lua shows a card for 4 s and a page for 8 s, a little more on a slow clock
+CARD_LIT_S, PAGE_LIT_S, CARD_LINES = 5, 9, 4  # device/main.lua shows a card for 4 s and one with more pages for 8 s, a little more on a slow clock
 ASK_LIMIT_S = 120  # an ask with no outcome by then was lost, e.g. the glasses restarted
 AWAY_S = 30  # the glasses did not answer at all: pause before the next card
 GLANCE_MAX_AGE_S = 10  # an older press is forgotten: don't light up out of the blue
 RETRY_S, RETRY_MAX_S = 1, 30  # after a network error; doubles each time
 
-MESSAGE_MAX = 500  # as in shared/contract.ts
+WORDS_MAX = 500  # as in shared/contract.ts
 OUTCOMES = ("answer", "later", "timeout")  # the ways an ask ends on the glasses
 
 log = logging.getLogger("bridge")
@@ -38,7 +38,7 @@ class Relay:
         self._api = api
         self._link = link
         # (time, words) from the glasses, (round, card) from the server, None to stop, and
-        # (time, ("reply", reply)): the server's reply to what the wearer said at that time
+        # (time, ("reply", card)): what the server made of what the wearer did at that time
         self._inbox: queue.Queue = queue.Queue()
         self._stop = threading.Event()
         self._round = 0  # goes up when a card is done; older cards are stale
@@ -59,8 +59,8 @@ class Relay:
         self._quiet = threading.Event()  # the wearer is not speaking
         self._quiet.set()
         self._replies: list[tuple] = []  # came while something was shown: for right after it
-        self._pages: list[dict] = []  # of the to-do list, while the wearer is in it
-        self._at = 0  # the page that comes next
+        self._card: dict | None = None  # the one the wearer is in
+        self._page = 0  # and where in it
 
     def run(self) -> None:
         """Returns after stop()."""
@@ -77,9 +77,9 @@ class Relay:
                 if what[0] == "bar":
                     self._info_bar(what[1])
                 elif what[0] == "glance":
-                    self._next_page() if self._pages else self._glance()
+                    self._next()
                 elif what[0] == "reply":
-                    self._answer(what[1])
+                    self._show(what[1], asked_for=True)
             elif what[0] == "reply":
                 log.warning("the reply came too late to show: %s", what[1])
 
@@ -100,28 +100,28 @@ class Relay:
             elif words[0] in ("said", "hush"):
                 self._quiet.set()
             if words[0] == "said":
-                self._send_message(words[1])
+                self._send_words(words[1])
             self._inbox.put((time.monotonic(), words))
 
     def hear(self, words: str) -> None:
         """What the wearer says. Until there is a microphone, it is typed in the terminal."""
         self._words.append(words)
 
-    def _send_message(self, seq: int) -> None:
+    def _send_words(self, seq: int) -> None:
         text = " ".join(self._words).strip()
         self._words = []
         if not text:
             log.info("nothing was said")
             return
-        event = {"type": "message", "text": text[:MESSAGE_MAX]} | self._about.get(seq, {})
+        event = {"type": "said", "text": text[:WORDS_MAX]} | self._about.get(seq, {})
         said_at = time.monotonic()
 
         def send() -> None:
-            if reply := self._report(**event):
-                self._inbox.put((said_at, ("reply", reply)))
+            if card := self._report(**event):
+                self._inbox.put((said_at, ("reply", card)))
 
         # On its own thread: the relay may be in the middle of a card
-        threading.Thread(target=send, name="message", daemon=True).start()
+        threading.Thread(target=send, name="words", daemon=True).start()
 
     def _hear_out(self) -> None:
         """Wait while the wearer speaks. The glasses keep one message until then, not two."""
@@ -142,7 +142,7 @@ class Relay:
 
     def _info_bar(self, battery: int) -> None:
         """The info bar is lit already, by a press or the half hour."""
-        self._seen, self._pages = [], []
+        self._seen, self._card = [], None
         self._send_info_bar(battery)
 
     def _send_info_bar(self, battery: int) -> None:
@@ -150,61 +150,51 @@ class Relay:
         if info_bar := self._until_answered(lambda: self._api.info_bar(battery)):
             self._link.send(encode_info_bar(info_bar))
 
+    def _next(self) -> None:
+        """The next page, or the next one that waits."""
+        if self._card and has_more(self._card, self._page):
+            self._show(self._card, (self._page + 1) % len(self._card["pages"]), asked_for=True)
+        else:
+            self._glance()
+
     def _glance(self) -> None:
         # The id is kept until the glasses have the reply. If something fails,
         # the next glance gets the same reply instead of losing it.
         self._glance_id = self._glance_id or str(uuid.uuid4())
-        glance = self._until_answered(lambda: self._api.glance(self._glance_id, self._seen))
-        if glance is None or glance["kind"] == "empty":
-            shown = glance is not None
-        else:
-            shown = self._show(glance["card"], asked_for=True)
-            if glance["card"]["kind"] == "ask":
-                self._seen.append(glance["card"]["id"])
-        if shown:
+        reply = self._until_answered(lambda: self._api.glance(self._glance_id, self._seen))
+        if reply and (reply["card"] is None or self._show(reply["card"], asked_for=True)):
             self._glance_id = None
 
-    def _answer(self, reply: dict) -> None:
-        """What the server makes of the wearer's words. Often there is nothing to show."""
-        if reply.get("todos"):
-            self._pages, self._at = reply["todos"], 0
-            self._next_page()
-        elif reply.get("show"):
-            self._show({"kind": "page", "text": reply["show"]}, asked_for=True)
-
-    def _next_page(self) -> None:
-        """Of the to-do list. After the last comes the first."""
-        page = self._pages[self._at % len(self._pages)]
-        self._at += 1
-        self._show({"kind": "page", "text": page["text"], "todo_ids": page["ids"]}, asked_for=True)
-
-    def _show(self, card: dict, asked_for: bool = False) -> bool:
-        """Show a card, wait until the glasses are dark again and report what
+    def _show(self, card: dict, page: int = 0, asked_for: bool = False) -> bool:
+        """Show a page of a card, wait until the glasses are dark again and report what
         happened. False if the glasses did not answer.
         `asked_for`: the wearer pressed the button and expects to see it.
-        The server isn't told that a page was shown: of the to-do list, or a note."""
-        card_id = card.get("id")
-        if "todo_ids" not in card:
-            self._pages = []
+        The server is told only what it doesn't know: that a card lit up by itself, or that
+        a question is open again."""
+        card_id, question = card["id"], bool(card["options"])
+        # Before it is sent: if only the receipts get lost, the wearer goes on from it all the same
+        self._card, self._page = card, page
         try:
-            got = self._deliver(card, asked_for)
+            got = self._deliver(card, page, asked_for)
             if got is None:
                 log.warning("the glasses do not answer, next card in %s s", AWAY_S)
                 self._away_until = time.monotonic() + AWAY_S
                 return False
             self._hear_out()  # it is lit only after that
             shown_at = time.monotonic()
-            if card["kind"] != "page":
+            if question or not asked_for:
                 battery = {"battery": got[2]} if got[0] == "got" else {}
                 self._report(type="delivered", card_id=card_id, **battery)
             if not asked_for:  # it came by itself, so nobody asked for the info bar yet
-                self._seen = [card_id] if card["kind"] == "ask" else []
+                self._seen = []
                 if got[0] == "got":
                     self._send_info_bar(got[2])
-            if card["kind"] == "ask":
+            if question:
+                self._seen.append(card_id)
                 self._report_outcome(card_id, got[1])
             else:
-                self._wait_for((), None, shown_at + (PAGE_LIT_S if card["kind"] == "page" else CARD_LIT_S))
+                long = has_more(card, page) or card["pages"][page].count("\n") >= CARD_LINES
+                self._wait_for((), None, shown_at + (PAGE_LIT_S if long else CARD_LIT_S))
             return True
         finally:
             self._round += 1
@@ -212,10 +202,10 @@ class Relay:
             while self._replies:
                 self._inbox.put(self._replies.pop(0))
 
-    def _deliver(self, card: dict, asked_for: bool) -> tuple | None:
+    def _deliver(self, card: dict, page: int, asked_for: bool) -> tuple | None:
         """Returns the glasses' ("got", seq, battery), or an outcome, which
         proves the same, or None."""
-        same = card.get("id"), encode(0, card)
+        same = card["id"], encode(0, card, page)
         if self._unsure and self._unsure[0] == same:
             seq = self._unsure[1]
             if seq in self._outcomes:  # the wearer dealt with it while we thought they were away
@@ -226,10 +216,10 @@ class Relay:
         if seq is None or asked_for:
             seq = self._seq = self._seq % 255 + 1
             self._outcomes.pop(seq, None)
-        self._about[seq] = {"todo_ids": card["todo_ids"]} if "todo_ids" in card else {"card_id": card["id"]} if "id" in card else {}
-        packet = encode(seq, card)
+        self._about[seq] = {"card_id": card["id"], "page": page} if card["id"] else {}
+        packet = encode(seq, card, page)
         for _ in range(TRIES):
-            log.info("to glasses: #%d %r", seq, card["text"])
+            log.info("to glasses: #%d %r", seq, card["pages"][page])
             self._link.send(packet)
             words = self._wait_for(("got", "awake", *OUTCOMES), seq, time.monotonic() + RESEND_S)
             if words and words[0] != "awake":
@@ -242,7 +232,8 @@ class Relay:
         deadline = time.monotonic() + ASK_LIMIT_S
         words = self._outcomes.get(seq) or self._wait_for(OUTCOMES, seq, deadline)
         if words and words[0] == "answer":
-            self._report(type="answer", card_id=card_id, option=words[2])
+            if card := self._report(type="answer", card_id=card_id, option=words[2]):
+                self._inbox.put((self._round + 1, card))  # the glasses go dark now, so it lights up by itself
         else:
             self._report(type=words[0] if words else "timeout", card_id=card_id)
 
@@ -273,8 +264,10 @@ class Relay:
     # Server ----------------------------------------------------------------
 
     def _report(self, **event) -> dict | None:
+        """Returns the card the server wants to show for it, if any."""
         event["event_id"] = str(uuid.uuid4())
-        return self._until_answered(lambda: self._api.event(event), forever=True)
+        reply = self._until_answered(lambda: self._api.event(event), forever=True)
+        return reply and reply.get("card")
 
     def _until_answered(self, call, forever: bool = False):
         """Make a call again and again until the server is reachable. None if
