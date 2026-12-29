@@ -580,6 +580,7 @@ def test_options_go_where_the_server_puts_them(glasses, question):
     if len(question["options"]) > 1:
         g.press()
         assert wait_for(lambda: len(g.drawn) == len(text) + 2 * len(lines))
+        time.sleep(0.05)
         again = "".join(g.drawn[-len(lines):])
         assert "> " + question["options"][1] in again and again.count("> ") == 1
         g.hold()

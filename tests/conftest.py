@@ -182,6 +182,8 @@ class Glasses:
     def show(self, seq, card, **bar):
         """What the phone does: send, and send again if Halo says "awake". Then the info bar follows."""
         self.emu.clear_bluetooth_sent()
+        options = card["rows"] if len(card["pages"]) == 1 else []  # else they come with the last page
+        drawn = len(self.drawn) + len(card["pages"][0].split("\n")) + len(options)
         self.send(seq, card)
         assert wait_for(lambda: self.said)
         if self.said == ["awake"]:
@@ -189,7 +191,8 @@ class Glasses:
         assert self.says(f"got {seq} 85")
         self.send_info_bar(**{"questions": 1 if card.get("options") else 0} | bar)
         assert self.lit()
-        time.sleep(0.05)  # let the whole screen draw
+        assert wait_for(lambda: len(self.drawn) >= drawn), "not every line was drawn"
+        time.sleep(0.05)  # until the script listens
 
     def send_info_bar(self, *args, **kwargs):
         self.emu.inject_bluetooth_data(encode_info_bar(info_bar(*args, **kwargs)))
