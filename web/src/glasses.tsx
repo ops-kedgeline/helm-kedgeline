@@ -56,7 +56,7 @@ function ControlFields({ controls, taps, onChange }: { controls: Controls; taps:
       <fieldset className="options">
         <legend>Taps on the frame</legend>
         <div className="fields">{INPUTS.filter(isTap).map(field)}</div>
-        <p className="hint">{taps ? "A knock can count as a tap, so taps never answer a question." : <>Taps are off. Switch them on in the <a href="#/events">Event manager</a>.</>}</p>
+        <p className="hint">{taps ? "A knock can count as a tap, so taps never answer a question." : <>Taps are off. Switch them on under <a href="#/config">Config</a>.</>}</p>
       </fieldset>
       {JSON.stringify(controls) !== JSON.stringify(CONTROLS_DEFAULT) && <button type="button" className="quiet" onClick={() => onChange(CONTROLS_DEFAULT)}>Use the standard controls</button>}
     </>

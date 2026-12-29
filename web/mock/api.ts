@@ -1,17 +1,9 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  ASK_LINES, CARD_LINES, COLS, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, TODOS_MAX, TODO_LINES, TODO_MAX, WAKE_WORD, WATCH_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
-  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type GateSettings, type Helper, type LogEntry, type Photo, type Todo, type Urgency, type Watch, type WatchSettings,
+  ASK_LINES, CARD_LINES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, WAKE_WORD, WATCH_DEFAULT, command, fit, offsetMinutes, toAscii, todoPages, wrap,
+  type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type Todo, type Watch, type WatchSettings,
 } from "../../shared/contract.ts";
-
-interface StoredHook {
-  id: string;
-  name: string;
-  template: string | null;
-  created_at: string;
-  last_used_at: string | null;
-}
 
 export interface MockOptions {
   token: string;
@@ -25,10 +17,8 @@ const isOpen = (c: Card) => ["queued", "held"].includes(c.status) || (c.kind ===
 
 export class MockServer {
   cards: Card[] = []; // newest first
-  hooks: StoredHook[] = [];
   log: LogEntry[] = []; // in the order it was written
   photos: Photo[] = [];
-  gate: GateSettings = { rules: [], quiet: null, max_now_per_hour: 12 };
   watch: WatchSettings = WATCH_DEFAULT;
   features: Features = { ...FEATURES };
   todos: Todo[] = [];
@@ -66,18 +56,6 @@ export class MockServer {
   seed() {
     const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
     this.device = { last_seen_at: new Date(Date.now() - 180_000).toISOString(), battery: 82 };
-    this.gate = {
-      rules: [
-        { source: "github", contains: "dependabot", action: "drop" },
-        { source: "billing", urgency: "high", action: "now" },
-      ],
-      quiet: { start: "22:00", end: "07:00", timezone: "Europe/London" },
-      max_now_per_hour: 12,
-    };
-    this.hooks = [
-      { id: "h1", name: "github", template: "{{repository.name}}: {{action}}", created_at: new Date(Date.now() - 9e8).toISOString(), last_used_at: new Date(Date.now() - 6e5).toISOString() },
-      { id: "h2", name: "uptime", template: null, created_at: new Date(Date.now() - 2e8).toISOString(), last_used_at: null },
-    ];
     this.features = { ...FEATURES, todo: true };
     this.todos = ["Buy batteries", "Call the harbour master about the berth", "Oil the wheel"].map((item, i) => ({ id: `t${i}`, text: item, created_at: inMinutes(i - 90) }));
     this.helper = { ...this.helper, ready: true, today: { calls: 3, tokens: 1_260 }, month: { calls: 41, input: 14_300, cached: 9_728, output: 2_105 }, balance: "4.98 USD" };
@@ -137,19 +115,8 @@ export class MockServer {
     if (route.startsWith("GET /v1/drill/next")) return this.#next(Number(url.searchParams.get("wait") ?? 0));
     const photo = route.match(/^(GET|DELETE) \/v1\/photos\/([^/]+)$/);
     if (photo) return this.#onePhoto(photo[1], photo[2]);
-    if (route.startsWith("POST /v1/drill/hooks/")) {
-      const hook = this.hooks.find((h) => h.id === route.split("/").pop());
-      if (!hook) return fail(404, "No such webhook.");
-      return this.#create({ text: fit(toAscii(text(body.title) || `${hook.name}: new event`), CARD_LINES).join("\n"), source: hook.name }, undefined, true);
-    }
     const one = route.match(/^(GET|POST) \/v1\/cards\/([^/]+)(?:\/(answer|dismiss))?$/);
     if (one) return this.#oneCard(one[1], one[2], one[3], body);
-    if (route.startsWith("DELETE /v1/hooks/")) {
-      const id = route.split("/").pop();
-      if (!this.hooks.some((h) => h.id === id)) return fail(404, "No such webhook.");
-      this.hooks = this.hooks.filter((h) => h.id !== id);
-      return json({ off_in_s: this.offInS });
-    }
     switch (route) {
       case "GET /v1/status":
         return json({
@@ -201,13 +168,6 @@ export class MockServer {
             entry.card && entry.what !== "arrived" ? { ...entry, card: { ...entry.card, body: null } } : entry),
         });
       }
-      case "POST /v1/photos": {
-        const { image, note } = body as Photo;
-        const made = { id: crypto.randomUUID(), note, created_at: new Date().toISOString() };
-        this.photos.push({ ...made, image });
-        this.write("photo", { note, photo_id: made.id });
-        return json(made, 201);
-      }
       case "POST /v1/drill/events":
         return this.#event(body as DeviceEvent);
       case "POST /v1/drill/glance":
@@ -227,30 +187,12 @@ export class MockServer {
         this.write("feature", { note: `${feature} ${on ? "on" : "off"}` });
         return json(this.features);
       }
-      case "GET /v1/todos":
-        return this.features.todo ? json({ todos: this.todos }) : fail(403, "To-dos are switched off in Helm.");
-      case "POST /v1/todos":
-        return this.features.todo ? this.#changeTodos(body) : fail(403, "To-dos are switched off in Helm.");
       case "GET /v1/helper":
         return json({ ...this.helper, on: this.helper.ready && this.features.helper });
       case "PUT /v1/watch":
         this.watch = body as WatchSettings;
         this.write("watch");
         return json(this.watch);
-      case "GET /v1/gate":
-        return json(this.gate);
-      case "PUT /v1/gate":
-        this.gate = body as GateSettings;
-        this.write("gate");
-        return json(this.gate);
-      case "GET /v1/hooks":
-        return json({ hooks: this.hooks });
-      case "POST /v1/hooks": {
-        if (!text(body.name).trim()) return fail(400, "A webhook needs a name.");
-        const hook = { id: crypto.randomUUID().slice(0, 8), name: body.name, template: body.template ?? null, created_at: new Date().toISOString(), last_used_at: null };
-        this.hooks.push(hook);
-        return json({ ...hook, path: `/hooks/${hook.id}/${crypto.randomUUID().replaceAll("-", "")}` }, 201);
-      }
       default:
         return fail(404, "No such route.");
     }
@@ -281,22 +223,6 @@ export class MockServer {
       if (Date.now() >= end) return new Response(null, { status: 204 });
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-  }
-
-  #changeTodos({ add = [], remove = [] }: { add?: string[]; remove?: string[] }): Response {
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-    const left = this.todos.filter((t) => !remove.includes(t.id));
-    const list = [...left];
-    for (const item of add.map((one) => toAscii(text(one)).replace(/\s+/g, " ").trim())) {
-      if (!item || item.length > TODO_MAX || wrap(item, COLS - 2).length > TODO_LINES) return fail(422, `A to-do needs 1 to ${TODO_MAX} characters, on at most ${TODO_LINES} lines.`);
-      if (!list.some((t) => same(t.text, item))) list.push({ id: crypto.randomUUID(), text: item, created_at: new Date().toISOString() });
-    }
-    if (list.length > TODOS_MAX) return fail(422, `The list holds at most ${TODOS_MAX}.`);
-    const tell = (word: string, some: Todo[]) => some.length && this.write("todo", { note: `${word}: ${some.map((t) => t.text).join(", ")}` });
-    tell("done", this.todos.filter((t) => !left.includes(t)));
-    tell("added", list.slice(left.length));
-    this.todos = list;
-    return json({ todos: list });
   }
 
   /** What the wearer said, as the server takes it. */
@@ -352,39 +278,12 @@ export class MockServer {
     return this.cards.filter((c) => ["queued", "delivered"].includes(c.status) && Date.parse(c.created_at) > since).length;
   }
 
-  #create(card: Partial<Card> & { text: string }, key?: string, drill = false): Response {
+  #create(card: Partial<Card> & { text: string }, key?: string): Response {
     const known = key && this.cards.find((c) => c.id === this.#keys.get(key));
     if (known) return json(known);
-    const [action, why] = this.#decide(card);
-    const status = ({ now: "queued", hold: "held", drop: "dropped" } as const)[action];
-    const made = this.add({ ...card, urgency: card.urgency ?? "normal", status, gate_reason: why });
-    this.log.at(-1)!.drill = drill;
+    const why = card.kind === "ask" ? "a question" : card.urgency === "high" ? "high urgency" : null;
+    const made = this.add({ ...card, urgency: card.urgency ?? "normal", status: why ? "queued" : "held", gate_reason: why ? `now: ${why}` : "held: not urgent" });
     if (key) this.#keys.set(key, made.id);
     return json(made, 201);
-  }
-
-  #decide(card: Partial<Card> & { text: string }): ["now" | "hold" | "drop", string] {
-    const urgency: Urgency = card.urgency ?? "normal";
-    const ask = card.kind === "ask";
-    const at = this.gate.rules.findIndex((r) =>
-      (!r.source || r.source.toLowerCase() === card.source?.toLowerCase()) &&
-      (!r.urgency || r.urgency === urgency) &&
-      (!r.contains || `${card.text}\n${card.body ?? ""}`.toLowerCase().includes(r.contains.toLowerCase())));
-    let action = at >= 0 ? this.gate.rules[at].action : ask || urgency === "high" ? "now" : "hold";
-    const why = at >= 0 ? `rule ${at + 1}` : ask ? "questions go straight through" : urgency === "high" ? "high urgency" : "no rule matched";
-    if (action === "drop" && ask) return ["hold", `held: ${why}, questions are never dropped`];
-    if (action === "drop") return ["drop", `dropped: ${why}`];
-    if (action === "now" && !(ask && urgency === "high")) {
-      if (this.#quietNow()) return ["hold", "held: quiet hours"];
-      if (this.#nowLastHour() >= this.gate.max_now_per_hour) return ["hold", "held: hourly limit reached"];
-    }
-    return [action, `${action === "now" ? "now" : "held"}: ${why}`];
-  }
-
-  #quietNow() {
-    const quiet = this.gate.quiet;
-    if (!quiet) return false;
-    const now = new Date().toLocaleTimeString("en-GB", { timeZone: quiet.timezone, hour: "2-digit", minute: "2-digit" });
-    return quiet.start < quiet.end ? now >= quiet.start && now < quiet.end : now >= quiet.start || now < quiet.end;
   }
 }

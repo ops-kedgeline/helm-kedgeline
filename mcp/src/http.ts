@@ -35,7 +35,7 @@ export function createMcpHttpHandler(options: McpHttpOptions): (request: Request
     // Hashing first gives both sides the same length, which timingSafeEqual needs.
     if (!timingSafeEqual(sha256(token), expected)) return refuse(401, "A valid API token is required.", { "www-authenticate": "Bearer" });
 
-    if (isOn && !(await isOn())) return refuse(403, "Agents are switched off in Helm. The wearer can switch them on in the web app, under Event manager.");
+    if (isOn && !(await isOn())) return refuse(403, "Agents are switched off in Helm. The wearer can switch them on in the web app, under Config.");
 
     // No server-to-client stream (GET) and no session to end (DELETE).
     if (request.method !== "POST") return refuse(405, "Use POST.", { allow: "POST" });

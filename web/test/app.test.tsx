@@ -7,6 +7,7 @@ import { REPORT_MS } from "../src/activity.tsx";
 import { App } from "../src/app.tsx";
 import { serverUrl } from "../src/connection.ts";
 import { mergeRecent } from "../src/log-state.ts";
+import * as pictures from "../src/photo.ts";
 import { POLL_MS } from "../src/server-state.ts";
 
 const URL_ = "https://helm.example";
@@ -19,8 +20,6 @@ function open(screenName = "log") {
   return render(<App />);
 }
 
-/** The form that writes a card, next to the practice glasses. */
-const composer = async () => within(await screen.findByRole("region", { name: "Send a card or question" }));
 const question = (name: string) => screen.findByRole("article", { name });
 const count = (route: string) => mock.requests.filter((r) => r === route).length;
 
@@ -223,7 +222,7 @@ describe("power switch", () => {
     await later(120_000);
     expect(reports()).toBe(3); // the last of them, once
 
-    location.hash = "#/events";
+    location.hash = "#/config";
     await later(REPORT_MS);
     fireEvent.pointerDown(document.body);
     expect(reports()).toBe(4);
@@ -422,92 +421,6 @@ it("writes the log by day, with what was said, remarks and drills", async () => 
   expect((await within(before).findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
 });
 
-describe("writing a card", () => {
-  it("previews, sends and says why it lights up or waits", async () => {
-    open("simulator");
-    const form = await composer();
-    await user.type(form.getByLabelText("Text"), "Build 42 passed. All good");
-    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Build 42 passed. All / good");
-    expect(screen.getByText("2 lines of 4")).toBeTruthy();
-    await user.click(screen.getByRole("radio", { name: "High" }));
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("On its way to the glasses.")).toBeTruthy();
-    expect(screen.getByText("Why: high urgency")).toBeTruthy();
-    expect(mock.cards[0]).toMatchObject({ kind: "info", source: "simulator", urgency: "high", status: "queued" });
-  });
-
-  it("says when text is cut", async () => {
-    open("simulator");
-    const form = await composer();
-    await user.type(form.getByLabelText("Text"), "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen");
-    expect(screen.getByText("Cut: this needs 5 lines and 4 fit. The full text stays in the log.")).toBeTruthy();
-    expect(form.getByRole("img").getAttribute("aria-label")).toMatch(/\.\.$/);
-  });
-
-  it("does not send a question the server would refuse", async () => {
-    open("simulator");
-    const form = await composer();
-    await user.click(screen.getByRole("radio", { name: "Question" }));
-    await user.type(form.getByLabelText("Question", { selector: "textarea" }), "Shall we ship build 42 to everyone right now, or wait for Ana?");
-    expect(screen.getByText("Will be refused: the question needs 4 lines and 3 fit.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
-    await user.clear(form.getByLabelText("Question", { selector: "textarea" }));
-    await user.type(form.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
-    await user.type(form.getByLabelText("Option 2"), "pe, not today");
-    expect(screen.getByText(/An option can have 11/)).toBeTruthy();
-    await user.clear(form.getByLabelText("Option 2"));
-    await user.type(form.getByLabelText("Option 2"), "Wait");
-    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Ship it? / > Wait");
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    await screen.findByText("On its way to the glasses.");
-    expect(mock.cards[0]).toMatchObject({ kind: "ask", options: ["Yes", "Wait"], confirm: false });
-  });
-
-  it("starts from an example, which replaces what was there", async () => {
-    open("simulator");
-    const form = await composer();
-    expect(form.queryByRole("img")).toBeNull(); // nothing to show yet
-    await user.type(form.getByLabelText("Text"), "Hello");
-    await user.click(form.getByRole("button", { name: "Question to confirm" }));
-    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Delete the old / backups? / > Delete");
-    await user.click(form.getByRole("button", { name: "Urgent card" }));
-    expect(form.getByRole("img").getAttribute("aria-label")).toBe("Glasses show: Site is down since / 9:40");
-    await user.click(form.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(mock.cards[0]).toMatchObject({ kind: "info", urgency: "high", confirm: false, options: [] }));
-  });
-
-  it("does not send twice when the first reply was lost", async () => {
-    open("simulator");
-    const form = await composer();
-    await user.type(form.getByLabelText("Text"), "Hi");
-    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
-      await mock.fetch(...args);
-      throw new TypeError("Failed to fetch");
-    });
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Not sent. The server did not answer.")).toBeTruthy();
-    vi.stubGlobal("fetch", mock.fetch);
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    await screen.findByText(/^Held until/);
-    expect(mock.cards).toHaveLength(1);
-  });
-});
-
-describe("what may light up", () => {
-  it("reorders and saves rules, leaving out empty conditions", async () => {
-    mock.gate.rules = [{ source: "github", action: "drop" }, { urgency: "high", action: "now" }];
-    open("events");
-    await user.click(await screen.findByRole("button", { name: "Move rule 2 up" }));
-    await user.click(screen.getByRole("button", { name: "Add a rule" }));
-    expect(screen.getByText("Not saved yet")).toBeTruthy();
-    await user.click(screen.getByRole("checkbox", { name: "Quiet hours" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Saved")).toBeTruthy();
-    expect(mock.gate.rules).toEqual([{ urgency: "high", action: "now" }, { source: "github", action: "drop" }, { action: "hold" }]);
-    expect(mock.gate.quiet).toMatchObject({ start: "22:00", end: "07:00" });
-  });
-});
-
 describe("glasses", () => {
   const preview = () => screen.getByRole("img", { name: /^Glasses/ }).getAttribute("aria-label");
 
@@ -552,7 +465,7 @@ describe("glasses", () => {
   it("says where to switch taps on, and keeps their choices meanwhile", async () => {
     open("glasses");
     expect(await screen.findByLabelText("Tap twice")).toMatchObject({ disabled: true, value: "next" });
-    expect(screen.getByText(/^Taps are off\. Switch them on/).querySelector("a")!.getAttribute("href")).toBe("#/events");
+    expect(screen.getByText(/^Taps are off\. Switch them on/).querySelector("a")!.getAttribute("href")).toBe("#/config");
   });
 
   it("offers this browser's timezone, and undoes", async () => {
@@ -611,34 +524,9 @@ it("shows each provider's bill, also while the server is off", async () => {
   expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
 });
 
-describe("webhooks", () => {
-  it("shows the URL once and deletes only after confirmation", async () => {
-    open("events");
-    await user.type(await screen.findByLabelText("Name"), "github");
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    const url = (await screen.findByLabelText("Webhook URL")) as HTMLInputElement;
-    expect(url.value).toMatch(new RegExp(`^${URL_}/hooks/[^/]+/[0-9a-f]{32}$`));
-    await user.click(screen.getByRole("button", { name: "Copy" }));
-    expect(await screen.findByText("Copied")).toBeTruthy();
-    expect(await navigator.clipboard.readText()).toBe(url.value);
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.queryByLabelText("Webhook URL")).toBeNull();
-
-    await user.click(await screen.findByRole("button", { name: "Delete github" }));
-    expect(mock.hooks).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Yes, delete" }));
-    expect(await screen.findByText("No webhooks yet.")).toBeTruthy();
-    expect(mock.hooks).toHaveLength(0);
-  });
-});
-
 describe("every other control", () => {
   const press = async (name: string) => user.click(await screen.findByRole("button", { name }));
   const alert = async () => (await screen.findByRole("alert")).textContent;
-  const type = async (label: string, text: string) => {
-    await user.clear(screen.getByLabelText(label));
-    await user.type(screen.getByLabelText(label), text);
-  };
 
   it("log: dismisses a question and a card, and shows questions oldest first", async () => {
     const newer = mock.add({ kind: "ask", text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
@@ -718,136 +606,17 @@ describe("every other control", () => {
     expect(await alert()).toContain("The server refused the token. Sign out, then");
   });
 
-  it("simulator: edits options, previews each screen, and names the source", async () => {
-    mock.gate.rules = [{ source: "deploys", action: "hold" }];
-    open("simulator");
-    const form = await composer();
-    const shows = () => form.getByRole("img").getAttribute("aria-label");
-    await user.click(screen.getByRole("radio", { name: "Question" }));
-    await user.type(screen.getByLabelText("Question", { selector: "textarea" }), "Ship it?");
-    await press("Add a third option");
-    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true); // it is still empty
-    await press("Remove");
-    await press("Add a third option");
-    await user.type(screen.getByLabelText("Option 3"), "Later");
-    expect(shows()).toBe("Glasses show: Ship it? / > Later");
-    await user.click(screen.getByLabelText("Option 1"));
-    expect(shows()).toBe("Glasses show: Ship it? / > Yes");
-    await user.click(within(screen.getByRole("group", { name: "Screen to preview" })).getByRole("button", { name: "No" }));
-    expect(shows()).toBe("Glasses show: Ship it? / > No");
-    await user.click(screen.getByRole("checkbox", { name: "Needs a second long press to confirm" }));
-    await press("Confirm");
-    expect(shows()).toContain("Yes");
-    expect(shows()).not.toContain("Ship it?");
-    await user.click(screen.getByRole("radio", { name: "Low" }));
-    await type("Source", "deploys");
-    await press("Send");
-    expect(await screen.findByText("Held until you next press the button on the glasses.")).toBeTruthy();
-    expect(mock.cards[0]).toMatchObject({ options: ["Yes", "No", "Later"], confirm: true, urgency: "low", source: "deploys" });
-  });
-
-  it("simulator: says when a card is dropped or has characters the glasses lack", async () => {
-    mock.gate.rules = [{ action: "drop" }];
-    open("simulator");
-    await composer();
-    await user.type(screen.getByLabelText("Text"), "Done 漢字");
-    expect(screen.getByText(/^2 characters are not in the glasses' font/)).toBeTruthy();
-    await press("Send");
-    expect(await screen.findByText("Dropped. It will not reach the glasses.")).toBeTruthy();
-  });
-
-  it("simulator: paints the preview in green on black", async () => {
+  it("glasses: paints the preview in green on black", async () => {
     const image = { data: new Uint8ClampedArray(256 * 256 * 4) };
     const putImageData = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ createImageData: () => image, putImageData } as never);
-    open("simulator");
-    await composer();
-    await user.type(screen.getByLabelText("Text"), "Hi");
-    expect(putImageData).toHaveBeenLastCalledWith(image, 0, 0);
+    open("glasses");
+    await waitFor(() => expect(putImageData).toHaveBeenLastCalledWith(image, 0, 0));
     const channel = (n: number) => image.data.filter((_, i) => i % 4 === n);
     expect(new Set(channel(1))).toEqual(new Set([0, 255]));
     expect(new Set([...channel(0), ...channel(2)])).toEqual(new Set([0]));
     expect(new Set(channel(3))).toEqual(new Set([255]));
     vi.restoreAllMocks();
-  });
-
-  it("events: edits every field, moves and removes rules, and undoes", async () => {
-    mock.gate = { rules: [{ action: "hold" }, { source: "ci", action: "now" }], quiet: { start: "22:00", end: "07:00", timezone: "Mars/Base" }, max_now_per_hour: 12 };
-    open("events");
-    expect(await screen.findByText("Matches everything, so the rules below it never run.")).toBeTruthy();
-    await press("Move rule 1 down");
-    await press("Undo changes");
-    expect(screen.queryByText("Not saved yet")).toBeNull();
-    await press("Remove rule 1");
-    await type("Source", " github ");
-    await type("Contains", "failed");
-    await user.selectOptions(screen.getByLabelText("Urgency"), "high");
-    await user.selectOptions(screen.getByLabelText("Then"), "drop");
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "23:30" } });
-    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "06:15" } });
-    expect(screen.getByLabelText("Timezone")).toHaveProperty("value", "Mars/Base"); // kept, though we do not know it
-    await user.selectOptions(screen.getByLabelText("Timezone"), "UTC");
-    await type("Most cards shown per hour", "5");
-    await press("Save");
-    expect(await screen.findByText("Saved")).toBeTruthy();
-    expect(mock.gate).toEqual({
-      rules: [{ source: "github", contains: "failed", urgency: "high", action: "drop" }],
-      quiet: { start: "23:30", end: "06:15", timezone: "UTC" }, max_now_per_hour: 5,
-    });
-  });
-
-  it("events: refuses settings that make no sense, and keeps edits when saving fails", async () => {
-    mock.failNext = { match: "/v1/gate", status: 500 };
-    open("events");
-    expect(await alert()).toContain("The limits could not be loaded. Made to fail.");
-    await press("Try again");
-    await user.click(await screen.findByRole("checkbox", { name: "Quiet hours" }));
-    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "22:00" } });
-    await press("Save");
-    expect(await alert()).toBe("Quiet hours start and end at the same time.");
-    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "" } });
-    await press("Save");
-    expect(await alert()).toBe("Give quiet hours a start and an end.");
-    await user.click(screen.getByRole("checkbox", { name: "Quiet hours" }));
-    await user.clear(screen.getByLabelText("Most cards shown per hour"));
-    await press("Save");
-    expect(await alert()).toBe("The hourly limit must be a whole number, 0 or more.");
-    expect(count("PUT /v1/gate")).toBe(0);
-    await type("Most cards shown per hour", "3");
-    mock.failNext = { match: "PUT /v1/gate", status: 500 };
-    await press("Save");
-    expect(await alert()).toBe("Not saved. Made to fail.");
-    await press("Save");
-    await screen.findByText("Saved");
-    expect(mock.gate.max_now_per_hour).toBe(3);
-  });
-
-  it("webhooks: sends the template, and recovers from every failure", async () => {
-    mock.failNext = { match: "/v1/hooks", status: 500 };
-    open("events");
-    expect(await alert()).toContain("The webhooks could not be loaded. Made to fail.");
-    await press("Try again");
-    await screen.findByText("No webhooks yet.");
-    await type("Name", "ci");
-    fireEvent.change(screen.getByLabelText("Card text (optional)"), { target: { value: " {{action}} " } });
-    mock.failNext = { match: "POST /v1/hooks", status: 500 };
-    await press("Create");
-    expect(await alert()).toBe("Not created. Made to fail.");
-    await press("Create");
-    const address = await screen.findByLabelText("Webhook URL");
-    expect(mock.hooks[0]).toMatchObject({ name: "ci", template: "{{action}}" });
-    fireEvent.focus(address);
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("not allowed"));
-    await press("Copy");
-    expect(await screen.findByText("Could not copy. Select the URL and copy it yourself.")).toBeTruthy();
-
-    await press("Delete ci");
-    await press("Cancel");
-    await press("Delete ci");
-    mock.failNext = { match: "DELETE /v1/hooks", status: 500 };
-    await press("Yes, delete");
-    expect(await alert()).toBe("Not deleted. Made to fail.");
-    expect(mock.hooks).toHaveLength(1);
   });
 
   it("billing: says what is wrong, and asks again", async () => {
@@ -900,6 +669,46 @@ it("billing: shows what Helm's own agent used, as DeepSeek counts it, and nothin
   expect((await screen.findByRole("alert")).textContent).toBe("DeepSeek could not be read. Made to fail.");
 });
 
+describe("photos in the log", () => {
+  beforeEach(() => {
+    mock.photos = [{ id: "p1", image: "/9j/AA==", note: "What is this?", created_at: new Date().toISOString() }];
+    mock.write("photo", { note: "What is this?", photo_id: "p1" });
+  });
+  async function look() {
+    open("log");
+    const details = (await screen.findByText("See the photo")).closest("details")!;
+    expect(screen.queryByRole("img")).toBeNull(); // not fetched before you look
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+  }
+
+  it("shows one when you ask for it, and deletes it", async () => {
+    const paint = vi.spyOn(pictures, "paint").mockResolvedValue();
+    await look();
+    await screen.findByRole("img", { name: "Photo: What is this?" });
+    await waitFor(() => expect(paint.mock.lastCall?.[1]).toBe("/9j/AA==")); // drawn a moment after its frame appears
+    mock.failNext = { match: "DELETE", status: 500 };
+    await user.click(screen.getByRole("button", { name: "Delete photo" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not deleted. Made to fail.");
+    await user.click(screen.getByRole("button", { name: "Delete photo" }));
+    await waitFor(() => expect(screen.queryByText("See the photo")).toBeNull());
+    expect(mock.photos).toEqual([]);
+    expect(screen.getByText("What is this?")).toBeTruthy(); // the line stays
+    vi.restoreAllMocks();
+  });
+
+  it("says when one cannot be loaded or drawn", async () => {
+    vi.spyOn(pictures, "paint").mockRejectedValue(new Error("broken"));
+    await look();
+    expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be drawn.");
+    cleanup();
+    mock.failNext = { match: "GET /v1/photos", status: 500 };
+    await look();
+    expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be loaded. Made to fail.");
+    vi.restoreAllMocks();
+  });
+});
+
 describe("power switch trouble", () => {
   let answer: (method: string) => Response | Promise<Response>;
   beforeEach(() => {
@@ -949,7 +758,7 @@ describe("menu and switches", () => {
     open("studio");
     expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
     const links = within(screen.getByRole("navigation")).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Log", "Event manager", "Simulator", "Billing"]);
+    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Simulator", "Config", "Billing", "Log"]);
     for (const link of links) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
@@ -957,21 +766,18 @@ describe("menu and switches", () => {
     }
   });
 
-  it("switches at once, and hides the webhooks while they are off", async () => {
-    open("events");
-    expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
-    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["Agents", "Webhooks", "To-do list", "Helm's own agent", "Taps on the frame"]);
-    await user.click(screen.getByRole("switch", { name: "Webhooks" }));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Your webhooks" })).toBeNull());
-    expect(screen.getByRole("switch", { name: "Webhooks" })).toHaveProperty("checked", false);
-    expect(mock.features).toEqual({ agents: true, webhooks: false, todo: false, helper: false, taps: false });
-    expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "webhooks off" });
-    await user.click(screen.getByRole("switch", { name: "Webhooks" }));
-    expect(await screen.findByRole("heading", { name: "Your webhooks" })).toBeTruthy();
+  it("switches at once", async () => {
+    open("config");
+    const todo = await screen.findByRole("switch", { name: "To-do list" });
+    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["To-do list", "Helm's own agent", "Agents", "Taps on the frame"]);
+    await user.click(todo);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "To-do list" })).toHaveProperty("checked", true));
+    expect(mock.features).toEqual({ agents: true, webhooks: true, todo: true, helper: false, taps: false });
+    expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "todo on" });
   });
 
   it("leaves the switch as it was when that failed", async () => {
-    open("events");
+    open("config");
     const agents = await screen.findByRole("switch", { name: "Agents" });
     mock.failNext = { match: "PUT /v1/features", status: 500 };
     await user.click(agents);
@@ -980,7 +786,7 @@ describe("menu and switches", () => {
   });
 
   it("says why Helm's own agent can't be switched on", async () => {
-    open("events");
+    open("config");
     await user.click(await screen.findByRole("switch", { name: "Helm's own agent" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Helm's own agent was not switched. Helm's own agent needs a DeepSeek key in the server's settings first.");
     mock.helper.ready = true;

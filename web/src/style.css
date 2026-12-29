@@ -187,7 +187,6 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .studio { display: grid; gap: 28px; margin-bottom: 32px; }
 .studio form { display: grid; gap: 14px; align-content: start; justify-items: start; min-width: 0; }
 .studio .field, .options { width: 100%; }
-.advice { min-height: 20px; margin-top: -8px; font-size: 14px; color: var(--soft); }
 .options { display: grid; gap: 8px; justify-items: start; }
 .options legend { font-size: 14px; color: var(--soft); padding: 0 0 4px; }
 .options > button.quiet { margin-left: -8px; }
@@ -205,31 +204,15 @@ figcaption { display: grid; gap: 6px; width: 256px; font-size: 14px; color: var(
 
 /* Simulator */
 .simulator { display: grid; gap: 8px 48px; }
-.simulator form { display: grid; gap: 12px; justify-items: start; margin-top: 10px; }
-.simulator .field { width: 100%; }
-.simulator form > .primary { margin-top: 0; }
-.composer .stage { margin-top: 20px; }
-.composer > .actions { gap: 0 4px; margin-top: 4px; }
-.composer .field + .hint { margin-top: -8px; }
 .practice { display: grid; gap: 12px; justify-items: center; align-content: start; }
 .practice .hint { max-width: 300px; min-height: 40px; text-align: center; text-wrap: balance; }
 .practice .actions { margin-top: 0; justify-content: center; }
-.result:not(:empty) { margin-top: 10px; }
-.code { font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 
 /* What may light up */
-.rules { margin-block: 8px 12px; }
-.rules > li { padding-block: 10px; }
-.rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: end; }
-.rule legend { font-size: 14px; color: var(--soft); padding: 0 0 4px; }
-.rule-buttons { grid-column: 1 / -1; margin-left: -8px; }
 .save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 24px; }
 #limits ~ .short { margin-top: 12px; }
 
 /* Webhooks */
-.new-url { padding: 16px; border: 1px solid var(--edge); border-radius: 0; }
-.copy { display: flex; gap: 8px; margin-block: 10px 6px; }
-.copy input { flex: 1; min-width: 0; }
 form > .primary { margin-top: 12px; }
 
 /* Sign in: the same book, opened at its first page */
@@ -255,8 +238,6 @@ form > .primary { margin-top: 12px; }
   .cover { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 }
 @media (min-width: 760px) {
-  .rule { grid-template-columns: 1.2fr 1.6fr 0.8fr 0.9fr auto; }
-  .rule-buttons { grid-column: auto; }
   .wide { grid-column: span 3; }
 }
 @media (min-width: 900px) {

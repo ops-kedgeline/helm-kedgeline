@@ -1,56 +1,64 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { type Card, type Features, MESSAGE_MAX, TODO_MAX, type Todo, WAKE_WORD } from "../../shared/contract.ts";
-import { type Api, type Hook, reason } from "./api.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Card, type Features, MESSAGE_MAX, WAKE_WORD } from "../../shared/contract.ts";
+import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { shrink } from "./photo.ts";
-import { PhotoView } from "./photo-view.tsx";
 import { DARK, type Look, type Report, type Screen, type Step, barOn, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
-import { Composer, type Draft, GateResult } from "./composer.tsx";
 
 const WAIT_S = 10;
 const RETRY_MS = 5_000;
-const SAMPLE = `{
-  "title": "Build 42 passed",
-  "action": "completed",
-  "repository": { "name": "helm" }
-}`;
-
 interface Props {
   api: Api;
   server: ServerState;
   worn: boolean;
   setWorn: (worn: boolean) => void;
-  draft: Draft | null;
-  setDraft: (draft: Draft) => void;
 }
 
-/** Plays every part around the server, so that everything can be tried without glasses or agents. */
-export function Simulator({ api, server, worn, setWorn, draft, setDraft }: Props) {
+/** Practice glasses, and something to send to them. */
+export function Simulator({ api, server, worn, setWorn }: Props) {
   const { refresh, log } = server;
-  const features = server.status?.features;
   return (
-    <>
-      <div className="simulator">
-        <div>
-          <Glasses api={api} features={features} worn={worn} setWorn={setWorn} onDone={refresh} />
-          {features?.todo && <TodoList api={api} changed={log?.find((entry) => entry.what === "todo")?.id} onDone={refresh} />}
-          <PhotoForm api={api} onDone={refresh} />
-        </div>
-        <div>
-          <Composer api={api} draft={draft} setDraft={setDraft} onSent={refresh} />
-          <Webhook api={api} onDone={refresh} />
-        </div>
+    <div className="simulator">
+      <Glasses api={api} features={server.status?.features} worn={worn} setWorn={setWorn} onDone={refresh} />
+      <div>
+        <TestCards api={api} onDone={refresh} />
+        <section aria-labelledby="lately">
+          <div className="section-head">
+            <h2 id="lately">What happened</h2>
+            <a href="#/log">Whole log</a>
+          </div>
+          {log ? <Entries entries={log.slice(0, 8)} api={api} server={server} /> : <p className="empty">{server.error ? "Not loaded." : "Loading the log."}</p>}
+        </section>
       </div>
-      <section aria-labelledby="lately">
-        <div className="section-head">
-          <h2 id="lately">What happened</h2>
-          <a href="#/log">Whole log</a>
-        </div>
-        {log ? <Entries entries={log.slice(0, 8)} api={api} server={server} /> : <p className="empty">{server.error ? "Not loaded." : "Loading the log."}</p>}
-      </section>
-    </>
+    </div>
+  );
+}
+
+function TestCards({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function send(what: () => Promise<Card>) {
+    setBusy(true);
+    setProblem("");
+    try {
+      await what();
+      void onDone();
+    } catch (caught) {
+      setProblem(`Not sent. ${reason(caught)}`);
+    }
+    setBusy(false);
+  }
+  const from = { source: "simulator", urgency: "high" } as const; // high: it lights up at once
+  return (
+    <section aria-labelledby="test">
+      <h2 id="test">Send a test</h2>
+      <div className="actions">
+        <button disabled={busy} onClick={() => void send(() => api.createCard({ ...from, text: "Site is down since 9:40", dedupe_key: crypto.randomUUID() }))}>Card</button>
+        <button disabled={busy} onClick={() => void send(() => api.createAsk({ ...from, question: "Build 42 passed. Ship it?", options: ["Ship it", "Wait"], confirm: false, idempotency_key: crypto.randomUUID() }))}>Question</button>
+      </div>
+      {problem && <p role="alert" className="problem">{problem}</p>}
+    </section>
   );
 }
 
@@ -109,10 +117,10 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   }, [waiting, api, show]);
 
   /** Lights the time by itself, unless something else came up. */
-  const strike = useCallback(async (asked: boolean) => {
+  const strike = useCallback(async () => {
     try {
       const watch = await api.drillWatch();
-      if (asked || watch.show.chime) setScreen((now) => (now.on === "nothing" ? { on: "clock", watch } : now));
+      if (watch.show.chime) setScreen((now) => (now.on === "nothing" ? { on: "clock", watch } : now));
     } catch (caught) {
       setProblem(`The time could not be shown. ${reason(caught)}`);
     }
@@ -120,7 +128,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
 
   useEffect(() => {
     if (!dark) return;
-    const timer = setTimeout(() => void strike(false), untilHalfHour(new Date()) + 500);
+    const timer = setTimeout(() => void strike(), untilHalfHour(new Date()) + 500);
     return () => clearTimeout(timer);
   }, [dark, strike]);
 
@@ -169,15 +177,6 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     return () => clearTimeout(timer);
   }, [screen, take]);
 
-  async function charge(battery: number) {
-    try {
-      await send({ type: "status", battery });
-      setSaid(`The battery is at ${battery}%.`);
-    } catch (caught) {
-      setProblem(`That did not reach the server. ${reason(caught)}`);
-    }
-  }
-
   function push(kind: Parameters<typeof press>[1]) {
     setProblem("");
     setSaid("");
@@ -219,13 +218,6 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
             <button onClick={() => push("speak")}>Speak</button>
             <button onClick={() => push("back")}>Back</button>
           </div>
-          <div className="actions" role="group" aria-label="Make something happen">
-            <button disabled={screen.on !== "nothing"} onClick={() => {
-              setSaid("");
-              void strike(true);
-            }}>Half-hour clock</button>
-            {[15, 90].map((level) => <button key={level} onClick={() => void charge(level)}>Battery at {level}%</button>)}
-          </div>
           <button className="quiet" onClick={() => {
             setWorn(false);
             setScreen(DARK);
@@ -238,187 +230,5 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
       )}
       {problem && <p role="alert" className="problem">{problem}</p>}
     </section>
-  );
-}
-
-/** `changed` is new whenever the log tells of a change, also by an agent. */
-function TodoList({ api, changed, onDone }: { api: Api; changed?: string; onDone: () => Promise<unknown> }) {
-  const [list, setList] = useState<Todo[] | null>(null);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    let current = true;
-    api.todos().then(
-      (todos) => current && setList(todos),
-      (caught) => current && setProblem(`The list could not be loaded. ${reason(caught)}`),
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, changed]);
-
-  async function change(what: { add: string[] } | { remove: string[] }) {
-    setBusy(true);
-    setProblem("");
-    try {
-      setList(await api.todos(what));
-      if ("add" in what) setText("");
-      else heading.current?.focus(); // the button is gone
-      void onDone();
-    } catch (caught) {
-      setProblem(`Not changed. ${reason(caught)}`);
-    }
-    setBusy(false);
-  }
-
-  return (
-    <section aria-labelledby="todos">
-      <h2 id="todos" ref={heading} tabIndex={-1}>To-do list</h2>
-      {list?.length === 0 && <p className="hint">Nothing to do.</p>}
-      <ul className="list">
-        {list?.map((todo) => (
-          <li key={todo.id} className="row">
-            <span className="row-text">{todo.text}</span>
-            <span className="row-status"><button className="quiet" disabled={busy} aria-label={`Done: ${todo.text}`} onClick={() => void change({ remove: [todo.id] })}>Done</button></span>
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        void change({ add: [text] });
-      }}>
-        <label className="field">New item
-          <input value={text} maxLength={TODO_MAX} onChange={(e) => setText(e.target.value)} />
-        </label>
-        <button disabled={busy || !text.trim()}>Add</button>
-      </form>
-      {problem && <p role="alert" className="problem">{problem}</p>}
-    </section>
-  );
-}
-
-function Webhook({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }) {
-  const [hooks, setHooks] = useState<Hook[] | null>(null);
-  const [loadProblem, setLoadProblem] = useState("");
-  const [chosen, setChosen] = useState("");
-  const [body, setBody] = useState(SAMPLE);
-  const { busy, result, problem, run } = useSend(onDone);
-  useEffect(() => {
-    let current = true;
-    api.hooks().then(
-      (list) => current && setHooks(list),
-      (caught) => current && setLoadProblem(`The webhooks could not be loaded. ${reason(caught)}`),
-    );
-    return () => {
-      current = false;
-    };
-  }, [api]);
-  const hook = hooks?.find((one) => one.id === chosen) ?? hooks?.[0];
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void run(async () => {
-      let payload: unknown;
-      try {
-        payload = JSON.parse(body);
-      } catch {
-        throw new Error("The request is not valid JSON.");
-      }
-      return api.drillHook(hook!.id, payload);
-    });
-  }
-
-  return (
-    <section aria-labelledby="webhook">
-      <h2 id="webhook">Send a request to a webhook</h2>
-      {loadProblem && <p role="alert" className="problem">{loadProblem}</p>}
-      {hooks?.length === 0 && <p className="hint">You have no webhooks yet. Make one in the <a href="#/events">Event manager</a>.</p>}
-      {hook && (
-        <form onSubmit={submit}>
-          <label className="field">Webhook
-            <select value={hook.id} onChange={(e) => setChosen(e.target.value)}>
-              {hooks!.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-            </select>
-          </label>
-          <label className="field">Request (JSON)
-            <textarea className="code" rows={5} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} />
-          </label>
-          <button className="primary" disabled={busy}>{busy ? "Sending" : "Send request"}</button>
-        </form>
-      )}
-      <Result result={result} problem={problem} />
-    </section>
-  );
-}
-
-function PhotoForm({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [note, setNote] = useState("");
-  const [shown, setShown] = useState<string | null>(null);
-  const [round, setRound] = useState(0); // a new one empties the file field
-  const { busy, result, problem, run } = useSend(onDone);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void run(async () => {
-      const { id } = await api.sendPhoto({ image: await shrink(file!), note: note.trim() || null });
-      setShown(id);
-      setFile(null);
-      setNote("");
-      setRound((n) => n + 1);
-    });
-  }
-
-  return (
-    <section aria-labelledby="photo">
-      <h2 id="photo">Send a photo</h2>
-      <p className="hint">Stands in for the glasses' camera: the photo is made as small as theirs. Then ask your agent to look at your latest photo. The newest 20 are kept.</p>
-      <form onSubmit={submit}>
-        <label className="field">Picture
-          <input key={round} type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </label>
-        <label className="field">Note (optional)
-          <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="What is this?" />
-        </label>
-        <button className="primary" disabled={busy || !file}>{busy ? "Sending" : "Send photo"}</button>
-      </form>
-      <Result result={result} problem={problem} />
-      {shown && <PhotoView key={shown} api={api} id={shown} onDeleted={() => {
-        setShown(null);
-        void onDone();
-      }} />}
-    </section>
-  );
-}
-
-/** One request at a time, with what came of it. */
-function useSend(onDone: () => Promise<unknown>) {
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Card | "Sent." | null>(null);
-  const [problem, setProblem] = useState("");
-  async function run(send: () => Promise<unknown>) {
-    setBusy(true);
-    setResult(null);
-    setProblem("");
-    try {
-      const reply = await send();
-      setResult(typeof reply === "object" && reply && "gate_reason" in reply ? (reply as Card) : "Sent.");
-      void onDone();
-    } catch (caught) {
-      setProblem(`Not sent. ${reason(caught)}`);
-    }
-    setBusy(false);
-  }
-  return { busy, result, problem, run };
-}
-
-function Result({ result, problem }: { result: Card | "Sent." | null; problem: string }) {
-  return (
-    <>
-      <div role="status" className="result">{result === "Sent." ? <p>Sent.</p> : result && <GateResult card={result} />}</div>
-      {problem && <p role="alert" className="problem">{problem}</p>}
-    </>
   );
 }

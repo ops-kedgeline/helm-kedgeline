@@ -13,17 +13,17 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 ## What it does
 
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice.
-- **Anything can send a card.** Point a webhook from GitHub, n8n or your own script at Helm, and choose what the card says.
-- **It knows when to stay quiet.** Quiet hours, an hourly limit and your own rules decide what may light up the glasses. The rest waits until you press the button.
+- **Anything can send a card.** Your own scripts and services can, with one request to the API.
+- **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you press the button.
 - **It tells the time.** Press the button and the time lights up at the top, with the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
 - **It keeps the half hours.** The time also lights up by itself for 10 seconds at every full and half hour. You can switch that off.
 - **You choose the controls.** Press, hold, press twice, or tap the frame once, twice or three times. Decide in the web app what each one does. Taps start switched off.
 - **You can talk back.** Hold the button and say "helm" and then your message, or hold it on a card to reply to that card. For now you type what you would say; the microphone comes later.
 - **It keeps your to-dos.** Hold the button and say "todo", and your list lights up. Press to scroll when it is long. Hold the button there to have your agent add something or cross it off.
 - **It has a small agent of its own.** Give the server a DeepSeek key and it answers short questions and looks after your to-dos, with a daily limit so it stays cheap. Or leave it off and use your own agent.
-- **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you and when, and see what hosting costs.
-- **You decide what's on.** Agents, webhooks, the to-do list and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
-- **You can rehearse everything.** The simulator has practice glasses, a form to write a card with a pixel-exact preview, and ways to send a webhook request or a photo your agent can look at. No glasses or agent needed.
+- **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you, and see what hosting costs.
+- **You decide what's on.** Agents, the to-do list and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
+- **You can rehearse everything.** The simulator has practice glasses that show exactly what the real ones would, and a card and a question to send them. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.
 
 ## How it works
@@ -55,10 +55,10 @@ npm run dev --prefix web
 ```
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
-2. In the **Simulator**, pick the **Question** example and send it.
+2. In the **Simulator**, press **Question** to send one.
 3. Answer it in the glasses window. **Space** moves to the next option and then past the question, **L** answers, and **D** goes back or out.
 4. While the glasses are dark, press **Space** for the time. Press it again for the first thing that is waiting, and again for the next.
-5. While they are dark, press **L** to speak. Type `helm`, a space and your message in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it. **T**, **2** and **3** tap the frame once, twice and three times, once taps are switched on. With the to-do list switched on in the **Event manager**, type `todo` instead to see your list.
+5. While they are dark, press **L** to speak. Type `helm`, a space and your message in the bridge's terminal, press Enter there, then press **Space** in the glasses window to send it. **T**, **2** and **3** tap the frame once, twice and three times, once taps are switched on. With the to-do list switched on under **Config**, type `todo` instead to see your list.
 6. Read what happened in the **Log**.
 
 You can skip the bridge: put on the practice glasses in the **Simulator** and use the **Next**, **Speak** and **Back** buttons right in the browser.

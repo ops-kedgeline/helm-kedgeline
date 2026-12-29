@@ -1,13 +1,5 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, GateSettings, Glance, Helper, Kind, LogEntry, Photo, Status, Todo, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Glance, Helper, Kind, LogEntry, Photo, Status, Urgency, Watch, WatchSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
-
-export interface Hook {
-  id: string;
-  name: string;
-  template: string | null;
-  created_at: string;
-  last_used_at: string | null;
-}
 
 export interface ServerStatus {
   device: { last_seen_at: string | null; battery: number | null };
@@ -122,10 +114,6 @@ export class Api {
     return (await this.#call<{ entries: LogEntry[] }>("GET", `/v1/log?limit=${query.limit}${before}`)).entries;
   }
 
-  sendPhoto(photo: Pick<Photo, "image" | "note">) {
-    return this.#call<Omit<Photo, "image">>("POST", "/v1/photos", photo);
-  }
-
   photo(id: string) {
     return this.#call<Photo>("GET", `/v1/photos/${encodeURIComponent(id)}`);
   }
@@ -152,25 +140,9 @@ export class Api {
     return this.#call<Watch>("POST", "/v1/drill/watch", {});
   }
 
-  drillHook(id: string, payload: unknown) {
-    return this.#call<Card>("POST", `/v1/drill/hooks/${encodeURIComponent(id)}`, payload);
-  }
-
-  async todos(change?: { add?: string[]; remove?: string[] }) {
-    return (await this.#call<{ todos: Todo[] }>(change ? "POST" : "GET", "/v1/todos", change)).todos;
-  }
-
   /** What Helm's own agent has used. */
   helper() {
     return this.#call<Helper>("GET", "/v1/helper");
-  }
-
-  gate() {
-    return this.#call<GateSettings>("GET", "/v1/gate");
-  }
-
-  saveGate(settings: GateSettings) {
-    return this.#call<GateSettings>("PUT", "/v1/gate", settings);
   }
 
   setFeature(feature: Feature, on: boolean) {
@@ -179,18 +151,6 @@ export class Api {
 
   saveWatch(settings: WatchSettings) {
     return this.#call<WatchSettings>("PUT", "/v1/watch", settings);
-  }
-
-  async hooks() {
-    return (await this.#call<{ hooks: Hook[] }>("GET", "/v1/hooks")).hooks;
-  }
-
-  createHook(hook: { name: string; template?: string }) {
-    return this.#call<{ path: string }>("POST", "/v1/hooks", hook);
-  }
-
-  deleteHook(id: string) {
-    return this.#call<void>("DELETE", `/v1/hooks/${encodeURIComponent(id)}`);
   }
 }
 

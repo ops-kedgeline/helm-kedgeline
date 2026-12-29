@@ -1,28 +1,25 @@
 import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
-import type { Draft } from "./composer.tsx";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
 import { Glasses, GlassesOff } from "./glasses.tsx";
-import type { NewHookUrl } from "./hooks.tsx";
-import type { LimitsDraft } from "./limits.tsx";
 import { Log } from "./log.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
 
 // Only the glasses and the log come with the page. The rest loads when it is opened.
-const Events = lazy(() => import("./events.tsx").then((file) => ({ default: file.Events })));
 const Simulator = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.Simulator })));
+const Config = lazy(() => import("./config.tsx").then((file) => ({ default: file.Config })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
 
-const SCREENS = { glasses: "Glasses", log: "Captain's log", events: "Event manager", simulator: "Simulator", billing: "Billing" } as const;
+const SCREENS = { glasses: "Glasses", simulator: "Simulator", config: "Config", billing: "Billing", log: "Captain's log" } as const;
 type Screen = keyof typeof SCREENS;
 const MOTTOS: Record<Screen, string> = {
   glasses: "What the captain sees, and no more.",
-  log: "What happened aboard, and when.",
-  events: "Who may hail the captain, and when.",
   simulator: "Rehearse in harbour what may happen at sea.",
+  config: "Who may hail the captain.",
   billing: "What the voyage costs.",
+  log: "What happened aboard, and when.",
 };
 
 function currentScreen(): Screen {
@@ -177,13 +174,10 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const [screen, setScreen] = useState(currentScreen);
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, (screen === "glasses" || screen === "log" || screen === "simulator") && !off);
+  const server = useServerState(api, screen !== "billing" && !off);
   const now = useNow();
-  // Kept here so that a look at another screen does not lose unfinished work.
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [limits, setLimits] = useState<LimitsDraft | null>(null);
+  // Kept here so that a look at another screen does not take them off.
   const [worn, setWorn] = useState(false);
-  const [newHook, setNewHook] = useState<NewHookUrl | null>(null);
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -249,10 +243,10 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           )}
           {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
-          {!off && screen === "log" && <Log api={api} server={server} now={now} />}
-          {!off && screen === "events" && <Events api={api} server={server} now={now} draft={limits} setDraft={setLimits} newHook={newHook} setNewHook={setNewHook} />}
-          {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} draft={draft} setDraft={setDraft} />}
+          {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} />}
+          {!off && screen === "config" && <Config api={api} server={server} />}
           {screen === "billing" && <Billing connection={connection} api={off ? null : api} />}
+          {!off && screen === "log" && <Log api={api} server={server} now={now} />}
         </Suspense>
       </main>
     </div>
