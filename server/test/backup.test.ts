@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
-import { Backup, COPIES_KEPT, EVERY_MS, type OpenVault, postgres, restore } from "../src/backup.ts";
+import { Backup, EVERY_MS, type OpenVault, postgres, restore } from "../src/backup.ts";
 import { openDatabase } from "../src/db.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "helm-backup-"));
@@ -35,11 +35,11 @@ async function vault(t: { after(work: () => Promise<unknown>): void }) {
     open = async () => ({ query: (text, params) => lite.query(text, params), end: async () => {} });
   }
   const counted: OpenVault = () => (opened++, open());
-  const copies = async () => {
+  const sizes = async (): Promise<number[]> => {
     const client = await open();
-    return (await client.query("select count(*)::int as n from backups").finally(() => client.end())).rows[0].n as number;
+    return (await client.query("select octet_length(data) as n from backups order by at").finally(() => client.end())).rows.map(({ n }) => n);
   };
-  return { open: counted, opened: () => opened, copies };
+  return { open: counted, opened: () => opened, sizes };
 }
 const down: OpenVault = async () => {
   throw new Error("no connection");
@@ -88,20 +88,24 @@ test("connects only when something changed, and looking changes nothing", async 
   await db.close();
 });
 
-test("keeps the newest copies only", async (t) => {
-  const { open, copies } = await vault(t);
+test("keeps as many copies as there is room for, and always the newest", async (t) => {
+  const { open, sizes } = await vault(t);
   const db = openDatabase(file());
-  const backup = new Backup(db, open);
-  for (let i = 0; i < COPIES_KEPT + 2; i++) {
+  await db.query("insert into photos (id, image, created_at) values ('p', $1, '2026-01-15T12:00:00.000Z')", [randomBytes(100_000)]); // so that all are about as big
+  const roomy = new Backup(db, open, 350_000);
+  for (let i = 0; i < 6; i++) {
     await add(db, `To-do ${i}`);
-    await backup.copy();
+    await roomy.copy();
   }
-  assert.equal(await copies(), COPIES_KEPT);
+  assert.equal((await sizes()).length, 3);
+  await add(db, "Last");
+  await new Backup(db, open, 1).copy();
+  assert.equal((await sizes()).length, 1);
   await db.close();
   const fresh = file();
   await restore(open, fresh);
   const back = openDatabase(fresh);
-  assert.equal((await texts(back)).length, COPIES_KEPT + 2);
+  assert.equal((await texts(back)).at(-1), "Last");
   await back.close();
 });
 
@@ -145,7 +149,7 @@ test("a copy leaves no files behind", async () => {
   await db.close();
 });
 
-test("a day full of changes wakes Neon 12 times, and a day without any not at all", async (t) => {
+test("a day full of changes wakes Neon 24 times, and a day without any not at all", async (t) => {
   const { open, opened } = await vault(t);
   t.mock.timers.enable({ apis: ["setInterval"] });
   const db = openDatabase(":memory:");
@@ -156,11 +160,12 @@ test("a day full of changes wakes Neon 12 times, and a day without any not at al
     for (let hour = 0; hour < 24; hour++) {
       if (busy) await add(db, `To-do ${hour}`);
       t.mock.timers.tick(60 * 60_000);
-      if (hour % 2) await until(() => opened() > before + (hour >> 1) || !busy);
+      if (busy) await until(() => opened() > before + hour);
     }
     return opened() - before;
   };
-  assert.deepEqual([await day(true), await day(false)], [12, 0]);
+  assert.deepEqual([await day(true), await day(false)], [24, 0]);
+  await backup.copy(); // waits for those that are still looking
   await db.close();
 });
 

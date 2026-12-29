@@ -9,7 +9,7 @@ kill_timeout = "15s" # time for a last backup
 [env]
   PORT = "8080"
 
-# The database is one file on this disk. A copy goes to Neon every 2 hours (BACKUP_URL).
+# The database is one file on this disk. A copy goes to Neon every hour (BACKUP_URL).
 [mounts]
   source = "helm_data"
   destination = "/data"

@@ -7,9 +7,10 @@ import { gunzipSync, gzip } from "node:zlib";
 import pg from "pg";
 import type { Db } from "./db.ts";
 
-export const COPIES_KEPT = 24;
-// Each copy wakes Neon for about 5 minutes. Twelve a day use at most 8 of the 100 free compute hours a month.
-export const EVERY_MS = 2 * 60 * 60_000;
+/** Half of what Neon stores for free. The oldest copies make room for new ones. */
+const SPACE_BYTES = 500_000_000;
+// Each copy wakes Neon for about 5 minutes. One an hour uses at most 16 of the 100 free compute hours a month.
+export const EVERY_MS = 60 * 60_000;
 
 export interface Vault {
   query(text: string, params?: unknown[]): Promise<{ rows: any[] }>;
@@ -49,12 +50,14 @@ export async function restore(open: OpenVault, path: string): Promise<boolean> {
 export class Backup {
   #db: Db;
   #open: OpenVault;
+  #space: number;
   #saved = -1; // db.changes() at the last copy
   #running: Promise<boolean> = Promise.resolve(false);
 
-  constructor(db: Db, open: OpenVault) {
+  constructor(db: Db, open: OpenVault, space = SPACE_BYTES) {
     this.#db = db;
     this.#open = open;
+    this.#space = space;
   }
 
   /** Makes a copy, unless nothing changed since the last one. */
@@ -68,13 +71,19 @@ export class Backup {
     const data = await promisify(gzip)(await this.#db.snapshot());
     await using(this.#open, async (vault) => {
       await vault.query("insert into backups (at, data) values (clock_timestamp(), $1)", [data]);
-      await vault.query("delete from backups where at not in (select at from backups order by at desc limit $1)", [COPIES_KEPT]);
+      const { rows } = await vault.query(
+        `delete from backups where at < (select max(at) from backups) and at in (
+          select at from (select at, sum(octet_length(data)) over (order by at desc) as total from backups) as sizes where total > $1)
+         returning at`,
+        [this.#space],
+      );
+      if (rows.length) await vault.query("vacuum backups"); // or Postgres goes on counting their space
     });
     this.#saved = changes;
     return true;
   }
 
-  /** Every 2 hours. `failed` is called once when the copies start to fail, not again until one works. */
+  /** Every hour. `failed` is called once when the copies start to fail, not again until one works. */
   repeat(failed: (error: unknown) => void): void {
     let failing = false;
     setInterval(async () => {
