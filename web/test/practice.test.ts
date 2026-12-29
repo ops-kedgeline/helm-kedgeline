@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CONTROLS_DEFAULT, MIC, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, READ, HALF_HOUR_S, DARK, GLANCE_S, arrived, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
+import { ASK_S, CARD_S, READ, HALF_HOUR_S, DARK, GLANCE_S, arrived, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, remote, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
 
 const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], options: ["Yes", "No"], rows: (fields.options ?? ["Yes", "No"]).map(() => 1), confirm: false, loops: false, ...fields });
 
@@ -29,6 +29,42 @@ it("Next goes through the options and then past the question, and only Speak ans
   expect(press(second, "speak")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
   expect(press(ask, "back")).toEqual(later);
   expect(timeUp(ask)).toEqual({ screen: DARK, report: { type: "timeout", card_id: "c" } });
+});
+
+it("a remote presses Next and Back like the buttons, and Choose only chooses", () => {
+  const ask = light(card());
+  const info = light(card({ options: [] }));
+  for (const move of ["next", "back"] as const) for (const on of [DARK, ask, info, open(infoBar)]) expect(remote(on, { move })).toEqual(press(on, move));
+  expect(remote(ask, { move: "choose" })).toEqual(press(ask, "speak"));
+  for (const on of [DARK, info, open(infoBar)]) expect(remote(on, { move: "choose" })).toBe("There is nothing to choose.");
+});
+
+it("a remote names an answer, and anything else chooses nothing", () => {
+  const ask = light(card({ options: ["Ship it", "No"] }));
+  const say = (text: string, on: Screen = ask) => remote(on, { move: "speak", text });
+  expect(say("no.")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
+  expect(say("Ship it!")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 0 } });
+  expect(say("not that")).toBe("“not that” is not one of the answers.");
+  expect(say("")).toBe("Nothing was said, so nothing was chosen.");
+  expect(say("yes", light(card({ options: ["?", "No"] })))).toBe("“yes” is not one of the answers.");
+  expect(say("no", light(card({ pages: ["one", "two"] })))).toBe("The answers come at the end of the question. Next for the rest of it.");
+  const confirm = (say("no", light(card({ confirm: true }))) as { screen: Screen }).screen;
+  expect(confirm).toMatchObject({ on: "confirm", option: 1 });
+  expect(say("Yes", confirm)).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
+  expect(say("no", confirm)).toEqual({ screen: { on: "ask", card: expect.anything(), option: 1 } });
+  expect(say("maybe", confirm)).toBe("Say yes to send it, or no to go back.");
+});
+
+it("listening lights the microphone, or keeps a question lit for as long, until the next press", () => {
+  const info = light(card({ options: [] }));
+  const talk = remote(info, { move: "listen" }) as { screen: Screen };
+  expect(talk).toEqual(press(info, "speak"));
+  expect(remote(talk.screen, { move: "speak", text: "Aye" })).toEqual({ screen: { on: "wait", look: undefined }, said: { card_id: "c", page: 0 }, look: true });
+  const ask = (remote(light(card()), { move: "listen" }) as { screen: Screen }).screen;
+  expect([ask.on, secondsLit(ask)]).toEqual(["ask", TALK_S]);
+  expect(secondsLit(press(ask, "next").screen)).toBe(ASK_S);
+  expect(remote({ on: "wait" }, { move: "speak", text: "Aye" })).toMatchObject({ screen: { on: "wait" }, said: {} }); // something new
+  expect(remote(info, { move: "listen" }, false)).toEqual({ screen: DARK }); // nobody hears
 });
 
 it("a question to confirm needs a second Speak, Next goes back to it, and time puts it off", () => {

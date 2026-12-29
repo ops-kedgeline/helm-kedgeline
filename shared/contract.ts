@@ -121,10 +121,13 @@ export type Input = (typeof INPUTS)[number];
  *  next = on to the next one, option or page; speak = talk, or choose an answer; back = out. */
 export const MOVES = ["none", "next", "speak", "back"] as const;
 export type Move = (typeof MOVES)[number];
-/** A press that came from a remote, such as a watch. */
+/** What a remote, such as a watch, can press. choose = Speak on a question, and nothing elsewhere. listen = light the
+ *  microphone, because the remote is about to take down words. speak = here they are. */
+export const REMOTE_MOVES = ["next", "back", "choose", "listen", "speak"] as const;
 export interface RemotePress {
   id: number; // rises with every press
-  move: "next"; // the only one so far
+  move: (typeof REMOTE_MOVES)[number];
+  text?: string; // with speak, always. On a question it names the answer
 }
 export type Controls = Record<Input, Move>;
 export const CONTROLS_DEFAULT: Controls = { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "next", triple_tap: "back" };

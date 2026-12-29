@@ -1,6 +1,6 @@
 // The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { type DeviceEvent, type InfoBarData, MIC, type Move, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+import { type DeviceEvent, type InfoBarData, MIC, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
 import { confirmLines, optionLines } from "./render.ts";
 
 export const CARD_S = 4;
@@ -19,7 +19,7 @@ export interface Look {
 }
 /** What the wearer can speak about, and comes back to when they drop it. */
 type Reading = { on: "card"; card: ScreenCard; page: number; look?: Look };
-type Asking = { card: ScreenCard; option: number; look?: Look };
+type Asking = { card: ScreenCard; option: number; look?: Look; listening?: true }; // listening: a remote takes down the answer
 export type Screen =
   | Reading
   | { on: "nothing" }
@@ -51,6 +51,7 @@ const SECONDS = { nothing: 0, card: CARD_S, bar: BAR_S, wait: GLANCE_S, talk: TA
 export function secondsLit(screen: Screen): number {
   if (screen.on === "bar" && screen.byItself) return HALF_HOUR_S;
   if (screen.on === "card") return Math.max(hasMore(screen) ? ASK_S : CARD_S, screen.card.pages[screen.page].length / READ);
+  if ("listening" in screen && screen.listening) return TALK_S;
   if (screen.on === "ask") return Math.max(ASK_S, [screen.card.pages.at(-1), ...screen.card.options].join("|").length / READ);
   return SECONDS[screen.on];
 }
@@ -79,6 +80,7 @@ export function next(look: Look | undefined): Step {
 
 /** `talk`: whether Speak listens, for when the info bar could not be had. */
 export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true): Step {
+  if ("listening" in screen) screen = { ...screen, listening: undefined };
   if (screen.on === "nothing") return kind === "back" ? { screen: DARK } : { screen: kind === "speak" ? { on: "talk" } : DARK, look: true };
   if (screen.on === "talk") return kind === "back" ? { screen: screen.from ?? DARK } : timeUp(screen);
   if (screen.on === "wait") return { screen: kind === "back" ? DARK : screen }; // the glasses only look for an answer
@@ -100,6 +102,31 @@ export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true):
   if (screen.on === "confirm") return { screen: { ...screen, on: "ask" } };
   if (kind === "next" && option + 1 < card.options.length) return { screen: { ...screen, option: option + 1 } };
   return { ...(kind === "next" ? next(screen.look) : { screen: DARK }), report: { type: "later", card_id: card.id! } };
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** A press of a remote, which does what the buttons do. Gives the reason when it does nothing. */
+export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "id">, talk = true): Step | string {
+  if (move === "next" || move === "back") return press(screen, move, talk);
+  const unread = screen.on === "card" && isQuestion(screen.card); // the answers are on a later page
+  if (move === "choose") return screen.on === "ask" || screen.on === "confirm" || unread ? press(screen, "speak", talk) : "There is nothing to choose.";
+  if (move === "listen") {
+    if (screen.on === "ask" || screen.on === "confirm") return { screen: { ...screen, listening: true } };
+    if (screen.on === "talk" || unread) return { screen: { ...screen } }; // lit for as long again
+    return press(screen.on === "wait" ? DARK : screen, "speak", talk);
+  }
+  if (unread) return "The answers come at the end of the question. Next for the rest of it.";
+  if (screen.on === "ask" || screen.on === "confirm") {
+    const words = plain(text);
+    if (!words) return "Nothing was said, so nothing was chosen.";
+    if (screen.on === "confirm") return words === "yes" ? press(screen, "speak") : words === "no" ? press(screen, "back") : "Say yes to send it, or no to go back.";
+    const option = screen.card.options.findIndex((name) => plain(name) === words);
+    return option < 0 ? `“${text}” is not one of the answers.` : press({ ...screen, option }, "speak");
+  }
+  if (screen.on === "talk") return timeUp(screen);
+  const opened = press(screen.on === "wait" ? DARK : screen, "speak", talk);
+  return opened.screen.on === "talk" ? timeUp(opened.screen) : opened;
 }
 
 export function timeUp(screen: Screen): Step {

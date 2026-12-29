@@ -56,9 +56,34 @@ test("does nothing while it is switched off, which it is at first", async () => 
   assert.equal(await heard(t), null);
 });
 
+test("passes on every button, and the words with speak", async () => {
+  const t = await on();
+  let last = await heard(t);
+  const passed = async (move: string, body?: object) => {
+    const { status, body: answer } = await t.remote("POST", `/v1/remote/${move}`, body);
+    assert.deepEqual([status, answer], [200, { ok: true, pressed: move }]);
+    last = await heard(t, last?.id);
+    const { id, ...press } = last!;
+    return press;
+  };
+  for (const move of ["next", "back", "choose", "listen"]) assert.deepEqual(await passed(move, { text: "not for this one" }), { move });
+  assert.deepEqual(await passed("speak", { text: " Ship it\n" }), { move: "speak", text: "Ship it" });
+  assert.deepEqual(await passed("speak", { text: "" }), { move: "speak", text: "" }, "nothing was said");
+  assert.equal((await passed("speak", { text: "a".repeat(2_000) })).text!.length, 500);
+});
+
+test("refuses a button that is not there, and speak without words", async () => {
+  const t = await on();
+  await heard(t);
+  assert.equal((await t.remote("POST", "/v1/remote/fire")).status, 404);
+  assert.equal((await t.remote("POST", "/v1/remote/speak", {})).status, 422);
+  assert.equal((await t.remote("POST", "/v1/remote/speak", { text: 5 })).status, 422);
+  assert.equal(await heard(t), null);
+});
+
 test("its key opens nothing else, and no other key opens it", async () => {
   const t = await on();
-  for (const [method, path] of [["GET", "/v1/status"], ["GET", "/v1/cards"], ["POST", "/v1/cards"], ["GET", "/v1/drill/remote"], ["PUT", "/v1/features"], ["GET", "/v1/device/next"], ["POST", "/v1/remote/speak"], ["GET", NEXT]])
+  for (const [method, path] of [["GET", "/v1/status"], ["GET", "/v1/cards"], ["POST", "/v1/cards"], ["GET", "/v1/drill/remote"], ["PUT", "/v1/features"], ["GET", "/v1/device/next"], ["GET", NEXT]])
     assert.equal((await t.remote(method, path, method === "GET" ? undefined : {})).status, 401, `${method} ${path}`);
   for (const other of [t.api, t.device]) assert.equal((await other("POST", NEXT)).status, 401);
   assert.equal((await t.app.request(NEXT, { method: "POST" })).status, 401);

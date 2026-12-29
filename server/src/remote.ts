@@ -18,7 +18,7 @@ export class Remote {
     this.#turns = turns;
   }
 
-  async press(move: RemotePress["move"]): Promise<void> {
+  async press(press: Omit<RemotePress, "id">): Promise<void> {
     if (!(await this.#turns.locked(async ({ on }) => on.remote))) throw new HTTPException(403, { message: "The watch remote is switched off in Helm." });
     const now = this.#turns.clock().getTime();
     if (!this.#changes.waiting && now - this.#asked > KEEP_MS) {
@@ -26,7 +26,7 @@ export class Remote {
     }
     // From the clock, so that numbers go on rising after a restart
     this.#last = Math.max(this.#last + 1, now);
-    this.#presses = [...this.#fresh(0), { id: this.#last, move }];
+    this.#presses = [...this.#fresh(0), { id: this.#last, ...press }];
     this.#changes.announce();
   }
 

@@ -8,7 +8,7 @@ import type { Db } from "./db.ts";
 import { createHelper } from "./helper.ts";
 import type { Idle } from "./idle.ts";
 import { InfoBar } from "./info-bar.ts";
-import { Answer, Event, Gate, GlanceRequest, InfoBarInput, InfoBarRequest, ListQuery, LogQuery, NewCard, NewHook, NewPhoto, RemoteQuery, ResponseQuery, Switch, TodoChange, WaitQuery } from "./input.ts";
+import { Answer, Event, Gate, GlanceRequest, InfoBarInput, InfoBarRequest, ListQuery, LogQuery, NewCard, NewHook, NewPhoto, RemoteMove, RemoteQuery, ResponseQuery, Switch, TodoChange, WaitQuery, Words } from "./input.ts";
 import { readBody, readJson, readQuery } from "./input.ts";
 import { readLog } from "./log.ts";
 import { AgentsModule } from "./modules/agents.ts";
@@ -164,9 +164,11 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   app.route("/v1/device", device);
   // Before the API's routes: this key opens nothing else, because a shortcut keeps it in plain text
   if (config.remoteToken) {
-    app.post("/v1/remote/next", requireToken(config.remoteToken), async (c) => {
-      await remote.press("next");
-      return c.json({ ok: true, pressed: "next" }); // the watch shows this
+    app.post("/v1/remote/:move", requireToken(config.remoteToken), async (c) => {
+      const { data: move } = RemoteMove.safeParse(c.req.param("move"));
+      if (!move) return c.notFound();
+      await remote.press(move === "speak" ? { move, ...(await readBody(c, Words)) } : { move });
+      return c.json({ ok: true, pressed: move }); // the watch shows this
     });
   }
   app.route("/v1", api);

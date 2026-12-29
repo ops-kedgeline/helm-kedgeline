@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, TODO_COLS, TODO_LINES, TODO_MAX, WORDS_MAX, pagesOf, wrap } from "../../shared/contract.ts";
+import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, REMOTE_MOVES, TODO_COLS, TODO_LINES, TODO_MAX, WORDS_MAX, pagesOf, wrap } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -127,6 +127,9 @@ export const NewPhoto = z.object({
 const wait = z.coerce.number().int().min(0).max(25).default(0);
 export const WaitQuery = z.object({ wait });
 export const RemoteQuery = z.object({ wait, after: z.coerce.number().int().min(0).default(0) });
+export const RemoteMove = z.enum(REMOTE_MOVES);
+/** Dictation has no limit of its own, so what is too long is cut. */
+export const Words = z.object({ text: z.string().transform((text) => text.trim().slice(0, WORDS_MAX)) });
 export const ResponseQuery = z.object({ wait, source: name });
 export const ListQuery = z.object({
   status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]).optional(),

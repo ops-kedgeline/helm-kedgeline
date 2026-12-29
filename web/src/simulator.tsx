@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Card, FEATURES, type Features, type RemotePress, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, remote as fromWatch, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
@@ -72,7 +72,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   const [words, setWords] = useState(""); // typed, in place of a voice
   const [problem, setProblem] = useState("");
   const [hidden, setHidden] = useState(document.hidden);
-  const wentDark = useRef(0); // when the time of the last screen was up
+  const gone = useRef<{ screen: Screen; at: number }>({ screen: DARK, at: 0 }); // the last screen whose time was up
   const last = useRef<ScreenCard | null>(null); // the last card, which an empty look shows again
 
   useEffect(() => {
@@ -139,12 +139,12 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     return () => clearTimeout(timer);
   }, [dark, strike]);
 
-  const take = useCallback(async ({ screen: next, report, look, glance, last: again, said: spoken }: Step) => {
+  const take = useCallback(async ({ screen: next, report, look, glance, last: again, said: spoken }: Step, dictated = words) => {
     setScreen(next);
     if (next.on === "talk") setWords("");
     try {
       if (spoken) {
-        const text = words.trim();
+        const text = dictated.trim();
         if (!text) {
           setScreen(DARK);
           return setSaid("Nothing was said, so nothing was sent.");
@@ -181,7 +181,7 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   useEffect(() => {
     if (screen.on === "nothing") return;
     const timer = setTimeout(() => {
-      wentDark.current = Date.now();
+      gone.current = { screen, at: Date.now() };
       void take(timeUp(screen));
     }, secondsLit(screen) * 1000);
     return () => clearTimeout(timer);
@@ -196,16 +196,23 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
   }
 
   // A remote presses the same buttons. The page asks for its presses only while it is in view.
-  async function fromRemote(move: RemotePress["move"]) {
-    // It was meant for what has just gone, and would light the glasses up again
-    if (screen.on === "nothing" && Date.now() - wentDark.current < LATE_MS) return setSaid("The watch's press came just after the glasses went dark, so it did nothing.");
-    await push(move);
+  async function fromRemote({ move, text }: RemotePress) {
+    const late = screen.on === "nothing" && Date.now() - gone.current.at < LATE_MS;
+    const before = gone.current.screen;
+    // It was meant for what has just gone. Only a card can still be spoken about: a question was put off by then
+    const about = late && move === "listen" && !("card" in before && isQuestion(before.card)) ? before : screen;
+    if (late && about === screen && move !== "speak") return setSaid("The watch's press came just after the glasses went dark, so it did nothing.");
+    setProblem("");
+    setSaid("");
+    const step = fromWatch(about, { move, text }, talk);
+    if (typeof step === "string") setSaid(step);
+    else await take(step, text);
   }
   const latest = useRef(fromRemote);
   useEffect(() => {
     latest.current = fromRemote;
   });
-  const pressed = useRef(0); // the last press that counted
+  const heard = useRef(0); // the last press that counted
   const remoteOn = worn && !hidden && remote;
   useEffect(() => {
     if (!remoteOn) return;
@@ -213,11 +220,11 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     void (async () => {
       while (!ended) {
         try {
-          const press = await api.drillRemote(pressed.current, WAIT_S);
+          const press = await api.drillRemote(heard.current, WAIT_S);
           if (ended) return;
           if (!press) continue;
-          pressed.current = press.id;
-          await latest.current(press.move);
+          heard.current = press.id;
+          await latest.current(press);
         } catch (caught) {
           if (ended) return;
           setProblem(`The remote is not heard. ${reason(caught)} Trying again.`);

@@ -1,5 +1,6 @@
 import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RemotePress } from "../../shared/contract.ts";
 import { MockServer } from "../mock/api.ts";
 import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
@@ -310,8 +311,8 @@ it("receives nothing while off or on a hidden page", async () => {
 
 describe("the watch remote", () => {
   let last = 0;
-  const watch = async (times = 1) => {
-    for (let i = 0; i < times; i++) mock.presses.push({ id: ++last, move: "next" });
+  const watch = async (times = 1, move: RemotePress["move"] = "next", text?: string) => {
+    for (let i = 0; i < times; i++) mock.presses.push({ id: ++last, move, text });
     for (let i = 0; i < 10; i++) await later(30); // the page is drawn in between
   };
   const asked = () => mock.requests.filter((request) => request === "GET /v1/drill/remote").length;
@@ -338,6 +339,47 @@ describe("the watch remote", () => {
     await later(500);
     await watch(2);
     expect(below()).toBe("Glasses show: Ship it? / Yes / No / > Later");
+  });
+
+  it("goes back, and chooses only on a question", async () => {
+    await wear();
+    await arrive({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
+    await later(500);
+    await watch(1, "choose");
+    expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
+    await watch(1, "choose");
+    expect(lens().getByRole("status").textContent).toBe("There is nothing to choose.");
+    await tap("Next");
+    await watch(1, "back");
+    expect(shows()).toBe("Glasses are dark");
+  });
+
+  it("speaks about the card that was lit, also when that has just gone dark", async () => {
+    await wear();
+    for (const late of [false, true]) {
+      await arrive({ text: "Aye", status: "queued" });
+      await later(500);
+      if (late) await later(4_000);
+      expect(shows() === "Glasses are dark").toBe(late);
+      await watch(1, "listen");
+      expect(lens().getByRole("textbox")).toBeTruthy();
+      await later(8_000); // longer than the card would have stayed
+      await watch(1, "speak", "Who says so?");
+      expect(mock.log.at(-1)).toMatchObject({ what: "said", note: "Who says so?", card: { text: "Aye" } });
+      await later(5_000);
+    }
+  });
+
+  it("answers a question by name, and keeps it lit meanwhile", async () => {
+    await wear();
+    await arrive({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
+    await later(500);
+    await watch(1, "listen");
+    await later(15_000);
+    await watch(1, "speak", "maybe");
+    expect(lens().getByRole("status").textContent).toBe("“maybe” is not one of the answers.");
+    await watch(1, "speak", "No.");
+    expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 1 });
   });
 
   it("ignores a press for a card that has just gone dark, and takes the next one", async () => {
