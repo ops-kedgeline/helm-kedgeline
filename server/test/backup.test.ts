@@ -96,7 +96,7 @@ test("keeps as many copies as there is room for, and always the newest", async (
   const db = openDatabase(file());
   await add(db, randomBytes(50_000).toString("hex")); // so that all are about as big
   await new Backup(db, open).copy();
-  const roomy = new Backup(db, open, 3.5 * (await sizes())[0]);
+  const roomy = new Backup(db, open, Math.round(3.5 * (await sizes())[0]));
   for (let i = 0; i < 6; i++) {
     await add(db, `To-do ${i}`);
     await roomy.copy();
