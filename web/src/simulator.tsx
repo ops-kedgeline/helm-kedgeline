@@ -23,7 +23,7 @@ export function Simulator({ api, server, worn, setWorn }: Props) {
   const { refresh, log } = server;
   return (
     <div className="simulator">
-      <Glasses api={api} features={server.status?.features} worn={worn} setWorn={setWorn} onDone={refresh} />
+      <PracticeGlasses api={api} features={server.status?.features} worn={worn} setWorn={setWorn} onDone={refresh} />
       <div>
         <TestCards api={api} onDone={refresh} />
         <section aria-labelledby="lately">
@@ -66,7 +66,17 @@ function TestCards({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }
   );
 }
 
-function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?: Features; worn: boolean; setWorn: (worn: boolean) => void; onDone: () => Promise<unknown> }) {
+interface Practice {
+  api: Api;
+  features?: Features;
+  worn: boolean;
+  setWorn?: (worn: boolean) => void;
+  onDone: () => Promise<unknown>;
+  /** Only the round display, for a remote to work. */
+  bare?: boolean;
+}
+
+export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: Practice) {
   const [screen, setScreen] = useState<Screen>(DARK);
   const [said, setSaid] = useState("");
   const [words, setWords] = useState(""); // typed, in place of a voice
@@ -262,10 +272,13 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list", calendar && "“today” for your calendar"].filter(Boolean).join(", or ");
+  const display = <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />;
+  const trouble = problem && <p role="alert" className="problem">{problem}</p>;
+  if (bare) return <section aria-label="Glasses">{display}<p role="status" className="hidden">{said}</p>{trouble}</section>;
   return (
     <section className="practice" aria-labelledby="practice">
       <h2 id="practice">Practice glasses</h2>
-      <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />
+      {display}
       <p role="status" className="hint">{hint}</p>
       {worn && screen.on === "talk" && (
         <label className="field">{replying ? "Your reply" : "Your message"}
@@ -281,16 +294,16 @@ function Glasses({ api, features, worn, setWorn, onDone }: { api: Api; features?
             <button onClick={() => void push("back")}>Back</button>
           </div>
           <button className="quiet" onClick={() => {
-            setWorn(false);
+            setWorn?.(false);
             setScreen(DARK);
             setSaid("");
             setProblem("");
           }}>Take off</button>
         </>
       ) : (
-        <button className="primary" onClick={() => setWorn(true)}>Put on</button>
+        <button className="primary" onClick={() => setWorn?.(true)}>Put on</button>
       )}
-      {problem && <p role="alert" className="problem">{problem}</p>}
+      {trouble}
     </section>
   );
 }

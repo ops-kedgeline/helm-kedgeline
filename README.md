@@ -23,6 +23,7 @@ Helm is built for the [Brilliant Labs Halo](https://brilliant.xyz). No glasses? 
 - **It knows your day.** Say "today" and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
 - **It has a small agent of its own.** Give the server a DeepSeek key and it answers short questions and looks after your to-dos, with a daily limit so it stays cheap. Or leave it off and use your own agent.
 - **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you, and see what hosting costs.
+- **It fits on your phone.** Add the web app to your Home Screen and it opens on what the glasses show, with nothing around it. The ship's wheel opens the menu.
 - **You decide what's on.** Agents, the to-do list, the calendar and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
 - **You can rehearse everything.** The simulator has practice glasses that show exactly what the real ones would, and a card and a question to send them. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark and the glasses sleep until there is something to show.

@@ -1,4 +1,4 @@
-import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Countdown, useActivity } from "./activity.tsx";
 import { Api, ApiError } from "./api.ts";
 import { type Connection, clearConnection, loadConnection, saveConnection, serverUrl, signIn } from "./connection.ts";
@@ -9,6 +9,7 @@ import { type ServerState, useNow, useServerState } from "./server-state.ts";
 
 // Only the glasses and the log come with the page. The rest loads when it is opened.
 const Simulator = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.Simulator })));
+const PracticeGlasses = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.PracticeGlasses })));
 const Config = lazy(() => import("./config.tsx").then((file) => ({ default: file.Config })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
 
@@ -22,9 +23,19 @@ const MOTTOS: Record<Screen, string> = {
   log: "What happened aboard, and when.",
 };
 
-function currentScreen(): Screen {
-  const name = location.hash.replace(/^#\/?/, "");
-  return name in SCREENS ? (name as Screen) : "glasses";
+const namedScreen = () => location.hash.replace(/^#\/?/, "");
+
+const PHONE = "(max-width: 800px), (max-height: 500px)"; // also a phone on its side
+
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = matchMedia(PHONE);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    },
+    () => matchMedia(PHONE).matches,
+  );
 }
 
 export function App() {
@@ -171,10 +182,15 @@ function Connect({ onConnect }: { onConnect: (connection: Connection) => void })
 
 function Shell({ connection, onDisconnect }: { connection: Connection; onDisconnect: () => void }) {
   const api = useMemo(() => new Api(connection), [connection]);
-  const [screen, setScreen] = useState(currentScreen);
+  const phone = usePhone();
+  const [name, setName] = useState(namedScreen);
+  // A phone starts with what the glasses show, and nothing else.
+  const screen: Screen | "home" = name in SCREENS ? (name as Screen) : phone ? "home" : "glasses";
+  const home = screen === "home";
+  const [menu, setMenu] = useState(false); // on a phone, the cover is the menu
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
-  const server = useServerState(api, screen !== "billing" && !off);
+  const server = useServerState(api, screen !== "billing" && !home && !off);
   const now = useNow();
   // Kept here so that a look at another screen does not take them off.
   const [worn, setWorn] = useState(false);
@@ -182,7 +198,8 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     function onHash() {
-      setScreen(currentScreen());
+      setName(namedScreen());
+      setMenu(false);
       heading.current?.focus();
       scrollTo(0, 0);
     }
@@ -190,8 +207,8 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
     return () => removeEventListener("hashchange", onHash);
   }, []);
   useEffect(() => {
-    document.title = `${SCREENS[screen]} - Helm`;
-  }, [screen]);
+    document.title = home ? "Helm" : `${SCREENS[screen]} - Helm`;
+  }, [screen, home]);
   const { refresh } = server;
   const wasOff = useRef(false);
   useEffect(() => {
@@ -210,13 +227,19 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const offline = `The server is ${power.state}. Until it is on, agents and webhooks can't reach it, and nothing is saved for later.`;
 
   return (
-    <div className="book">
-      <header className="cover">
-        <a className="masthead" href="#/glasses" aria-label="Helm, glasses">
+    <div className={`book${phone ? " phone" : ""}${menu ? " open" : ""}`} onKeyDown={(e) => e.key === "Escape" && setMenu(false)}>
+      {phone && (
+        <div className="wheel-bar">
+          <button aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><span className="wheel" aria-hidden="true" /></button>
+        </div>
+      )}
+      <header className="cover" inert={phone && !menu}>
+        <a className="masthead" href={phone ? "#/" : "#/glasses"} aria-label={phone ? "Helm, home" : "Helm, glasses"} onClick={() => setMenu(false)}>
           <span className="wheel" aria-hidden="true" />
           <Title />
         </a>
-        <nav aria-label="Screens">
+        <nav aria-label="Screens" onClick={() => setMenu(false)}>
+          {phone && <a href="#/" aria-current={home ? "page" : undefined}>Home</a>}
           {(Object.keys(SCREENS) as Screen[]).map((name) => (
             <a key={name} href={`#/${name}`} aria-current={name === screen ? "page" : undefined}>
               {name === "log" ? "Log" : SCREENS[name]}
@@ -231,17 +254,20 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           <button className="quiet" onClick={onDisconnect}>Sign out</button>
         </footer>
       </header>
-      <main className="page">
-        <h1 ref={heading} tabIndex={-1}>{SCREENS[screen]}</h1>
-        <p className="motto">{MOTTOS[screen]}</p>
+      <main className={home ? "home" : "page"} inert={phone && menu}>
+        <h1 ref={heading} tabIndex={-1} className={home ? "hidden" : undefined}>{home ? "Helm" : SCREENS[screen]}</h1>
+        {!home && <p className="motto">{MOTTOS[screen]}</p>}
         <Suspense fallback={<p className="empty">Loading.</p>}>
-          {off && screen === "glasses" ? <GlassesOff now={now}>{offline}</GlassesOff> : off && screen !== "billing" && (
+          {off && (home || screen === "glasses") ? <GlassesOff now={now}>{offline}</GlassesOff> : off && screen !== "billing" && (
             <>
               <div className="rowing-boat" aria-hidden="true" />
               <p className="empty">{offline}</p>
             </>
           )}
-          {!off && screen !== "billing" && server.error && <ConnectionProblem server={server} />}
+          {off && home && <PowerButton power={power}>{null}</PowerButton>}
+          {!off && home && <PracticeGlasses bare api={api} features={server.status?.features} worn onDone={server.refresh} />}
+          {/* At home the glasses say themselves when the server is lost */}
+          {!off && screen !== "billing" && server.error && (!home || server.error.status === 401) && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
           {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} />}
           {!off && screen === "config" && <Config api={api} server={server} />}

@@ -51,7 +51,8 @@ h3 { font-size: 18px; font-weight: 550; }
 
 /* The open book. The cover has its own ink: gold on leather, in day and night */
 .book { display: grid; grid-template-columns: 216px minmax(0, 1fr); width: min(100%, 1180px); min-height: 100vh; margin-inline: auto; box-shadow: 0 0 60px rgb(0 0 0 / 0.7); }
-.cover { --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); position: relative; padding: 30px 22px 26px; background: var(--leather); color: var(--ink); }
+.cover, .home, .wheel-bar { --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); color: var(--ink); }
+.cover { position: relative; padding: 30px 22px 26px; background: var(--leather); }
 .cover { outline: 2px dashed var(--line); outline-offset: -10px; }
 .cover > * { position: relative; }
 .page { position: relative; isolation: isolate; background: var(--paper); box-shadow: inset 0 0 90px var(--toning); }
@@ -246,19 +247,38 @@ form > .primary { margin-top: 12px; }
   .studio.glasses { grid-template-columns: 384px minmax(0, 1fr); gap: 40px; }
   .studio .preview canvas { width: 384px; height: 384px; }
 }
+/* A phone: the page, or at home only the glasses. The ship's wheel at the bottom opens the cover,
+   which is the menu. app.tsx decides what counts as a phone */
+:root:has(.phone) { background: var(--leather); }
+.phone { --top: env(safe-area-inset-top); --bar: calc(76px + env(safe-area-inset-bottom)); display: block; min-height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); background: var(--leather); box-shadow: none; }
+.phone::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height: var(--top); background: var(--leather); }
+.phone .page { min-height: 100dvh; padding-block: calc(24px + var(--top)) calc(28px + var(--bar)); }
+.home { display: grid; place-content: center; justify-items: center; gap: 18px; min-height: 100dvh; padding: calc(12px + var(--top)) 16px var(--bar); text-align: center; }
+.home section, .home .studio { margin: 0; }
+.home .problem, .home .empty { max-width: 300px; margin: 18px auto 0; }
+.home figcaption { display: none; }
+.home .preview { padding: 0; }
+.home .preview canvas { width: min(341.33px, 100vw - 34px, 100dvh - 130px); height: auto; aspect-ratio: 1; } /* four of an iPhone's dots for each of the glasses' */
+.home .power { justify-items: center; padding: 0; }
+.wheel-bar { position: fixed; inset: auto 0 0; z-index: 3; display: grid; justify-items: center; align-content: start; height: var(--bar); padding-top: 6px; background: var(--leather); border-top: 1px solid var(--line); }
+.open .wheel-bar, .wheel-bar:has(~ .home) { border-color: transparent; }
+.phone:not(.open) .wheel-bar:has(~ .home) { background: none; }
+.wheel-bar button { padding: 4px; border: 0; background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.wheel-bar button:hover:not(:disabled) { box-shadow: none; }
+.wheel-bar .wheel { display: block; width: 56px; height: 56px; transition: rotate 800ms cubic-bezier(0.3, 1.25, 0.5, 1); }
+.open .wheel-bar .wheel { rotate: 360deg; }
+.phone .cover { position: fixed; inset: 0; z-index: 2; height: auto; overflow-y: auto; display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(100%, 280px); padding: calc(20px + var(--top)) 22px var(--bar); outline: none; visibility: hidden; clip-path: circle(0 at 50% calc(100% - 40px)); transition: clip-path 450ms ease-in-out, visibility 450ms; }
+.phone.open .cover { visibility: visible; clip-path: circle(150% at 50% calc(100% - 40px)); }
+.phone .masthead .wheel { display: none; }
+.phone nav a { padding-block: 11px; font-size: 18px; }
+@media (max-height: 500px) {
+  .phone .cover { grid-template-columns: min(100%, 480px); }
+  .phone .masthead { margin-bottom: 12px; }
+  .phone nav { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .phone .cover, .wheel-bar .wheel { transition: none; } }
+
 @media (max-width: 800px) {
-  .book { display: block; }
-  .cover { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; padding: 20px 22px 18px; }
-  .masthead { grid-template-columns: auto auto; align-items: center; justify-self: start; margin-bottom: 12px; }
-  .cover .wheel { width: 44px; height: 44px; }
-  .cover .name { font-size: 30px; }
-  .cover nav, .cover .status { grid-column: 1 / -1; }
-  .cover nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px; padding-block: 5px; }
-  .cover nav a { padding: 6px 8px; border: 0; border-bottom: 2px solid transparent; font-size: 15px; }
-  .cover nav a[aria-current] { border-color: var(--ink); }
-  .power { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-block: 8px 0; }
-  footer { grid-column: 2; grid-row: 1; justify-self: end; justify-items: end; padding: 0; border: 0; }
-  footer span { display: none; }
   .page { padding-block: 24px 32px; }
   .sign-in { display: grid; grid-template-columns: none; grid-template-rows: auto 1fr; }
   .sign-in .cover { grid-template-columns: none; gap: 12px; padding-block: 34px 30px; }
@@ -271,7 +291,6 @@ form > .primary { margin-top: 12px; }
   .sign-in .page > button.quiet { justify-self: start; }
 }
 @media (max-width: 600px) {
-  .cover nav a { padding-inline: 5px; font-size: 14px; }
   h1 { font-size: 27px; }
   .entry { grid-template-columns: 48px minmax(0, 1fr); }
   .entry > div { padding-left: 12px; }

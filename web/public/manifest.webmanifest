@@ -1,0 +1,11 @@
+{
+  "name": "Helm",
+  "short_name": "Helm",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#26160d",
+  "theme_color": "#26160d",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+}
