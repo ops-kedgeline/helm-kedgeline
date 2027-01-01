@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { type Card, type DeviceEvent, type EventReply, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, sayHint, toScreen, wrap } from "../../shared/contract.ts";
+import { type Card, type DeviceEvent, type EventReply, INFO_BAR_DEFAULT, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, sayHint, toScreen, wrap } from "../../shared/contract.ts";
 import { type CardRow, QUESTION, findCard, isOpen, toCard } from "./cards.ts";
 import type { Sql } from "./db.ts";
 import { decide } from "./gate.ts";
@@ -79,10 +79,11 @@ export class Screen {
     while (true) {
       const seen = changes.count;
       if (this.#emptyAt !== seen) {
-        const { rows } = await this.#turns.locked(({ sql }) =>
-          sql.query<CardRow>(`select * from cards where status = 'queued' order by ${QUESTION} desc, urgency = 'high' desc, seq limit 1`),
-        );
-        if (rows[0]) return toScreen(toCard(rows[0]));
+        const card = await this.#turns.locked(async (turn) => {
+          const { rows } = await turn.sql.query<CardRow>(`select * from cards where status = 'queued' order by ${QUESTION} desc, urgency = 'high' desc, seq limit 1`);
+          return rows[0] ? laidOut(turn, toCard(rows[0])) : null;
+        });
+        if (card) return card;
         this.#emptyAt = seen;
       }
       const left = deadline - performance.now();
@@ -94,7 +95,8 @@ export class Screen {
   /** The wearer went on to what waits: open questions they have not just `seen`, oldest first, then held
    *  cards, high urgency first, then newest. A card is used up by it, a question only by its answer. */
   glance({ event_id, seen }: { event_id: string; seen: string[] }, drill = false): Promise<{ card: ScreenCard | null }> {
-    return this.#turns.changing(async ({ sql, now }) => {
+    return this.#turns.changing(async (turn) => {
+      const { sql, now } = turn;
       if (!(await isNewEvent(sql, now, "glance", event_id))) return firstReply(sql, "glance", event_id);
       await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
       const { rows } = await sql.query<CardRow>(
@@ -107,7 +109,7 @@ export class Screen {
       if (card && !isQuestion(card)) {
         await sql.query("update cards set status = 'delivered', delivered_at = $2 where id = $1", [card.id, now.toISOString()]);
       }
-      const reply = { card: card && toScreen(card) };
+      const reply = { card: card && laidOut(turn, card) };
       await keepReply(sql, "glance", event_id, reply);
       await writeLog(sql, now, { what: "looked", card: card ?? undefined, drill });
       return reply;
@@ -259,12 +261,13 @@ export class Screen {
 
   /** A card the wearer asked for: it lights up right away, whatever the gate says, and doesn't count for its limit. */
   async #shown(turn: Turn, module: ModuleId, draft: Draft): Promise<ScreenCard> {
-    return toScreen(await insert(turn, module, { ...draft, ...fitting(draft) }, { status: "delivered", gate_reason: "now: the wearer asked for it" }));
+    return laidOut(turn, await insert(turn, module, { ...draft, ...fitting(draft) }, { status: "delivered", gate_reason: "now: the wearer asked for it" }));
   }
 }
 
 const OFF: Partial<Record<ModuleId, string>> = { todo: "To-dos are off", calendar: "The calendar is off" };
-const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], options: [], rows: [], confirm: false, loops: false });
+const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], side: [], options: [], confirm: false, loops: false });
+const laidOut = ({ state }: Turn, card: Card): ScreenCard => toScreen(card, { ...INFO_BAR_DEFAULT, ...state.info_bar });
 
 /** Nothing is lost silently: text that was cut goes above the publisher's own details. */
 function fitting({ text: given, body, pages, options }: Draft): { text: string; body: string | null } {

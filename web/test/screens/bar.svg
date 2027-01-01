@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, 4 waiting" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
+<path fill="#000" d="M0 0h576v288H0z">
+</path>
+<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(535 3) scale(0.8333333333333334)">
+</path>
+<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(473 3) scale(0.8333333333333334)">
+</path>
+<text x="4" y="20" textLength="45" fill="#35b85a">21:41</text>
+<text x="559" y="20" textLength="13" fill="#35b85a">4</text>
+<text x="497" y="20" textLength="24" fill="#35b85a">85</text>
+</svg>

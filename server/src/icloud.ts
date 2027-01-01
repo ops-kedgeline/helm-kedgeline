@@ -9,7 +9,7 @@ export interface Login {
 export class CalendarFailure extends Error {}
 
 const START = "https://caldav.icloud.com/";
-const TIMEOUT_MS = 8_000; // for everything together. The bridge forgets a reply after 10 s
+const TIMEOUT_MS = 8_000; // for everything together. Whoever spoke waits no longer
 const TITLE_MAX = 200;
 
 /** Gives a function that reads the events that touch these days. It looks up the calendars once. */

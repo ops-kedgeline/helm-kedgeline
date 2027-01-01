@@ -1,13 +1,32 @@
 // The contract every part shares.
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
-// All that the round display holds below the info bar. Every module fills it before it turns a page.
-export const PAGE_LINES = 10;
-export const COLS = 23; // characters on a line
-export const END_COLS = 20; // on the first and the last line, where the display is narrower
+// The display of the Even Realities G2, in dots. The info bar is one line across the top. Below it a card's text
+// stands on the left, and on the right what belongs to the card: who sent it, or a question's options.
+export const SCREEN_W = 576;
+export const SCREEN_H = 288;
+export const LINE_H = 27; // the glasses have one font, in one size
+export const EDGE = 4; // kept free at the left and the right
+export const PAGE_TOP = 36; // where the lines below the info bar begin
+export const PAGE_LINES = 9;
+export const SIDE_W = 128; // the right side, unless an option is wider
+const GAP = 28; // between the two sides
 export const CARD_PAGES = 3; // longer text is cut, and kept whole for the web app
-export const CARD_LINES = (PAGE_LINES - 1) * CARD_PAGES; // the last line of each says 1/3
-export const OPTION_MAX = END_COLS - 2; // a whole line, next to its mark
+export const CARD_LINES = PAGE_LINES * CARD_PAGES;
+export const LINE_CHARS = 42; // about as many fit on a line, for those who can't measure
+export const OPTION_MAX = 18; // characters
+
+/** How many dots wide each character from space to ~ is, in base 36. From Even's own @evenrealities/pretext 0.1.4. */
+const WIDTHS = "546fdeg4778a5a58c8ccdccdcc45aaachecccbbcc69cagccccccccegeed787a94cbbbbabb47a4gbbbb8b8ccgcca949g";
+
+/** In dots. The glasses move most letters a little closer together, so a line of words is about 6% shorter than this
+ *  and never longer. Only a row of i's would be. */
+export const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + parseInt(WIDTHS[char.charCodeAt(0) - 32] ?? "k", 36), 0);
+
+/** The right side is as wide as the widest option, and the text gets the rest. */
+export const sideWidth = (options: string[]): number => Math.max(SIDE_W, ...options.map((option) => widthOf(option) + 8));
+export const textWidth = (options: string[]): number => SCREEN_W - 2 * EDGE - GAP - sideWidth(options);
+const TEXT_W = textWidth([]);
 
 export type Urgency = "low" | "normal" | "high";
 export type Status =
@@ -50,48 +69,29 @@ export const isQuestion = (card: Pick<Card, "options">) => card.options.length >
 /** What the glasses get of a card. */
 export interface ScreenCard {
   id: string | null; // null = a note from the server, such as why nothing happened
-  pages: string[]; // each at most PAGE_LINES, as they are shown. A question's options are below the last
-  options: string[];
-  rows: number[]; // how many of the options are side by side on each line
+  pages: string[]; // each at most PAGE_LINES, as they are shown
+  side: string[]; // next to the text: who sent it and when, or the name of a list and how much is on it
+  options: string[]; // next to the last page, in place of `side`
   confirm: boolean;
   loops: boolean; // after the last page comes the first, not the next card
 }
 
-/** The last choice of a question while something else waits. The server keeps a line free for it. */
+/** The last choice of a question while something else waits. */
 export const NEXT_CARD = "Next card";
-const QUESTION_LINES = PAGE_LINES - 1;
 
-/** How a question's options share the screen with `lines` lines of text: a line for each while there is room,
- *  else side by side, on as few lines as it takes. Gives how many go on each line. */
-export function optionRows(options: string[], lines: number): number[] {
-  const ways = [[[]], [[1]], [[1, 1], [2]], [[1, 1, 1], [2, 1], [1, 2], [3]]][options.length];
-  const fit = ways.filter((rows) => {
-    const left = [...options];
-    return rows.every((count) => left.splice(0, count).reduce((sum, option) => sum + 3 + option.length, -1) <= END_COLS);
-  });
-  return fit.find((rows) => lines + rows.length <= QUESTION_LINES) ?? fit.at(-1) ?? ways[0];
-}
-
-/** A card's text as the glasses show it, page by page. A page that has more after it ends in 1/3. The last
- *  one of a question has the options too, and the end of the text above them. */
+/** A card's text as the glasses show it, page by page. */
 export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | "options">): string[] {
   if (pages) return pages;
-  const lines = wrap(text);
-  const last = options.length ? QUESTION_LINES - optionRows(options, PAGE_LINES).length : PAGE_LINES; // the most that fits above the options
-  if (lines.length <= last) return [lines.join("\n")];
-  const each = PAGE_LINES - 1;
-  const count = options.length ? 1 + Math.ceil((lines.length - last) / each) : Math.ceil(lines.length / each);
-  const end = options.length ? Math.min((count - 1) * each, lines.length - 2) : Infinity; // options are never on their own
-  return Array.from({ length: count }, (_, i) => {
-    if (i * each >= end || i === count - 1 && options.length) return lines.slice(end).join("\n");
-    return [...lines.slice(i * each, Math.min((i + 1) * each, end)), `${i + 1}/${count}`].join("\n");
-  });
+  const lines = wrap(text, textWidth(options));
+  return Array.from({ length: Math.max(1, Math.ceil(lines.length / PAGE_LINES)) }, (_, i) => lines.slice(i * PAGE_LINES, (i + 1) * PAGE_LINES).join("\n"));
 }
-export function toScreen(card: Card): ScreenCard {
-  const pages = pagesOf(card);
-  return {
-    id: card.id, pages, options: card.options, rows: optionRows(card.options, pages.at(-1)!.split("\n").length), confirm: card.confirm, loops: card.pages !== null,
-  };
+export function toScreen(card: Card, show: Pick<InfoBarSettings, "timezone" | "hours24">): ScreenCard {
+  const { id, context, options, confirm } = card;
+  const loops = card.pages !== null;
+  const at = new Date(card.created_at);
+  // The context of a list has what is on each of its pages
+  const second = loops ? (Array.isArray(context) && context.flat().length) || "" : clock(show, at.getTime() / 1000 + offsetMinutes(show.timezone, at) * 60);
+  return { id, pages: pagesOf(card), side: [clip(toAscii(card.source), SIDE_W), `${second}`].filter(Boolean), options, confirm, loops };
 }
 
 /** What the wearer did with a card, or said with none on the screen. Goes back to whoever published the card. */
@@ -191,7 +191,7 @@ export interface EventReply {
 
 export interface Todo {
   id: string;
-  text: string; // ASCII, no line breaks, fits TODO_LINES
+  text: string; // ASCII, no line breaks, at most TODO_MAX long
   created_at: string;
 }
 /** What comes with a response from the to-do list. */
@@ -217,32 +217,28 @@ export interface ListPage {
   text: string; // the lines, as they are shown
   ids: string[]; // the items on it
 }
-export const TODO_COLS = END_COLS - 2; // next to the dash, and all the same so that the dashes line up
-export const TODO_LINES = 4; // for one item
 export const TODO_MAX = 60; // characters
 export const TODOS_MAX = 30;
 
 export const todoPages = (todos: Todo[]): ListPage[] =>
   todos.length ? listPages(todos.map(({ id, text }) => ({ id, lines: listItem("- ", text) }))) : [{ text: "Nothing to do", ids: [] }];
 
-/** The lines of an item, with those after the first in line with its text. */
-export const listItem = (mark: string, text: string, max = Infinity): string[] =>
-  fit(text, max, END_COLS - mark.length).map((line, i) => (i ? " ".repeat(mark.length) : mark) + line);
+/** The lines of an item, with those after the first about in line with its text. */
+export function listItem(mark: string, text: string, max = Infinity): string[] {
+  const indent = " ".repeat(Math.ceil(widthOf(mark) / widthOf(" ")));
+  return fit(text, max, TEXT_W - widthOf(indent)).map((line, i) => (i ? indent : mark) + line);
+}
 
-/** A list as pages with as many whole items as fit. Lines are filled up with spaces, because the glasses centre them. */
+/** A list as pages with as many whole items as fit. */
 export function listPages(items: { id: string; lines: string[] }[]): ListPage[] {
-  const all = items.reduce((sum, { lines }) => sum + lines.length, 0) <= PAGE_LINES;
   const pages: { lines: string[]; ids: string[] }[] = [];
   for (const { id, lines } of items) {
     let page = pages.at(-1);
-    if (!page || (!all && page.lines.length + lines.length >= PAGE_LINES)) pages.push((page = { lines: [], ids: [] })); // the last line is for 1/3
+    if (!page || page.lines.length + lines.length > PAGE_LINES) pages.push((page = { lines: [], ids: [] }));
     page.lines.push(...lines);
     page.ids.push(id);
   }
-  return pages.map(({ lines, ids }, i) => {
-    const width = Math.max(...lines.map((line) => line.length));
-    return { text: [...lines.map((line) => line.padEnd(width)), ...(all ? [] : [`${i + 1}/${pages.length}`])].join("\n"), ids };
-  });
+  return pages.map(({ lines, ids }) => ({ text: lines.join("\n"), ids }));
 }
 
 /** Said first, it sends the rest to the agents. A placeholder until the real one is chosen. */
@@ -371,27 +367,31 @@ export function toAscii(input: string): string {
     .replace(/[^\x20-\x7e\n]/gu, "?");
 }
 
-/** Characters that fit on a line of a card, counting from 0. Right for one page of 10 lines as well as for
- *  pages of 9 and their number: the tenth is the last of one, or the first of the next. */
-const room = (line: number) => (line % (PAGE_LINES - 1) ? COLS : END_COLS);
+/** As much of the start as fits in so many dots. */
+function start(text: string, max: number): string {
+  let end = text.length;
+  while (widthOf(text.slice(0, end)) > max) end--;
+  return text.slice(0, end);
+}
+/** The same, ending in ".." when something was cut. */
+export const clip = (text: string, max: number): string => (widthOf(text) <= max ? text : start(text, max - widthOf("..")) + "..");
 
-/** Wrap to `width`, or to the display. A newline always starts a new line. Longer words are cut. */
-export function wrap(text: string, width?: number): string[] {
+/** Wrap to `max` dots. A newline always starts a new line. Longer words are cut. */
+export function wrap(text: string, max = TEXT_W): string[] {
   const lines: string[] = [];
-  const max = () => width ?? room(lines.length);
   for (const paragraph of text.split("\n")) {
     let line = "";
     for (const word of paragraph.split(" ").filter(Boolean)) {
       if (line === "") line = word;
-      else if (line.length + 1 + word.length <= max()) line += " " + word;
+      else if (widthOf(`${line} ${word}`) <= max) line += " " + word;
       else {
         lines.push(line);
         line = word;
       }
-      while (line.length > max()) {
-        const rest = line.slice(max());
-        lines.push(line.slice(0, max()));
-        line = rest;
+      while (widthOf(line) > max) {
+        const first = start(line, max);
+        lines.push(first);
+        line = line.slice(first.length);
       }
     }
     if (line !== "") lines.push(line);
@@ -399,54 +399,37 @@ export function wrap(text: string, width?: number): string[] {
   return lines;
 }
 
-/** Wrap and cut to max lines, ending in ".." when something was cut. */
-export function fit(text: string, max: number, width?: number): string[] {
-  const lines = wrap(text, width);
-  if (lines.length <= max) return lines;
-  const kept = lines.slice(0, max);
-  kept[max - 1] = kept[max - 1].slice(0, (width ?? room(max - 1)) - 2) + "..";
-  return kept;
+/** Wrap and cut to so many lines, ending in ".." when something was cut. */
+export function fit(text: string, count: number, max = TEXT_W): string[] {
+  const lines = wrap(text, max);
+  if (lines.length <= count) return lines;
+  return [...lines.slice(0, count - 1), start(lines[count - 1], max - widthOf("..")) + ".."];
 }
 
-/** Pictograms in the info bar. In a line each is one character. */
-export const ICON = { battery: "\x01", mail: "\x08", noPhone: "\x0c" };
-/** All the bar can write: 7 rows of 8 dots each. Strokes are one dot wide and the 0 is empty, because
- *  every lit dot costs charge. device/main.lua holds the same dots. */
-export const SMALL: Record<string, string> = {
-  "0": "3C42424242423C", "1": "10301010101038", "2": "3C42020C30407E", "3": "3C42021C02423C", "4": "040C14247E0404",
-  "5": "7E407C0202423C", "6": "1C20407C42423C", "7": "7E020408081010", "8": "3C42423C42423C", "9": "3C42423E020438",
-  ":": "00181800181800", "+": "0010107C101000", "-": "0000003C000000",
-  " ": "00000000000000",
-  [ICON.battery]: "183C242424243C",
-  [ICON.mail]: "FEC6AA928282FE",
-  [ICON.noPhone]: "F09592959090F0",
-};
-
-/** The microphone, among the letters of a card. Agents can't send it: it is not ASCII they can write. */
-export const MIC = "\x7f";
+/** What the info bar says. "" = not shown. */
+export interface Bar {
+  time: string;
+  battery: string; // percent, next to its picture
+  waiting: string; // how many, next to an envelope
+}
 
 /** The info bar in words, for those who can't see the pictures. */
-export function inWords(bar: string[]): string {
-  const say = (part: string) => {
-    const [sign, rest] = [part[0], part.slice(1)];
-    if (sign === ICON.battery) return `battery ${rest}%`;
-    if (sign === ICON.mail) return `${rest} waiting`;
-    return sign === ICON.noPhone ? "no phone" : part;
-  };
-  return bar.flatMap((row) => row.split("  ")).filter(Boolean).map(say).join(", ");
+export const inWords = ({ time, battery, waiting }: Bar): string =>
+  [time, battery && `battery ${battery}%`, waiting && `${waiting} waiting`].filter(Boolean).join(", ");
+
+/** The time on the wearer's clock, for their time in seconds. */
+function clock({ hours24 }: Pick<InfoBarSettings, "hours24">, local: number): string {
+  const at = new Date(local * 1000);
+  const hour = hours24 ? String(at.getUTCHours()).padStart(2, "0") : at.getUTCHours() % 12 || 12;
+  return `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-/** What the info bar says: the time at the very top, and in one row below it the battery and how many
- *  questions and cards wait. Nothing waiting shows nothing, unless the bar would be empty.
- *  device/main.lua writes the same. */
-export function barParts({ show, utc, offset_min, questions, cards, battery }: InfoBarData): string[] {
-  const at = new Date((utc + offset_min * 60) * 1000);
-  const hour = show.hours24 ? String(at.getUTCHours()).padStart(2, "0") : String(at.getUTCHours() % 12 || 12);
-  const time = show.time ? `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}` : "";
-  const row = show.battery && battery !== null ? [ICON.battery + battery] : [];
+/** Nothing waiting shows nothing, unless the bar would be empty. */
+export function barParts({ show, utc, offset_min, questions, cards, battery: percent }: InfoBarData): Bar {
+  const time = show.time ? clock(show, utc + offset_min * 60) : "";
+  const battery = show.battery && percent !== null ? `${percent}` : "";
   const n = questions + cards;
-  if (show.waiting && (n > 0 || !(time || row.length))) row.push(ICON.mail + (n > 9 ? "9+" : n));
-  return [time, row.join("  ")];
+  return { time, battery, waiting: show.waiting && (n > 0 || !(time || battery)) ? (n > 9 ? "9+" : `${n}`) : "" };
 }
 
 /** Minutes to add to UTC in this time zone at this moment, summer time included. */

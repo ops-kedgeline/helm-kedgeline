@@ -1,29 +1,43 @@
-import { useEffect, useMemo, useRef } from "react";
-import { MIC, inWords } from "../../shared/contract.ts";
-import { SIZE, lightScore, render } from "./render.ts";
+import { Fragment } from "react";
+import { type Bar, LINE_H, SCREEN_H, SCREEN_W, inWords, widthOf } from "../../shared/contract.ts";
+import { type Page, type Picture, draw } from "./render.ts";
 
-/** The glasses' round display with these lines and the bar on it, and what they cost in light. */
-export function Preview({ lines, bar = [] }: { lines: string[]; bar?: string[] }) {
-  const key = JSON.stringify([lines, bar]);
-  const pixels = useMemo(() => render(...(JSON.parse(key) as [string[], string[]])), [key]);
-  const canvas = useRef<HTMLCanvasElement>(null);
+const BRIGHT = "#5dff88";
+const DIM = "#35b85a";
+/** On 24 by 24 dots. */
+const PICTURES: Record<Picture["name"], string> = {
+  battery: "M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z",
+  mail: "M2 5h20v14H2zM2 6l10 8 10-8",
+  mic: "M9 2h6v12H9zM4 11a8 8 0 0 0 16 0M12 19v4M7 23h10",
+};
 
-  useEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context) return;
-    const image = context.createImageData(SIZE, SIZE);
-    pixels.forEach((lit, i) => {
-      image.data[i * 4 + 1] = lit * 255;
-      image.data[i * 4 + 3] = 255;
-    });
-    context.putImageData(image, 0, 0);
-  }, [pixels]);
+/** What is on the glasses, for those who can't see it. */
+function words(page: Page | null, bar: Bar | null): string {
+  const side = page?.side.map((line, i) => (i === page.chosen ? "> " : "") + line) ?? [];
+  const all = [bar && inWords(bar), ...(page?.text.split("\n") ?? []).map((line) => line.trim()), page?.mic && "microphone", ...side].filter(Boolean);
+  return all.length ? `Glasses show: ${all.join(" / ")}` : "Glasses are dark";
+}
 
-  const words = [inWords(bar), ...lines.map((line) => line.trim())].filter(Boolean).join(" / ").replace(MIC, "microphone");
+/** The glasses' display. The letters are the browser's own, each line as wide as on the glasses. */
+export function Preview({ page = null, bar = null }: { page?: Page | null; bar?: Bar | null }) {
+  const { boxes, pictures } = draw(page, bar);
   return (
     <figure className="preview">
-      <canvas ref={canvas} width={SIZE} height={SIZE} role="img" aria-label={words ? `Glasses show: ${words}` : "Glasses are dark"} />
-      <figcaption>Light {(lightScore(pixels) * 100).toFixed(2)}%</figcaption>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${SCREEN_W} ${SCREEN_H}`} role="img" aria-label={words(page, bar)} fontFamily="Arial, Helvetica, sans-serif" fontSize="19" fill="none" strokeWidth="2">
+        <path fill="#000" d={`M0 0h${SCREEN_W}v${SCREEN_H}H0z`} />
+        {pictures.map(({ name, x, y, size }) => (
+          <path key={name} d={PICTURES[name]} stroke={name === "mic" ? BRIGHT : DIM} transform={`translate(${x} ${y}) scale(${size / 24})`} />
+        ))}
+        {boxes.map(({ x, y, text, dim, frame }) => (
+          <Fragment key={`${x} ${y}`}>
+            {frame && <rect x={x - 9} y={y - 2} width={frame + 8} height={LINE_H + 4} rx="6" stroke={BRIGHT} />}
+            {text.split("\n").map((line, i) => {
+              const shown = line.trimStart(); // spaces at the start are not drawn, so the line begins further on
+              return <text key={i} x={x + widthOf(line) - widthOf(shown)} y={y + 20 + i * LINE_H} textLength={widthOf(shown)} fill={dim ? DIM : BRIGHT}>{shown}</text>;
+            })}
+          </Fragment>
+        ))}
+      </svg>
     </figure>
   );
 }

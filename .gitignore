@@ -2,8 +2,6 @@
 node_modules/
 __pycache__/
 .pytest_cache/
-.hypothesis/
-tests/output/
 .env*
 agents/evals/results/
 

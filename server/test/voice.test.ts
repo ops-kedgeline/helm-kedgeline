@@ -2,12 +2,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { END_COLS, PAGE_LINES, TODO_COLS, type EventReply, type Todo, TODO_LINES, TODO_MAX, WAKE_WORD, afterWakeWord, todoPages, wrap } from "../../shared/contract.ts";
+import { type EventReply, WAKE_WORD, afterWakeWord } from "../../shared/contract.ts";
 import { setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
-const HINT = `Say "${WAKE_WORD}" first, or\n"todo"`;
-const NOTHING = [{ text: "Nothing to do", ids: [] }];
+const HINT = `Say "${WAKE_WORD}" first, or "todo"`;
 /** What the glasses show after these words, or null. */
 const shown = async (t: T, text: string, fields = {}) => ((await t.say(text, fields)).body as EventReply).card?.pages ?? null;
 const told = async (t: T) =>
@@ -29,28 +28,14 @@ test("the word that opens the to-do list", async () => {
   assert.equal(await shown(t, "helm todo"), null, "that is for the agents");
 });
 
-test("todoPages: as many whole items on a page as fit", () => {
-  const list = (...texts: string[]): Todo[] => texts.map((text, i) => ({ id: `${i}`, text, created_at: "" }));
-  assert.deepEqual(todoPages([]), NOTHING);
-  assert.deepEqual(todoPages(list("Call the dentist about Tuesday", "Milk")), [{ text: "- Call the dentist\n  about Tuesday   \n- Milk            ", ids: ["0", "1"] }]);
-  const full = list(..."abcdefghij");
-  assert.deepEqual(todoPages(full).map(({ ids }) => ids.length), [10], "a full page needs no number");
-  assert.deepEqual(todoPages([...full, ...list("k")]).map(({ text }) => text.split("\n").at(-1)), ["1/2", "2/2"]);
-  const long = "x".repeat(TODO_MAX);
-  const pages = todoPages(list("a", "b", "c", "d", long, long, long));
-  assert.deepEqual(pages.map(({ ids }) => ids.join("")), ["01234", "56"], "no item is split");
-  for (const { text } of pages) assert.ok(text.split("\n").length <= PAGE_LINES && text.split("\n").every((line) => line.length <= END_COLS));
-  assert.equal(wrap(long, TODO_COLS).length, TODO_LINES);
-});
-
 test("on the bar: agents after the wake word, the list after todo, and a note for the rest", async () => {
   const t = await setup();
   await t.flip("todo", true);
   const todos = await t.todos({ add: ["Milk", "Eggs"] });
   assert.deepEqual((await t.say("Helm, what now?")).body, { applied: true });
   const { card } = (await t.say("Todo")).body;
-  assert.deepEqual(card, { id: card.id, pages: ["- Milk\n- Eggs"], options: [], rows: [], confirm: false, loops: true });
-  assert.deepEqual((await t.say("what now?")).body, { applied: true, card: { id: null, pages: [HINT], options: [], rows: [], confirm: false, loops: false } });
+  assert.deepEqual(card, { id: card.id, pages: ["- Milk\n- Eggs"], side: ["To-do list", "2"], options: [], confirm: false, loops: true });
+  assert.deepEqual((await t.say("what now?")).body, { applied: true, card: { id: null, pages: [HINT], side: [], options: [], confirm: false, loops: false } });
   assert.equal((await t.heard())!.text, "what now?");
   assert.equal(await t.heard(), null, "only the first was for the agents");
   assert.deepEqual(await told(t), [["said", "what now?"], ["command", "Todo"], ["unheard", "what now?"]]);

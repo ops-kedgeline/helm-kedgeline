@@ -117,13 +117,13 @@ for (const kind of ["stdio", "http"] as const) {
 
       api.nextStatus = "held";
       api.gateReason = "held: quiet hours";
-      const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(14) });
+      const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(26) });
       assert.equal(held.isError, false);
       assert.match(held.text, /held until .*quiet hours.*normal/);
       assert.match(held.text, /too long for 27 lines/);
       assert.equal(held.data.cut, true);
 
-      assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(9) })).data.cut, false, "it has pages");
+      assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(18) })).data.cut, false, "it has pages");
 
       api.nextStatus = "dropped";
       api.gateReason = "dropped: rule 1";
@@ -235,7 +235,7 @@ for (const kind of ["stdio", "http"] as const) {
 
     test("says which text is too long, and asks nothing", async () => {
       const before = api.creates();
-      const result = await ask({ question: "Should I deploy version two point three to production right now, or wait for the rest of the team to come back? ".repeat(6), options: ["Yes", "Definitely not this week"] });
+      const result = await ask({ question: "Should I deploy version two point three to production right now, or wait for the rest of the team to come back? ".repeat(12), options: ["Yes", "Definitely not this week"] });
       assert.equal(result.isError, true);
       assert.match(result.text, /question needs \d pages on the glasses and the limit is 3\./);
       assert.match(result.text, /Option 2, "Definitely not this week", has 24 characters and the limit is 18/);

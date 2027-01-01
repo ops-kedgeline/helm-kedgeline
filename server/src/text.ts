@@ -1,6 +1,6 @@
 import { CARD_LINES, fit, toAscii, wrap } from "../../shared/contract.ts";
 
-/** ASCII without needless spaces or blank lines, so that a page always fits one Bluetooth packet. */
+/** ASCII without needless spaces or blank lines. */
 export function tidy(text: string): string {
   return toAscii(text)
     .split("\n")

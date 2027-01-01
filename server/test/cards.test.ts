@@ -10,7 +10,7 @@ test("card text is made to fit, and the full text is kept", async () => {
   const short = await t.card({ text: "  Caf\u00e9   is open \n\n now " });
   assert.deepEqual([short.text, short.body], ["Cafe is open\nnow", null]);
 
-  const long = "one two three four five six seven eight nine ten ".repeat(14).trim();
+  const long = "one two three four five six seven eight nine ten ".repeat(26).trim();
   const cut = await t.card({ text: long });
   assert.equal(wrap(cut.text).length, CARD_LINES);
   assert.match(cut.text, /\.\.$/);
@@ -36,7 +36,7 @@ test("bad input gets a plain error", async () => {
   const ask = (fields: object) =>
     t.api("POST", "/v1/cards", { text: "Ok?", options: ["Yes", "No"], source: "s", ...fields });
   for (const bad of [
-    { text: "This question is far too long for the glasses. ".repeat(13) },
+    { text: "This question is far too long for the glasses. ".repeat(40) },
     { options: ["Yes", 5] },
     { options: [], confirm: true },
     { dedupe_key: "k" },
@@ -48,7 +48,7 @@ test("bad input gets a plain error", async () => {
   ])
     assert.equal((await ask(bad)).status, 422, JSON.stringify(bad));
   assert.equal((await ask({ options: ["Yes", "18 characters fit."] })).status, 201);
-  assert.equal((await ask({ text: "A long question is read page by page. ".repeat(12) })).status, 201);
+  assert.equal((await ask({ text: "A long question is read page by page. ".repeat(24) })).status, 201);
   assert.equal((await ask({ options: ["OK"] })).status, 201, "one option is enough, such as OK");
 
   assert.equal((await t.api("GET", "/v1/cards?limit=lots")).status, 400);
@@ -172,7 +172,7 @@ test("webhooks: secrets, templates and fallbacks", async () => {
 
   const hook = await create({ name: "github", template: "{{repository.name}}: {{ action }}{{no.such}}" });
   assert.match(hook.path, new RegExp(`^/hooks/${hook.id}/[\\w-]{43}$`));
-  assert.equal(await textOf(hook.path, { action: "opened", repository: { name: "halo" } }), "halo: opened");
+  assert.equal(await textOf(hook.path, { action: "opened", repository: { name: "sloop" } }), "sloop: opened");
   assert.equal(await textOf(hook.path, { repository: "gone" }), ":");
 
   const plain = await create({ name: "ci" });

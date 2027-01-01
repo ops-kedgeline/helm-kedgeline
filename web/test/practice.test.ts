@@ -1,22 +1,10 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { CONTROLS_DEFAULT, MIC, NEXT_CARD, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, READ, HALF_HOUR_S, DARK, GLANCE_S, arrived, choices, type Look, type Screen, TALK_S, BAR_S, barOn, keep, light, linesOn, open, past, press, remote, rest, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
+import { CONTROLS_DEFAULT, NEXT_CARD, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
+import { ASK_S, CARD_S, READ, DARK, arrived, choices, type Look, type Screen, TALK_S, BAR_S, barOn, keep, light, open, pageOn, past, press, remote, rest, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
 
-const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], options: ["Yes", "No"], rows: (fields.options ?? ["Yes", "No"]).map(() => 1), confirm: false, loops: false, ...fields });
-
-it("keeps the times of the script on the glasses", () => {
-  const lua = readFileSync(new URL("../../device/main.lua", import.meta.url), "utf8");
-  expect(lua).toContain(`local CARD_S = ${CARD_S} `);
-  expect(lua).toContain(`local ASK_S = ${ASK_S} `);
-  expect(lua).toContain(`local READ = ${READ} `);
-  expect(lua).toContain(`local BAR_S = ${BAR_S} `);
-  expect(lua).toContain(`local TALK_S = ${TALK_S} `);
-  expect(lua).toContain(`local HALF_HOUR_S = ${HALF_HOUR_S} `);
-  expect(lua).toContain(`local GLANCE_S = ${GLANCE_S} `);
-  expect([light(card({ options: [] })), light(card())].map((screen) => secondsLit(screen))).toEqual([CARD_S, ASK_S]);
-});
+const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], side: [], options: ["Yes", "No"], confirm: false, loops: false, ...fields });
 
 const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, controls: CONTROLS_DEFAULT };
 
@@ -26,7 +14,7 @@ const toBar = (look: Look, seen = look.seen) => ({ screen: { on: "bar", look }, 
 it("Next goes round the options, only Speak answers, and Back leaves", () => {
   const ask = light(card());
   const second = press(ask, "next").screen;
-  expect(linesOn(second)).toEqual(["Ship it?", "  Yes", "> No "]);
+  expect(pageOn(second)).toEqual({ text: "Ship it?", side: ["Yes", "No"], chosen: 1 });
   const later = { screen: DARK, report: { type: "later", card_id: "c" } };
   expect(press(second, "next")).toEqual({ screen: ask });
   expect(press(second, "speak")).toEqual({ screen: DARK, report: { type: "answer", card_id: "c", option: 1 } });
@@ -64,9 +52,9 @@ it("begins the round again once everything that waits was gone past", () => {
 it("has “Next card” as the last choice while something else waits", () => {
   const look = past(open(infoBar).look, card());
   const ask = light(card(), look);
-  expect(linesOn(ask)).toEqual(["Ship it?", "> Yes      ", "  No       ", `  ${NEXT_CARD}`]);
+  expect(pageOn(ask)).toEqual({ text: "Ship it?", side: ["Yes", "No", NEXT_CARD], chosen: 0 });
   const last = press(press(ask, "next").screen, "next").screen;
-  expect(linesOn(last).at(-1)).toBe(`> ${NEXT_CARD}`);
+  expect(pageOn(last)!.chosen).toBe(2);
   expect(press(last, "next")).toEqual({ screen: ask });
   const on = { screen: { on: "bar", look, asking: true }, glance: look, report: { type: "later", card_id: "c" } };
   expect(press(last, "speak")).toEqual(on);
@@ -82,7 +70,7 @@ it("has no “Next card” when only this question waits, or nobody knows", () =
 });
 
 it("goes round to the first again with “Next card” on the last question", () => {
-  const look: Look = { infoBar: { ...infoBar, questions: 2, cards: 0 }, left: 0, seen: ["a", "c"], some: true };
+  const look: Look = { infoBar: { ...infoBar, questions: 2, cards: 0 }, left: 0, seen: ["a", "c"], some: true, nth: 2, of: 2, counted: true };
   const step = press({ on: "ask", card: card(), option: 2, look }, "speak");
   expect(step.glance).toEqual({ ...look, left: 1, seen: ["c"] });
 });
@@ -130,7 +118,7 @@ it("listening lights the microphone, or keeps a question lit for as long, until 
 it("a question to confirm needs a second Speak, Next goes back to it, and time puts it off", () => {
   const second = press(light(card({ confirm: true })), "next").screen;
   const confirm = press(second, "speak").screen;
-  expect(linesOn(confirm)).toEqual(["Send?", "No", "speak = yes"]);
+  expect(pageOn(confirm)).toEqual({ text: "Ship it?", side: ["Send?", "No", "speak = yes"], chosen: 1 });
   expect(press(confirm, "speak").report).toEqual({ type: "answer", card_id: "c", option: 1 });
   for (const kind of ["next", "back"] as const) expect(press(confirm, kind)).toEqual({ screen: second }); // at the same answer
   expect(timeUp(confirm)).toEqual({ screen: DARK, report: { type: "later", card_id: "c" } });
@@ -138,17 +126,17 @@ it("a question to confirm needs a second Speak, Next goes back to it, and time p
 
 it("Next goes past a card that came by itself, and lights the bar in the dark", () => {
   const info = light(card({ options: [], pages: ["Hello"] }));
-  expect([linesOn(info), barOn(info)]).toEqual([["Hello"], []]);
+  expect([pageOn(info), barOn(info)]).toEqual([{ text: "Hello", side: [] }, null]);
   expect(press(info, "next")).toEqual({ screen: DARK, look: [] }); // the bar, as in the dark
   expect(press(info, "back")).toEqual({ screen: DARK });
   expect(timeUp(info)).toEqual({ screen: DARK });
-  expect([linesOn(DARK), barOn(DARK)]).toEqual([[], []]);
+  expect([pageOn(DARK), barOn(DARK)]).toEqual([null, null]);
 });
 
 it("each press brings the next one that waits, below the bar, until none is left", () => {
   const bar = open(infoBar);
   expect(barOn(bar)).toEqual(barParts(infoBar));
-  expect([linesOn(bar), secondsLit(bar)]).toEqual([[], BAR_S]);
+  expect([pageOn(bar), secondsLit(bar)]).toEqual([null, BAR_S]);
   expect(press(bar, "next")).toEqual({ screen: { ...bar, asking: true }, glance: bar.look });
   expect(press(bar, "back")).toEqual({ screen: DARK });
   expect(timeUp(bar)).toEqual({ screen: DARK });
@@ -171,7 +159,7 @@ it("Speak talks: something new, or a reply to the card on the screen", () => {
   expect(press({ on: "bar", look }, "speak")).toEqual({ screen: { on: "talk", look } });
   const reply = press(light(info, look), "speak").screen;
   expect(reply).toEqual({ on: "talk", from: light(info, look), look });
-  expect([linesOn(reply), secondsLit(reply)]).toEqual([[MIC, "speak = send"], TALK_S]);
+  expect([pageOn(reply), secondsLit(reply)]).toEqual([{ text: "Ship it?", dim: true, side: ["speak = send"], mic: true }, TALK_S]);
   for (const step of [press(reply, "next"), timeUp(reply)]) expect(step).toEqual({ screen: { on: "wait", look }, said: { card_id: "c", page: 0 } });
   expect(press(reply, "back")).toEqual({ screen: light(info, look) }); // back to the card
   expect(press({ on: "talk", look }, "next").said).toEqual({});
@@ -185,7 +173,7 @@ it("Speak talks: something new, or a reply to the card on the screen", () => {
 it("after sending, only the bar is lit for a moment", () => {
   const { look } = open(infoBar);
   const wait: Screen = { on: "wait", look };
-  expect([linesOn(wait), barOn(wait), secondsLit(wait)]).toEqual([[], barParts(infoBar), 3]);
+  expect([pageOn(wait), barOn(wait), secondsLit(wait)]).toEqual([null, barParts(infoBar), 3]);
   expect(timeUp(wait, 3)).toEqual(toBar(look));
   for (const kind of ["next", "speak"] as const) expect(press(wait, kind)).toEqual({ screen: wait });
   expect(press(wait, "back")).toEqual(toBar(look)); // out, as everywhere
@@ -193,11 +181,11 @@ it("after sending, only the bar is lit for a moment", () => {
 
 it("scrolls round a list, and Speak is about the page that is up", () => {
   const { look } = open(infoBar);
-  const pages = ["- Buy batteries\n- Oil the wheel\n1/2", "- Call the harbour \n  master          \n2/2"];
-  const first = light(card({ options: [], loops: true, pages }), look);
+  const pages = ["- Buy batteries\n- Oil the wheel", "- Call the harbour master"];
+  const first = light(card({ options: [], loops: true, pages, side: ["To-do list", "3"] }), look);
   const second = press(first, "next").screen;
-  expect([linesOn(first), barOn(first), secondsLit(first)]).toEqual([["- Buy batteries", "- Oil the wheel", "1/2"], barParts(infoBar), ASK_S]);
-  expect(linesOn(second)).toEqual(["- Call the harbour ", "  master          ", "2/2"]); // as the server laid them out
+  expect([pageOn(first), barOn(first), secondsLit(first)]).toEqual([{ text: pages[0], side: ["To-do list", "3", "p. 1/2"] }, barParts(infoBar), ASK_S]);
+  expect(pageOn(second)).toEqual({ text: pages[1], side: ["To-do list", "3", "p. 2/2"] });
   expect(press(second, "next")).toEqual({ screen: first });
   for (const step of [press(first, "back"), timeUp(first, 8)]) expect(step).toEqual(toBar(look));
   const talk = press(second, "speak").screen;
@@ -207,9 +195,9 @@ it("scrolls round a list, and Speak is about the page that is up", () => {
 
 it("turns the pages of a long card, and then goes on to the next one that waits", () => {
   const { look } = open(infoBar);
-  const long = card({ options: [], pages: ["one\n1/2", "two\n2/2"] });
+  const long = card({ options: [], pages: ["one", "two"] });
   const second = press(light(long, look), "next");
-  expect([linesOn(second.screen), second.glance]).toEqual([["two", "2/2"], undefined]);
+  expect([pageOn(second.screen), second.glance]).toEqual([{ text: "two", side: ["p. 2/2"] }, undefined]);
   expect(press(second.screen, "next").glance).toEqual(look);
   expect([light(long, look), second.screen].map((screen) => secondsLit(screen))).toEqual([ASK_S, CARD_S]);
 });
@@ -225,11 +213,11 @@ it("stays lit for as long as reading takes", () => {
 
 it("reads a long question page by page, and answers it on the last", () => {
   const { look } = open(infoBar);
-  const long = card({ pages: ["The first part\n1/2", "and the end?"], rows: [2] });
+  const long = card({ pages: ["The first part", "and the end?"] });
   const first = light(long, look);
-  expect([linesOn(first), secondsLit(first)]).toEqual([["The first part", "1/2"], ASK_S]);
+  expect([pageOn(first), secondsLit(first)]).toEqual([{ text: "The first part", side: ["p. 1/2"] }, ASK_S]);
   const last = press(first, "next").screen;
-  expect(linesOn(last)).toEqual(["and the end?", "> Yes   No ", "  Next card"]);
+  expect(pageOn(last)).toEqual({ text: "and the end?", side: ["Yes", "No", NEXT_CARD], chosen: 0 });
   expect(press(first, "speak")).toEqual({ screen: last }); // there is nothing to choose yet
   expect(press(first, "back")).toEqual({ ...toBar(look), report: { type: "later", card_id: "c" } });
   expect(timeUp(first, BAR_S)).toEqual({ screen: DARK, report: { type: "timeout", card_id: "c" } });
@@ -246,7 +234,7 @@ it("shows a note from the server, and Speak on it says something new", () => {
   const none = open({ ...infoBar, questions: 0, cards: 0 }).look;
   const text = card({ id: null, options: [], pages: ["Agents are off"] });
   const note = light(text, shown(none, text));
-  expect([linesOn(note), secondsLit(note)]).toEqual([["Agents are off"], CARD_S]);
+  expect([pageOn(note), secondsLit(note)]).toEqual([{ text: "Agents are off", side: [] }, CARD_S]);
   expect(press(note, "next")).toMatchObject({ screen: { on: "bar" }, look: [] });
   expect(press(press(note, "speak").screen, "next").said).toEqual({});
   expect(shown(undefined, text)).toBeUndefined();
@@ -255,7 +243,7 @@ it("shows a note from the server, and Speak on it says something new", () => {
 it("lights the info bar for five seconds at a half hour, and Next goes on from there", () => {
   const half: Screen = { ...open(infoBar), byItself: true };
   expect(barOn(half)).toEqual(barParts(infoBar));
-  expect(linesOn(half)).toEqual([]);
+  expect(pageOn(half)).toBeNull();
   expect([secondsLit(half), secondsLit(open(infoBar))]).toEqual([5, 10]);
   expect(timeUp(half)).toEqual({ screen: DARK });
   expect(press(half, "back")).toEqual({ screen: DARK });
@@ -264,8 +252,8 @@ it("lights the info bar for five seconds at a half hour, and Next goes on from t
 
 it("has the info bar on a card that came by itself, and counts what else waits", () => {
   const info = card({ options: [] });
-  expect(arrived(infoBar, info)).toEqual({ infoBar, left: 3, seen: [], some: true });
-  expect(arrived(infoBar, card())).toEqual({ infoBar, left: 2, seen: ["c"], some: true }); // it is one of those counted
+  expect(arrived(infoBar, info)).toEqual({ infoBar, left: 3, seen: [], some: true, nth: 0, of: 3, counted: false });
+  expect(arrived(infoBar, card())).toEqual({ infoBar, left: 2, seen: ["c"], some: true, nth: 1, of: 3, counted: true }); // it is one of those counted
   expect(press(light(info, arrived({ ...infoBar, questions: 0, cards: 0 }, info)), "next")).toMatchObject({ screen: { on: "bar" }, look: [] });
 });
 
@@ -289,6 +277,31 @@ it("has nothing to go back from in the dark, only something to light up", () => 
 });
 
 it("names the button that sends or confirms", () => {
-  expect(linesOn({ on: "talk" })).toEqual([MIC, "speak = send"]);
-  expect(linesOn(press(light(card({ confirm: true })), "speak").screen)).toEqual(["Send?", "Yes", "speak = yes"]);
+  expect(pageOn({ on: "talk" })).toEqual({ text: "", dim: true, side: ["speak = send"], mic: true });
+  const note = light(card({ id: null, options: [], pages: ["Agents are off"] }));
+  expect(pageOn(press(note, "speak").screen)!.text).toBe(""); // nobody hears a reply to a note
+  expect(pageOn(press(light(card({ confirm: true })), "speak").screen)!.side).toEqual(["Send?", "Yes", "speak = yes"]);
+});
+
+it("says which of how many is lit, and begins at the first again after the last", () => {
+  const side = (look: Look, shown: ScreenCard) => pageOn(light(shown, look))!.side;
+  const info = card({ options: [], side: ["github", "21:32"] });
+  const one = past(open(infoBar).look, info);
+  expect(side(one, info)).toEqual(["github", "21:32", "1/3"]);
+  const two = past(one, info);
+  expect(side(two, info).at(-1)).toBe("2/3");
+  expect(side(shown(two, info)!, info)).toEqual(["github", "21:32"]); // an answer is none of them
+  expect(side(past(open(infoBar, ["a"]).look, info), info).at(-1)).toBe("2/3"); // gone on from the bar
+  expect(side(past(open({ ...infoBar, cards: 0 }).look, info), info)).toEqual(["github", "21:32"]); // one of one
+  expect(side(arrived(infoBar, info), info)).toEqual(["github", "21:32"]); // came by itself
+
+  // Three questions, put off one after the other, twice round
+  const ask = (id: string) => card({ id });
+  let look = past(open({ ...infoBar, questions: 3, cards: 0 }).look, ask("a"));
+  const seen = [look.nth];
+  for (const id of ["b", "c", "a", "b", "c", "a"]) {
+    look = past(press({ on: "ask", card: ask(look.seen.at(-1)!), option: 2, look }, "speak").glance!, ask(id));
+    seen.push(look.nth);
+  }
+  expect([seen, look.of]).toEqual([[1, 2, 3, 1, 2, 3, 1], 3]);
 });

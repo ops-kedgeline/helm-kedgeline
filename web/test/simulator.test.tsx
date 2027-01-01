@@ -1,6 +1,6 @@
 import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RemotePress } from "../../shared/contract.ts";
+import { type RemotePress, wrap } from "../../shared/contract.ts";
 import { MockServer } from "../mock/api.ts";
 import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
@@ -16,8 +16,8 @@ const later = async (ms: number) => {
 };
 const lens = () => within(screen.getByRole("region", { name: "Practice glasses" }));
 const shows = () => lens().getByRole("img").getAttribute("aria-label")!;
-/** The same without the info bar. */
-const below = () => shows().replace(/\d\d:\d\d[^/]*\/ /, "");
+/** The same without the info bar, and who sent it, when, and which of how many it is. */
+const below = () => shows().replace(/\d\d:\d\d[^/]*\/ /, "").replace(/ \/ (test|simulator) \/ \d\d:\d\d( \/ \d\/\d)?/, "");
 const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
@@ -66,13 +66,15 @@ afterEach(() => {
 });
 
 /** What the Card button sends, as the glasses show it: the whole text on one page. */
-const STORM = "Storm warning for / tonight. The harbour / master asks every crew / to take the sails down / before eight, double / the mooring lines and / tie up all loose rope / on deck. High water is / at 23:40.";
+const STORM_TEXT = "Storm warning for tonight. The harbour master asks every crew to take the sails down before eight, double the mooring lines and tie up all loose rope on deck. High water is at 23:40.";
+const STORM = wrap(STORM_TEXT).join(" / ");
+const ASK = wrap("Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?").join(" / ");
 
 it("receives a question on the practice glasses and answers it", async () => {
   await wear();
   await tap("Question");
   await later(500);
-  expect(below()).toBe("Glasses show: Build 42 passed all / 318 tests. It changes / the log and the billing / page, and takes about 2 / minutes. Ship it? / > Ship it / Wait / Ask later");
+  expect(below()).toBe(`Glasses show: ${ASK} / > Ship it / Wait / Ask later`);
   await tap("Next");
   expect(shows()).toContain("/ Ship it / > Wait / Ask later");
   await tap("Speak");
@@ -91,7 +93,7 @@ it("asks once more when the question wants it", async () => {
   await arrive({ ...toConfirm, options: [...toConfirm.options] });
   await later(500);
   await tap("Speak");
-  expect(below()).toBe("Glasses show: Send? / Delete / speak = yes");
+  expect(below()).toBe("Glasses show: Delete the old / backups? / Send? / > Delete / speak = yes");
   expect(mock.cards[0].status).toBe("delivered");
   await tap("Back");
   expect(shows()).toContain("> Delete"); // back to the question
@@ -141,7 +143,7 @@ it("goes through what is held, then shows the last card again, and says when the
   await tap("Next");
   expect(shows()).toMatch(BAR_ONLY); // past the last one
   await tap("Next");
-  expect(shows()).toBe(shown);
+  expect(shows()).toBe(shown.replace(" / 2/2", "")); // none of those that wait
   expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
   await tap("Back");
   await tap("Card"); // comes while the bar is lit
@@ -188,7 +190,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(lens().getByText(/^Type “helm” and then your message, or “todo” for your list\./)).toBeTruthy();
   say("todo");
   await tap("Next");
-  expect(shows()).toMatch(/\d \/ Nothing to do$/);
+  expect(shows()).toMatch(/\d \/ Nothing to do \/ To-do list$/);
   expect(lens().getByText(/^Back to leave\. Speak/)).toBeTruthy();
   await tap("Speak");
   expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
@@ -201,9 +203,9 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   await tap("Speak");
   say("To-do!");
   await tap("Next");
-  expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 1\/2$/);
+  expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ To-do list \/ 11 \/ p\. 1\/2$/);
   await tap("Next");
-  expect(shows()).toMatch(/\d \/ - Knot 7 \/ - Mend the sail \/ 2\/2$/);
+  expect(shows()).toMatch(/\d \/ - Knot 7 \/ - Mend the sail \/ To-do list \/ 11 \/ p\. 2\/2$/);
   await tap("Speak");
   expect(lens().getByLabelText(/^Your reply/)).toBeTruthy();
   await tap("Back");
@@ -222,16 +224,16 @@ it("shows the calendar after “today”", async () => {
   await tap("Next");
   expect(shows()).toMatch(/ \/ The calendar is off$/);
   mock.features = { ...mock.features, calendar: true };
-  mock.agenda = ["14:00 Dentist\n1/2", "09:00 Standup\n2/2"];
+  mock.agenda = ["14:00 Dentist", "09:00 Standup"];
   await tap("Back");
   await later(POLL_MS);
   await tap("Speak");
   expect(lens().getByText(/^Type “helm” and then your message, or “today” for your calendar\./)).toBeTruthy();
   say("today?");
   await tap("Next");
-  expect(shows()).toMatch(/ \/ 14:00 Dentist \/ 1\/2$/);
+  expect(shows()).toMatch(/ \/ 14:00 Dentist \/ Calendar \/ p\. 1\/2$/);
   await tap("Next");
-  expect(shows()).toMatch(/ \/ 09:00 Standup \/ 2\/2$/);
+  expect(shows()).toMatch(/ \/ 09:00 Standup \/ Calendar \/ p\. 2\/2$/);
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
 });
@@ -297,7 +299,7 @@ it("shows a quick answer, with the bar still up", async () => {
   say("helm hello");
   await tap("Next");
   await later(500);
-  expect(shows()).toMatch(/\d \/ Aye, captain\.$/);
+  expect(shows()).toMatch(/\d \/ Aye, captain\. \/ Helm \/ \d\d:\d\d$/);
   await tap("Speak");
   say("Thanks");
   mock.failNext = { match: "/drill/events", status: 500 };
@@ -517,7 +519,7 @@ it("reads a long question to its end before answering it", async () => {
   await wear();
   await arrive({ text: [..."abcdefghijk"].join("\n"), options: ["Yes", "No"], status: "queued" });
   await later(500);
-  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / 1/2");
+  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / p. 1/2");
   expect(lens().getByText("Next for the rest of the question. Back to put it off.")).toBeTruthy();
   await tap("Next");
   expect(below()).toBe("Glasses show: j / k / > Yes / No");
@@ -530,10 +532,10 @@ it("turns the pages of a long card before it goes past it", async () => {
   await wear();
   await arrive({ text: [..."abcdefghijk"].join("\n"), options: [], status: "queued" });
   await later(500);
-  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / 1/2");
+  expect(below()).toBe("Glasses show: a / b / c / d / e / f / g / h / i / p. 1/2");
   expect(lens().getByText("Next to turn the page. Back to leave. Speak to reply.")).toBeTruthy();
   await tap("Next");
-  expect(below()).toBe("Glasses show: j / k / 2/2");
+  expect(below()).toBe("Glasses show: j / k / p. 2/2");
   await tap("Next");
   expect(shows()).toMatch(BAR_ONLY);
 });
@@ -547,7 +549,7 @@ it("shows what an answer brings up, also a note, which has no id to report", asy
   vi.spyOn(Api.prototype, "drillEvent").mockImplementation(async function (this: Api, event) {
     sent.push(event.type);
     const reply = await real.call(this, event);
-    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], options: [], rows: [], confirm: false, loops: false } } : reply;
+    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], side: [], options: [], confirm: false, loops: false } } : reply;
   });
   await tap("Speak");
   await later(200);

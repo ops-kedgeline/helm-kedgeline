@@ -1,52 +1,56 @@
-// Draws what the glasses draw, pixel for pixel: the letters and layout in device/main.lua. No DOM in here.
-import { type ScreenCard, SMALL } from "../../shared/contract.ts";
-import text from "../../shared/text13.json";
+// Where everything goes on the G2's display, as boxes and pictures. The glasses take 8 boxes of text and 4
+// pictures at once, and have one font. No DOM in here.
+import { type Bar, EDGE, LINE_H, PAGE_TOP, SCREEN_W, sideWidth, widthOf } from "../../shared/contract.ts";
 
-export const SIZE = 256;
-const LINE_HEIGHT = 16;
-const ROWS = [18, 32]; // where the bar's two rows go, from the top
-
-/** A question's options with a mark at the chosen one, `rows` of them side by side. The lines are filled up
- *  with spaces, so that they begin below each other. */
-export function optionLines({ options, rows }: Pick<ScreenCard, "options" | "rows">, chosen: number): string[] {
-  const marked = options.map((option, i) => (i === chosen ? "> " : "  ") + option);
-  const lines = rows.map((count) => marked.splice(0, count).join(" "));
-  const wide = Math.max(...lines.map((line) => line.length));
-  return lines.map((line) => line.padEnd(wide));
+/** What is below the info bar. */
+export interface Page {
+  text: string;
+  dim?: boolean; // the text is only there to remember what this is about
+  side: string[]; // next to it. The first is bright, or else the chosen one
+  chosen?: number;
+  mic?: boolean;
 }
-
-/** `hint` says what sends it. The glasses name the press that is set to do so, a hold at first. */
-export function confirmLines(option: string, hint = "hold = yes"): string[] {
-  return ["Send?", option, hint];
+export interface Box {
+  x: number;
+  y: number;
+  text: string;
+  dim: boolean;
+  frame?: number; // around it, so many dots wide
 }
-
-/** One byte per pixel, 1 where the green channel is lit. */
-export function render(lines: string[], bar: string[] = []): Uint8Array {
-  const pixels = new Uint8Array(SIZE * SIZE);
-  // The glasses count pixels from 1, hence the -1 on both axes.
-  const write = (line: string, middle: number, top: number, letter: (char: string, x: number, y: number) => void) =>
-    [...line].forEach((char, i) => letter(char, middle - 1 - line.length * 4 + i * 8, top - 1));
-  bar.forEach((part, i) =>
-    write(part, 128, ROWS[i], (char, x, y) => drawRows(pixels, SMALL[char], x, y)));
-  const first = 128 - Math.floor((lines.length * LINE_HEIGHT) / 2);
-  lines.forEach((line, row) =>
-    write(line, 128, first + row * LINE_HEIGHT, (char, x, y) => {
-      const at = (char.charCodeAt(0) - 32) * 26;
-      drawRows(pixels, text.hex.slice(at, at + 26), x, y);
-    }));
-  return pixels;
+export interface Picture {
+  name: "battery" | "mail" | "mic";
+  x: number;
+  y: number;
+  size: number;
 }
+export const BOXES_MAX = 8;
+export const PICTURES_MAX = 4;
+const CHOICE_H = 36;
+const ICON = 20;
+const MIC = 40;
 
-/** A picture 8 dots wide, two hex digits a row. */
-function drawRows(pixels: Uint8Array, rows: string, x: number, y: number) {
-  for (let bit = 0; bit < rows.length * 4; bit++) {
-    if (parseInt(rows[bit >> 2], 16) & (8 >> (bit & 3))) pixels[(y + (bit >> 3)) * SIZE + x + (bit % 8)] = 1;
+export function draw(page: Page | null, bar: Bar | null): { boxes: Box[]; pictures: Picture[] } {
+  const boxes: Box[] = [];
+  const pictures: Picture[] = [];
+  if (bar?.time) boxes.push({ x: EDGE, y: 0, text: bar.time, dim: true });
+  let right = SCREEN_W - EDGE;
+  for (const [name, text] of [["mail", bar?.waiting], ["battery", bar?.battery]] as const) {
+    if (!text) continue;
+    const x = right - widthOf(text);
+    boxes.push({ x, y: 0, text, dim: true });
+    pictures.push({ name, x: x - ICON - 4, y: 3, size: ICON });
+    right = x - ICON - 18;
   }
-}
-
-/** Mean of R, G and B over the whole picture: 0 is black, 1 is all white. */
-export function lightScore(pixels: Uint8Array): number {
-  let lit = 0;
-  for (const pixel of pixels) lit += pixel;
-  return lit / (SIZE * SIZE * 3);
+  if (!page) return { boxes, pictures };
+  const { text, dim = false, side, chosen, mic } = page;
+  if (text) boxes.push({ x: EDGE, y: PAGE_TOP, text, dim });
+  const wide = sideWidth(chosen === undefined ? [] : side);
+  const x = SCREEN_W - EDGE - wide;
+  if (mic) pictures.push({ name: "mic", x, y: PAGE_TOP, size: MIC });
+  const top = PAGE_TOP + (mic ? MIC + 8 : 0);
+  side.forEach((line, i) => {
+    const bright = i === (chosen ?? 0) && !mic;
+    boxes.push({ x, y: top + i * (chosen === undefined ? LINE_H : CHOICE_H), text: line, dim: !bright, ...(i === chosen && { frame: wide }) });
+  });
+  return { boxes, pictures };
 }

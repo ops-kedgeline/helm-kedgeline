@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { CONTROLS_DEFAULT, ICON, INFO_BAR_DEFAULT, barParts, offsetMinutes } from "../../shared/contract.ts";
+import { CONTROLS_DEFAULT, INFO_BAR_DEFAULT, barParts, offsetMinutes } from "../../shared/contract.ts";
 import { HOUR, setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -23,7 +23,7 @@ test("the info bar has the time and counts what waits, without using it up", asy
   t.pass(HOUR / 2); // one card is gone by itself
   const infoBar = await look(t);
   assert.deepEqual([infoBar.questions, infoBar.cards, infoBar.battery], [1, 1, 64]);
-  assert.deepEqual(barParts(infoBar), ["12:30", `${ICON.battery}64  ${ICON.mail}2`]);
+  assert.deepEqual(barParts(infoBar), { time: "12:30", battery: "64", waiting: "2" });
   assert.equal((await t.glance())!.id, ask.id, "a further press still finds it");
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });

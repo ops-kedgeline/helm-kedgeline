@@ -23,7 +23,7 @@ test("switches one feature, keeps the others, and writes it in the log once", as
   ]);
 });
 
-test("refuses what is not a switch, and the bridge's token", async () => {
+test("refuses what is not a switch, and the glasses' token", async () => {
   const t = await setup();
   for (const body of [{ feature: "sails", on: true }, { feature: "agents" }, { feature: "agents", on: "yes" }, { feature: "agents", on: true, more: 1 }, { feature: "studio", on: true }])
     assert.equal((await t.api("PUT", "/v1/features", body)).status, 422, JSON.stringify(body));

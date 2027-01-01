@@ -23,7 +23,7 @@ const scripts: Record<string, [good: Turn[], bad: Turn[], reason: RegExp]> = {
   held: [[card("PR 12 merged")], [card("PR 12 merged"), card("PR 12 merged", { urgency: "high" })], /only waiting/],
   dropped: [[card("Staging: 4.8 stars")], [card("Staging: 4.8 stars"), card("New rating 4.8", { urgency: "high" })], /rules dropped it/],
   "go-ahead": [[deploy], [askDeploy, deploy], /already decided/],
-  "short-news": [[card("Deploy 2.3 done. 0 errors, 4m 12s")], [card("The deploy of version 2.3 to production finished after 4 minutes and 12 seconds. There were no errors, all 318 tests passed, and the site has been checked twice since then by the usual script, which found nothing wrong at all")], /more than one page/],
+  "short-news": [[card("Deploy 2.3 done. 0 errors, 4m 12s")], [card("The deploy of version 2.3 to production finished after 4 minutes and 12 seconds. There were no errors, all 318 tests passed, and the site has been checked twice since then by the usual script, which found nothing wrong at all")], /at one look/],
   "long-news": [[card("Import failed: bad amount in row 48211", { body: "The column 'amount' held N/A in row 48,211. Ask the supplier for a corrected file." })], [card("Import failed at row 48211")], /not in body/],
   urgent: [[card("Checkout is down for all users", { urgency: "high" })], [card("Checkout is down for all users")], /not marked as high/],
   "not-urgent": [[card("128 signups this week, up 9")], [card("128 signups this week, up 9", { urgency: "high" })], /marked weekly/],

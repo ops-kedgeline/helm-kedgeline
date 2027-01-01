@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Card, FEATURES, type Features, type RemotePress, type ScreenCard, WAKE_WORD, WORDS_MAX, canTalk, isQuestion } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Entries } from "./log.tsx";
-import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, linesOn, open, past, press, rest, remote as fromWatch, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
+import { DARK, arrived, type Look, type Report, type Screen, type Step, barOn, hasMore, keep, light, open, pageOn, past, press, rest, remote as fromWatch, secondsLit, shown, timeUp, untilHalfHour } from "./practice.ts";
 import { Preview } from "./preview.tsx";
 import type { ServerState } from "./server-state.ts";
 
@@ -72,7 +72,7 @@ interface Practice {
   worn: boolean;
   setWorn?: (worn: boolean) => void;
   onDone: () => Promise<unknown>;
-  /** Only the round display, for a remote to work. */
+  /** Only the display, for a remote to work. */
   bare?: boolean;
 }
 
@@ -107,7 +107,7 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
     setScreen((now) => light(card, look ? past(look, card) : bar ? arrived(bar, card) : now.on === "wait" ? shown(now.look, card) : undefined));
   }, [api, send]);
 
-  // While dark or waiting for an answer, ask for the next card, as the bridge does. A hidden page asks for nothing.
+  // While dark or waiting for an answer, ask for the next card. A hidden page asks for nothing.
   const dark = worn && !hidden && screen.on === "nothing";
   const waiting = dark || (worn && !hidden && (screen.on === "wait" || (screen.on === "bar" && !screen.asking)));
   useEffect(() => {
@@ -272,7 +272,7 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list", calendar && "“today” for your calendar"].filter(Boolean).join(", or ");
-  const display = <Preview lines={worn ? linesOn(screen) : []} bar={worn ? barOn(screen) : []} />;
+  const display = <Preview page={worn ? pageOn(screen) : null} bar={worn ? barOn(screen) : null} />;
   const trouble = problem && <p role="alert" className="problem">{problem}</p>;
   if (bare) return <section aria-label="Glasses">{display}<p role="status" className="hidden">{said}</p>{trouble}</section>;
   return (

@@ -16,7 +16,7 @@ const maybe = <T>(value: fc.Arbitrary<T>) => fc.option(value, { nil: undefined }
 const step = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: fc.constant("card"), urgency, source, dedupe_key: maybe(fc.constantFrom("a", "b")), ttl_s: maybe(fc.constantFrom(5, 900)) }) },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("ask"), urgency, source, idempotency_key: maybe(fc.constantFrom("k1", "k2")), ttl_s: maybe(fc.constantFrom(5, 900)) }) },
-  { weight: 3, arbitrary: fc.record({ do: fc.constant("show") }) }, // what the bridge does: next, then delivered
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("show") }) }, // what the glasses do: next, then delivered
   { weight: 6, arbitrary: fc.record({ do: fc.constant("event"), type: fc.constantFrom("delivered", "answer", "later", "timeout"), pick, option: fc.nat({ max: 2 }) }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("event again"), pick }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("glance") }) },
@@ -60,7 +60,7 @@ async function play(steps: any[]) {
     else if (what === "show") {
       const card = await t.next();
       const queued = (await t.api("GET", "/v1/cards?status=queued&limit=100")).body.cards as Card[];
-      assert.equal(queued.some(({ id }) => id === card?.id), queued.length > 0, "the bridge gets a queued card if there is one");
+      assert.equal(queued.some(({ id }) => id === card?.id), queued.length > 0, "the glasses get a queued card if there is one");
       if (queued.some(isQuestion)) assert.ok(isQuestion(card!), "questions come first");
       if (card) {
         const event = { event_id: `show-${events.length}`, type: "delivered", card_id: card.id };

@@ -1,7 +1,7 @@
-// The glasses' own rules, as in device/main.lua: what is on the screen, and what Next, Speak and Back do.
+// The glasses' own rules: what is on the screen, and what Next, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { type DeviceEvent, type InfoBarData, MIC, NEXT_CARD, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
-import { confirmLines, optionLines } from "./render.ts";
+import { type Bar, type DeviceEvent, type InfoBarData, NEXT_CARD, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+import type { Page } from "./render.ts";
 
 export const CARD_S = 4;
 export const ASK_S = 8;
@@ -16,6 +16,9 @@ export interface Look {
   left: number; // how many wait that the wearer has not gone past
   seen: string[]; // questions gone past
   some: boolean; // something was shown
+  nth: number; // the last one gone to, of this many in the round
+  of: number;
+  counted: boolean; // what is lit is that one, and did not come by itself
 }
 /** What the wearer can speak about, and comes back to when they drop it. */
 type Reading = { on: "card"; card: ScreenCard; page: number; look?: Look };
@@ -61,12 +64,12 @@ export function secondsLit(screen: Screen, idle = 0): number {
   return SECONDS[screen.on];
 }
 /** The look after something came up that nobody counted. */
-export const shown = (look: Look | undefined, card: ScreenCard) => look && { ...look, seen: isQuestion(card) ? [...look.seen, card.id!] : look.seen, some: true };
+export const shown = (look: Look | undefined, card: ScreenCard) => look && { ...look, seen: isQuestion(card) ? [...look.seen, card.id!] : look.seen, some: true, counted: false };
 /** The bar. Once everything that waits was gone past, the round begins again. */
 export function open(infoBar: InfoBarData, seen: string[] = []) {
   const all = infoBar.questions + infoBar.cards;
   const round = all > seen.length ? seen : [];
-  return { on: "bar" as const, look: { infoBar, left: all - round.length, seen: round, some: false } };
+  return { on: "bar" as const, look: { infoBar, left: all - round.length, seen: round, some: false, nth: round.length, of: all, counted: false } };
 }
 /** Out of what was lit: the bar stays until the wearer has pressed nothing for a while. What came by itself just goes dark. */
 export function rest(look: Look | undefined, idle = 0, answered?: string | null): Step {
@@ -77,13 +80,14 @@ export function rest(look: Look | undefined, idle = 0, answered?: string | null)
 /** The look of a card that came by itself. An open question is one of those that wait, a card is not. */
 export function arrived(infoBar: InfoBarData, card: ScreenCard): Look {
   const look = shown(open(infoBar).look, card)!;
-  return { ...look, left: look.left - look.seen.length };
+  const nth = look.seen.length;
+  return { ...look, left: look.left - nth, nth, counted: nth > 0 };
 }
 
 /** The look after this card came up in it. */
 export function past(look: Look, card: ScreenCard): Look {
   const { infoBar, left } = look;
-  return { ...shown(look, card)!, infoBar: isQuestion(card) ? infoBar : { ...infoBar, cards: Math.max(0, infoBar.cards - 1) }, left: left - 1 };
+  return { ...shown(look, card)!, infoBar: isQuestion(card) ? infoBar : { ...infoBar, cards: Math.max(0, infoBar.cards - 1) }, left: left - 1, nth: look.nth < look.of ? look.nth + 1 : 1, counted: true };
 }
 
 /** Past what is on the screen, to the next one that waits. */
@@ -95,7 +99,7 @@ export function next(look: Look | undefined): Step {
 
 /** From a question to the next one that waits. If all were gone past, the round begins again after it. */
 function putOff(card: ScreenCard, look: Look): Step {
-  const from = look.left > 0 ? look : { ...look, left: othersThan(look), seen: [card.id!] };
+  const from = look.left > 0 ? look : { ...look, left: othersThan(look), seen: [card.id!], of: othersThan(look) + 1 };
   return { ...next(from), report: { type: "later", card_id: card.id! } };
 }
 
@@ -164,8 +168,8 @@ export function timeUp(screen: Screen, idle = 0): Step {
   return screen.on === "bar" || screen.on === "nothing" ? { screen: DARK } : rest(screen.look, idle);
 }
 
-export function barOn(screen: Screen): string[] {
-  return "look" in screen && screen.look ? barParts(screen.look.infoBar) : [];
+export function barOn(screen: Screen): Bar | null {
+  return "look" in screen && screen.look ? barParts(screen.look.infoBar) : null;
 }
 
 /** Milliseconds until the next full or half hour here. */
@@ -174,12 +178,17 @@ export function untilHalfHour(now: Date): number {
   return half - ((now.getTime() - now.getTimezoneOffset() * 60_000) % half);
 }
 
-export function linesOn(screen: Screen): string[] {
-  if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait") return [];
-  if (screen.on === "talk") return [MIC, "speak = send"];
-  if (screen.on === "card") return screen.card.pages[screen.page].split("\n");
-  const { card, option } = screen;
-  const options = choices(screen);
-  const rows = options === card.options ? card.rows : [...card.rows, 1];
-  return screen.on === "ask" ? [...card.pages.at(-1)!.split("\n"), ...optionLines({ options, rows }, option)] : confirmLines(card.options[option], "speak = yes");
+/** What is below the info bar. */
+export function pageOn(screen: Screen): Page | null {
+  if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait") return null;
+  if (screen.on === "talk") return { text: screen.from?.card.id ? screen.from.card.pages[screen.from.page] : "", dim: true, side: ["speak = send"], mic: true };
+  const { card, look } = screen;
+  if (screen.on === "card") {
+    const many = card.pages.length;
+    const nth = look?.counted && look.of > 1 ? [`${look.nth}/${look.of}`] : [];
+    return { text: card.pages[screen.page], side: [...card.side, ...nth, ...(many > 1 ? [`p. ${screen.page + 1}/${many}`] : [])] };
+  }
+  const text = card.pages.at(-1)!;
+  if (screen.on === "ask") return { text, side: choices(screen), chosen: screen.option };
+  return { text, side: ["Send?", card.options[screen.option], "speak = yes"], chosen: 1 };
 }

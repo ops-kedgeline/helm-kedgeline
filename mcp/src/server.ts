@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { CARD_LINES, CARD_PAGES, COLS, END_COLS, OPTION_MAX, PAGE_LINES, TODO_COLS, TODO_LINES, TODO_MAX, TODOS_MAX, toAscii, isQuestion, pagesOf, wrap, type Card } from "../../shared/contract.ts";
+import { CARD_LINES, CARD_PAGES, LINE_CHARS, OPTION_MAX, PAGE_LINES, TODO_MAX, TODOS_MAX, toAscii, isQuestion, pagesOf, wrap, type Card } from "../../shared/contract.ts";
 import { HelmError, type HelmClient, type NewCard } from "./client.ts";
 
 const POLL_S = 25; // the API's longest wait
@@ -48,7 +48,7 @@ const statusResult = {
   shown_last_hour: z.number(),
 };
 
-const LINE_RULE = `lines of ${COLS} characters, wrapped at spaces, plain ASCII (other characters become "?")`;
+const LINE_RULE = `lines of about ${LINE_CHARS} characters, wrapped at spaces, plain ASCII (other characters become "?")`;
 
 export function createHelmMcpServer(client: HelmClient): McpServer {
   const server = new McpServer(
@@ -65,7 +65,7 @@ export function createHelmMcpServer(client: HelmClient): McpServer {
       title: "Show a card on the glasses",
       description: `Put a short piece of information in front of the wearer. Use ask_user when you need an answer.
 
-The screen holds ${PAGE_LINES} ${LINE_RULE}. That is about 35 words, all read at one look. Shorter is still better, for example "Deploy done. 0 errors, 4m 12s". Longer text gets up to ${CARD_PAGES} pages the wearer has to go through, so put details in body instead. Beyond that the text is cut.
+The screen holds ${PAGE_LINES} ${LINE_RULE}. The fewer of them you use, the better, for example "Deploy done. 0 errors, 4m 12s". Longer text gets up to ${CARD_PAGES} pages the wearer has to go through, so put details in body instead. Beyond that the text is cut.
 
 Lighting the glasses costs battery. Send one short card at the end, not several along the way, and skip anything the wearer would not miss.
 
@@ -74,7 +74,7 @@ The wearer's rules decide what happens, so read the status in the result:
 - held: waits until the wearer next looks. This is normal and not a failure. Do not send it again or raise the urgency to get past it.
 - dropped: the rules said not to show it. It stays in the history. Do not send it again.`,
       inputSchema: {
-        text: z.string().min(1).describe(`What the glasses show, best at most ${PAGE_LINES * END_COLS} characters`),
+        text: z.string().min(1).describe(`What the glasses show, best at most ${3 * LINE_CHARS} characters`),
         source: common.source,
         body: common.body,
         urgency: z.enum(["low", "normal", "high"]).default("normal").describe("high asks to light the glasses now: only for something the wearer must act on soon. normal and low usually wait for the next look."),
@@ -90,7 +90,7 @@ The wearer's rules decide what happens, so read the status in the result:
       const sentences = [describeCard(card)];
       if (card.repeats > 0) sentences.push("It was merged into an earlier card with the same dedupe_key.");
       if (cut) {
-        sentences.push(`The text was too long for ${CARD_LINES} lines of ${COLS} characters, so the glasses show only: ${quote(card.text)}.`);
+        sentences.push(`The text was too long for ${CARD_LINES} lines, so the glasses show only: ${quote(card.text)}.`);
         sentences.push("The full text is in the web app.");
       }
       return reply(sentences.join(" "), { id: card.id, status: card.status, gate_reason: card.gate_reason, shown_text: card.text, cut });
@@ -103,7 +103,7 @@ The wearer's rules decide what happens, so read the status in the result:
       title: "Ask the wearer a question",
       description: `Ask the wearer to choose between 2 or 3 short options, and wait for the answer.
 
-Limits: the question and its options share a screen of ${PAGE_LINES - 1} ${LINE_RULE}. Each option is at most ${OPTION_MAX} characters, and all must differ. Short options leave the question more room, because they can go side by side: up to about 25 words then fit on one screen. A longer question gets up to ${CARD_PAGES} pages, with the options on the last one, so put what is being asked at the end. Beyond that it is refused, not cut. Example: question "Deploy v2.3 to production?", options ["Deploy", "Wait"].
+Limits: the screen holds ${PAGE_LINES} ${LINE_RULE}, with the options next to them. Each option is at most ${OPTION_MAX} characters, and all must differ. Long options leave the question less room. A longer question gets up to ${CARD_PAGES} pages, with the options on the last one, so put what is being asked at the end. Beyond that it is refused, not cut. Example: question "Deploy v2.3 to production?", options ["Deploy", "Wait"].
 
 Each question lights the glasses and interrupts a person. Ask only when you need their decision, and ask one question instead of several.
 
@@ -111,7 +111,7 @@ Waiting: returns as soon as there is an answer, or after wait_s seconds. "Not an
 
 Set confirm to true when a wrong press would be hard to undo, such as deleting, paying, sending or deploying. The wearer then has to approve the choice a second time. Leave it off otherwise, since it keeps the screen lit for longer.`,
       inputSchema: {
-        question: z.string().min(1).describe(`Best at most ${(PAGE_LINES - 4) * END_COLS} characters, so that it fits on one screen with its options`),
+        question: z.string().min(1).describe(`Best at most ${3 * LINE_CHARS} characters, and it has to end with what is being asked`),
         options: z.array(z.string().min(1)).min(2).max(3).describe(`2 or 3 different answers, at most ${OPTION_MAX} characters each, most likely first`),
         source: common.source,
         body: common.body,
@@ -279,7 +279,7 @@ reply_to is the card it was about, so the message continues that conversation. W
       title: "Read or change the to-do list",
       description: `The wearer's to-do list, after your change if you give one. Each line of the result is an id and a text. Remove what is done. Retries are safe.`,
       inputSchema: {
-        add: z.array(z.string()).optional().describe(`Texts of at most ${TODO_MAX} characters and ${TODO_LINES} lines of ${TODO_COLS}. The list holds ${TODOS_MAX}`),
+        add: z.array(z.string()).optional().describe(`Texts of at most ${TODO_MAX} characters. The list holds ${TODOS_MAX}`),
         remove: z.array(z.string()).optional().describe("Ids"),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

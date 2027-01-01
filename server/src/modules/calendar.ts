@@ -78,7 +78,7 @@ export function agenda(all: CalendarEvent[], now: Date, timezone: string, hours2
     if (all_day) return start <= day && end > day ? "" : null;
     if (day === today && end <= now.toISOString() && start < now.toISOString()) return null; // over
     const from = local(start);
-    if (from.slice(0, 10) === day) return hours24 ? from.slice(11, 16) : `${Number(from.slice(11, 13)) % 12 || 12}${from.slice(13, 16)}`.padStart(5);
+    if (from.slice(0, 10) === day) return hours24 ? from.slice(11, 16) : `${Number(from.slice(11, 13)) % 12 || 12}${from.slice(13, 16)}`;
     return from < day && (day === today || local(end) >= next(day)) ? "" : null;
   };
   const on = (day: string) =>
@@ -97,6 +97,6 @@ export function agenda(all: CalendarEvent[], now: Date, timezone: string, hours2
     const title = tidy(event.title) || "No title";
     return { id: `${i}`, event, lines: [...heading, ...listItem(mark, title, TITLE_LINES)], full: [...heading, mark + (event.title || title)] };
   });
-  if (!items.length) return { pages: [{ text: "Nothing today\nor tomorrow", ids: [] }], body: null, events: [] };
+  if (!items.length) return { pages: [{ text: "Nothing today or tomorrow", ids: [] }], body: null, events: [] };
   return { pages: listPages(items), body: items.flatMap(({ full }) => full).join("\n"), events: items.map(({ event }) => event) };
 }

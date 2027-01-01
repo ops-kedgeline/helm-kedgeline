@@ -31,7 +31,6 @@ test("refuses texts that do not fit, and then changes nothing", async () => {
   const wrong: [object, RegExp][] = [
     [{ add: ["Eggs", " \n "] }, /add\.1: must not be empty/],
     [{ add: ["a".repeat(61)] }, /at most 60 characters/],
-    [{ add: ["lighthouse ".repeat(5)] }, /more than 4 lines/],
     [{ add: "Eggs" }, /add/],
     [{ remove: [1] }, /remove/],
   ];
@@ -41,7 +40,7 @@ test("refuses texts that do not fit, and then changes nothing", async () => {
     assert.match(answer.error, reason);
   }
   assert.deepEqual(await texts(t), ["Milk"]);
-  assert.equal((await texts(t, { add: ["a".repeat(60)] })).length, 2, "60 letters are four lines");
+  assert.equal((await texts(t, { add: ["a".repeat(60)] })).length, 2, "60 letters are fine");
 });
 
 test("holds 30, and removing makes room in the same change", async () => {
@@ -55,7 +54,7 @@ test("holds 30, and removing makes room in the same change", async () => {
   assert.equal((await texts(t, { add: ["One more"], remove: [full[0].id] })).at(-1), "One more");
 });
 
-test("answers 403 while switched off, keeps the items, and is not for the bridge", async () => {
+test("answers 403 while switched off, keeps the items, and is not for the glasses", async () => {
   const t = await withTodos();
   await t.todos({ add: ["Milk"] });
   await t.flip("todo", false);

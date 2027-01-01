@@ -608,18 +608,11 @@ describe("every other control", () => {
     expect(await alert()).toContain("The server refused the token. Sign out, then");
   });
 
-  it("glasses: paints the preview in green on black", async () => {
-    const image = { data: new Uint8ClampedArray(256 * 256 * 4) };
-    const putImageData = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ createImageData: () => image, putImageData } as never);
+  it("glasses: draws the preview in green on black", async () => {
     open("glasses");
-    await waitFor(() => expect(putImageData.mock.calls.length).toBeGreaterThan(0)); // a failed look at the image itself would print it all
-    expect(putImageData.mock.lastCall![0]).toBe(image);
-    const channel = (n: number) => image.data.filter((_, i) => i % 4 === n);
-    expect(new Set(channel(1))).toEqual(new Set([0, 255]));
-    expect(new Set([...channel(0), ...channel(2)])).toEqual(new Set([0]));
-    expect(new Set(channel(3))).toEqual(new Set([255]));
-    vi.restoreAllMocks();
+    const picture = await screen.findByRole("img", { name: /^Glasses show: \d\d:\d\d/ });
+    const colours = [...picture.querySelectorAll("*")].flatMap((part) => [part.getAttribute("fill"), part.getAttribute("stroke")]);
+    expect(new Set(colours.filter(Boolean))).toEqual(new Set(["#000", "#35b85a"]));
   });
 
   it("billing: says what is wrong, and asks again", async () => {

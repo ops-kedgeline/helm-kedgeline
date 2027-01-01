@@ -23,7 +23,7 @@ export class MockServer {
   infoBar: InfoBarSettings = INFO_BAR_DEFAULT;
   features: Features = { ...FEATURES };
   todos: Todo[] = [];
-  agenda = ["Nothing today\nor tomorrow"]; // the calendar's pages
+  agenda = ["Nothing today or tomorrow"]; // the calendar's pages
   helper: Omit<Helper, "on"> = { ready: false, limit: HELPER_TOKENS_A_DAY, today: { calls: 0, tokens: 0 }, month: { calls: 0, input: 0, cached: 0, output: 0 }, balance: null };
   device: { last_seen_at: string | null; battery: number | null } = { last_seen_at: null, battery: null };
   offInS: number | null = null;
@@ -65,22 +65,22 @@ export class MockServer {
     const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
     this.device = { last_seen_at: new Date(Date.now() - 180_000).toISOString(), battery: 82 };
     this.features = { ...FEATURES, todo: true, calendar: true };
-    this.agenda = ["14:00 Dentist        \n16:30 Call Ann about \n      the berth     \nTomorrow            \n- Ann's birthday     \n09:00 Harbour fees    ".split("\n").map((line) => line.trimEnd().padEnd(20)).join("\n")];
+    this.agenda = ["14:00 Dentist\n16:30 Call Ann about the berth\nTomorrow\n- Ann's birthday\n09:00 Harbour fees"];
     this.todos = ["Buy batteries", "Call the harbour master about the berth", "Oil the wheel"].map((item, i) => ({ id: `t${i}`, text: item, created_at: inMinutes(i - 90) }));
     this.helper = { ...this.helper, ready: true, today: { calls: 3, tokens: 1_260 }, month: { calls: 41, input: 14_300, cached: 9_728, output: 2_105 }, balance: "4.98 USD" };
     const ago = (n: number) => inMinutes(-n);
     this.write("on", { at: ago(425) });
     this.write("photo", { at: ago(40), note: "What is this?", photo_id: null });
     this.write("gate", { at: ago(30) });
-    const shipIt = this.add({ text: "Build 42\npassed. Ship\nit?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
-    this.add({ text: "Delete the\nold backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
-    this.add({ text: "helm: PR 12\nmerged", source: "github", gate_reason: "held: no rule matched", repeats: 3 }, 6);
-    const declined = this.add({ text: "Card declined\nfor hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
-    this.add({ text: "The nightly\nreport is\nready with 4\nwarnings to..", body: "The nightly report is ready with 4 warnings to look at before Monday's review.", source: "report-agent", urgency: "low", gate_reason: "held: quiet hours" }, 70);
-    this.add({ text: "dependabot:\nbump vite", source: "github", status: "dropped", gate_reason: "dropped: rule 1" }, 95);
-    const train = this.add({ text: "Book the 9:40\ntrain?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
-    this.add({ text: "Reply to\nSam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
-    this.add({ text: "<b>hi</b><img\nsrc=x onerror", source: "uptime", gate_reason: "held: no rule matched" }, 420);
+    const shipIt = this.add({ text: "Build 42 passed. Ship it?", source: "deploy-agent", options: ["Ship it", "Wait"], status: "delivered", gate_reason: "now: questions go straight through", expires_at: inMinutes(48), body: "Build 42 passed all 318 checks.\nChanges since build 41:\n- Faster search\n- Fix for the login redirect" }, 12);
+    this.add({ text: "Delete the old backups?", source: "ops-agent", options: ["Delete", "Keep", "Ask later"], confirm: true, urgency: "high", status: "queued", gate_reason: "now: questions go straight through", expires_at: inMinutes(7) }, 3);
+    this.add({ text: "helm: PR 12 merged", source: "github", gate_reason: "held: no rule matched", repeats: 3 }, 6);
+    const declined = this.add({ text: "Card declined for hosting", source: "billing", urgency: "high", status: "delivered", gate_reason: "now: rule 2" }, 25);
+    this.add({ text: "The nightly report is ready with 4 warnings to..", body: "The nightly report is ready with 4 warnings to look at before Monday's review.", source: "report-agent", urgency: "low", gate_reason: "held: quiet hours" }, 70);
+    this.add({ text: "dependabot: bump vite", source: "github", status: "dropped", gate_reason: "dropped: rule 1" }, 95);
+    const train = this.add({ text: "Book the 9:40 train?", source: "travel-agent", options: ["Book", "Skip"], status: "answered", answer: 0, answered_via: "glasses", answered_at: inMinutes(-200), gate_reason: "now: questions go straight through" }, 210);
+    this.add({ text: "Reply to Sam's email?", source: "mail-agent", options: ["Yes", "No"], status: "expired", gate_reason: "held: hourly limit reached", expires_at: inMinutes(-300) }, 400);
+    this.add({ text: "<b>hi</b><img src=x onerror", source: "uptime", gate_reason: "held: no rule matched" }, 420);
     this.write("shown", { card: train, at: ago(209) });
     this.write("answered", { card: train, note: "Book", at: ago(200) });
     this.write("shown", { card: declined, at: ago(25) });
@@ -221,7 +221,7 @@ export class MockServer {
     while (true) {
       const queued = this.cards.filter((c) => c.status === "queued");
       const card = queued.findLast(isQuestion) ?? queued.at(-1);
-      if (card) return json({ card: toScreen(card) });
+      if (card) return json({ card: toScreen(card, this.infoBar) });
       if (Date.now() >= end) return new Response(null, { status: 204 });
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -246,16 +246,16 @@ export class MockServer {
       this.write(what, { card, note: what === "said" ? (called ?? words) : words, drill: true });
       return json({ applied: true, ...(shown && { card: shown }) } satisfies EventReply);
     };
-    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], options: [], rows: [], confirm: false, loops: false });
+    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], side: [], options: [], confirm: false, loops: false });
     if (!card && !called) {
       if (/^today/i.test(words)) {
         if (!calendar) return note("The calendar is off");
-        return reply("command", toScreen(this.#put({ module: "calendar", source: "Calendar", text: "Calendar", pages: this.agenda, status: "delivered" })));
+        return reply("command", toScreen(this.#put({ module: "calendar", source: "Calendar", text: "Calendar", pages: this.agenda, status: "delivered" }), this.infoBar));
       }
       if (!/^to-?do/i.test(words)) return note(sayHint(this.features));
       if (!todo) return note("To-dos are off");
-      const list = { module: "todo", source: "To-do list", text: "To-do list", pages: todoPages(this.todos).map((page) => page.text), status: "delivered" } as const;
-      return reply("command", toScreen(this.#put({ ...list, pages: [...list.pages] })));
+      const pages = todoPages(this.todos);
+      return reply("command", toScreen(this.#put({ module: "todo", source: "To-do list", text: "To-do list", pages: pages.map((page) => page.text), context: pages.map((page) => page.ids), status: "delivered" }), this.infoBar));
     }
     if (!agents) return note("Agents are off");
     const answer = reply("said");
@@ -281,7 +281,7 @@ export class MockServer {
       ?? this.cards.find((c) => !isQuestion(c) && c.status === "held");
     if (card && !isQuestion(card)) card.status = "delivered";
     this.write("looked", { card, drill: true });
-    return json({ card: card ? toScreen(card) : null });
+    return json({ card: card ? toScreen(card, this.infoBar) : null });
   }
 
   #onePhoto(method: string, id: string): Response {

@@ -1,13 +1,8 @@
-// One made-up day of cards, questions and button presses, 07:00 to 23:00. This
-// test checks what the server does with it. tests/test_battery_day.py then plays
-// the same day on the glasses and adds up what it costs them.
-// After a wanted change: UPDATE_DAY=1 node --test test/day.test.ts
+// One made-up day of cards, questions and looks at the glasses, 07:00 to 23:00.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { MINUTE, setup } from "./helper.ts";
 
-const FILE = new URL("../../shared/fixtures/day.json", import.meta.url);
 const START = "2026-01-15T07:00:00Z";
 const NEWS = ["Build 42 passed", "Ana replied in #design", "PR 12 merged", "Invoice 881 was paid", "Rain from 4pm", "New signup: Kim", "Backup finished in 4m 12s", "Tests are green again"];
 const URGENT = ["Site is down: 502 from checkout", "Build failed on main", "Meeting moved to 3pm, room 4", "Card payment was refused"];
@@ -33,22 +28,23 @@ test("a day of cards: most wait, few light the glasses", async () => {
   const t = await setup(START);
   await t.gate({ quiet: { start: "22:00", end: "07:00", timezone: "UTC" } });
   let now = 0;
-  const lights: object[] = []; // everything that reaches the glasses, in order
+  let lit = 0;
+  const looks: number[] = []; // how many cards each look goes through
   for (const { at, do: what, wearer, ...fields } of plan) {
     t.pass((at - now) * MINUTE);
     now = at;
     if (what === "glance") {
       // Goes through everything that waits
-      const cards = [], seen: string[] = [];
+      let count = 0;
+      const seen: string[] = [];
       for (let card = await t.glance(undefined, seen); card; card = await t.glance(undefined, seen)) {
-        const { id, ...shown } = card;
-        cards.push(shown);
+        count++;
         if (card.options.length) {
-          seen.push(id!);
-          await t.event({ type: "later", card_id: id });
+          seen.push(card.id!);
+          await t.event({ type: "later", card_id: card.id });
         }
       }
-      lights.push({ at, why: "glance", cards });
+      looks.push(count);
       continue;
     }
     const made = what === "ask" ? await t.ask(fields) : await t.card(fields);
@@ -57,11 +53,8 @@ test("a day of cards: most wait, few light the glasses", async () => {
     assert.equal(sent.id, made.id);
     await t.event({ type: "delivered", card_id: sent.id });
     if (what === "ask") await t.event(wearer === "nothing" ? { type: "timeout", card_id: sent.id } : { type: "answer", card_id: sent.id, option: wearer === "long" ? 0 : 1 });
-    const { id, ...shown } = sent;
-    lights.push({ at, why: "sent", cards: [shown], wearer: wearer ?? "nothing" });
+    lit++;
   }
-  const day = { sent_by_services: plan.filter((p) => p.do !== "glance").length, lights };
-  const json = JSON.stringify(day, null, 1) + "\n";
-  if (process.env.UPDATE_DAY) writeFileSync(FILE, json);
-  assert.deepEqual(day, JSON.parse(readFileSync(FILE, "utf8")), "the server now treats the day differently");
+  assert.deepEqual([plan.filter((p) => p.do !== "glance").length, lit], [161, 22]);
+  assert.deepEqual(looks, [5, 6, 7, 6, 6, 7, 7, 7, 6, 7, 6, 6, 7, 7, 8, 6, 7, 6, 6, 7, 7]);
 });

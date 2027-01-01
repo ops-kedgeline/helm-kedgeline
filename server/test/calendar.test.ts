@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import * as fc from "fast-check";
-import { type CalendarEvent, END_COLS, PAGE_LINES } from "../../shared/contract.ts";
+import { type CalendarEvent, PAGE_LINES, textWidth, widthOf } from "../../shared/contract.ts";
 import { createICloud, readEvents } from "../src/icloud.ts";
 import { agenda } from "../src/modules/calendar.ts";
 import { HOUR, MINUTE, setup } from "./helper.ts";
@@ -126,7 +126,7 @@ test("agenda: what is left of today, then tomorrow", () => {
     event("2026-01-17T09:00Z", "2026-01-17T10:00Z", "Too far"),
   ];
   assert.deepEqual(lines(events), [
-    "- Night shift", "- Fair", "11:30 Going on now", "16:30 Call Ann about", "      the berth", "Tomorrow", "- Ann's birthday", "09:00 Standup",
+    "- Night shift", "- Fair", "11:30 Going on now", "16:30 Call Ann about the berth", "Tomorrow", "- Ann's birthday", "09:00 Standup",
   ]);
   const { pages, events: shown, body } = agenda(events, NOW, "UTC", true);
   assert.deepEqual(pages[0].ids.map((id) => shown[Number(id)].title), ["Night shift", "Fair", "Going on now", "Call Ann about the berth", "Ann's birthday", "Standup"]);
@@ -134,12 +134,12 @@ test("agenda: what is left of today, then tomorrow", () => {
 });
 
 test("agenda: nothing, odd events, the wearer's day and clock", () => {
-  assert.deepEqual(lines([]), ["Nothing today", "or tomorrow"]);
+  assert.deepEqual(lines([]), ["Nothing today or tomorrow"]);
   const late = event("2026-01-16T03:30Z", "2026-01-16T04:00Z", "Late show");
   assert.deepEqual(lines([late]), ["Nothing more today", "Tomorrow", "03:30 Late show"]);
   assert.deepEqual(lines([late], "America/New_York"), ["22:30 Late show"], "still today there");
   assert.deepEqual(lines([late], "America/New_York", false), ["10:30 Late show"]);
-  assert.deepEqual(lines([event("2026-01-15T14:00Z", "2026-01-15T15:00Z", "Tea")], "UTC", false), [" 2:00 Tea"]);
+  assert.deepEqual(lines([event("2026-01-15T14:00Z", "2026-01-15T15:00Z", "Tea")], "UTC", false), ["2:00 Tea"]);
   assert.deepEqual(lines([event("2026-01-15T12:00Z", "2026-01-15T12:00Z", "Reminder")]), ["12:00 Reminder"], "no length, and right now");
   assert.deepEqual(lines([event("2026-01-15T14:00Z", "2026-01-18T15:00Z", "Voyage")]), ["14:00 Voyage", "Tomorrow", "- Voyage"]);
   assert.deepEqual(lines([event("2026-01-15T23:00Z", "2026-01-16T01:00Z", "Party")]), ["23:00 Party"], "not again tomorrow");
@@ -161,7 +161,7 @@ test("agenda: whatever is in it, every page fits the glasses and no event is los
       const { pages, events: shown } = agenda(events, NOW, "UTC", hours24);
       for (const { text } of pages) {
         const page = text.split("\n");
-        assert.ok(page.length <= PAGE_LINES && page.every((line) => line.length <= END_COLS), text);
+        assert.ok(page.length <= PAGE_LINES && page.every((line) => widthOf(line) <= textWidth([])), text);
         assert.match(text, /^[\x20-\x7e\n]+$/);
       }
       assert.deepEqual(new Set(shown.map(({ title }) => title)), new Set(shown.length < 40 ? events.map(({ title }) => title) : shown.map(({ title }) => title)));
@@ -194,7 +194,7 @@ test("“today” opens it, and what is said about it goes to an agent with the 
   await t.say("nowhere", { card_id: card.id, page: 7 });
   assert.deepEqual((await t.heard())!.context, { events: [] });
   assert.equal(await t.today("helm today"), undefined, "that is for the agents");
-  assert.deepEqual((await t.today("todays news")).pages, ['Say "helm" first, or\n"today"']);
+  assert.deepEqual((await t.today("todays news")).pages, ['Say "helm" first, or "today"']);
   await t.flip("agents", false);
   assert.deepEqual((await t.today("move it", { card_id: card.id })).pages, ["Agents are off"]);
   assert.equal((await t.device("POST", "/v1/device/info-bar", {})).body.talk, true, "the calendar listens without agents");
@@ -220,12 +220,12 @@ test("says on the glasses why there is no calendar, and tries again the next tim
   const t = await withCalendar(() => events);
   await t.flip("calendar", true);
   const card = await t.today();
-  assert.deepEqual(card.pages, ["iCloud refused the\npassword"]);
+  assert.deepEqual(card.pages, ["iCloud refused the password"]);
   assert.ok(logged().length > 0 && logged().every((line) => line === "Calendar: iCloud refused the password"));
   assert.deepEqual((await t.say("why?", { card_id: card.id })).body, { applied: true });
   assert.deepEqual((await t.heard())!.context, { events: [] });
   events = ics();
-  assert.deepEqual((await t.today()).pages, ["Nothing today\nor tomorrow"]);
+  assert.deepEqual((await t.today()).pages, ["Nothing today or tomorrow"]);
 });
 
 test("without an Apple Account it can't be switched on, and counts as off", async () => {

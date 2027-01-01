@@ -2,12 +2,11 @@
 usually to update the document. The notes are not in the repo, so GitHub only checks
 the README."""
 import re
+from pathlib import Path
 
 import pytest
 
-from conftest import ROOT
-
-
+ROOT = Path(__file__).parent.parent
 notes = pytest.mark.skipif(not (ROOT / "docs" / "spec.md").exists(), reason="the notes are not in the repo")
 
 
@@ -65,17 +64,16 @@ def test_agent_tools():
 
 @notes
 def test_numbers_on_the_glasses():
-    lua = dict(re.findall(r"(?m)^local ([A-Z_]+) = ([\d.]+)", read("device/main.lua")))
+    code = dict(re.findall(r"(?m)^export const ([A-Z_]+) = ([\d.]+);", read("web/src/practice.ts") + read("shared/contract.ts")))
     rows = re.findall(r"(?m)^\| `(\w+)` \| ([\d.]+) \|", section("Numbers"))
     assert len(rows) >= 6
-    assert {name: lua.get(name) for name, _ in rows} == dict(rows)
+    assert {name: code.get(name) for name, _ in rows} == dict(rows)
 
 
 @notes
 def test_settings():
     code = "".join(read(f"server/src/{name}.ts") for name in ("config", "index"))
     used = set(re.findall(r"\benv\.([A-Z_]+)", code))
-    used |= set(re.findall(r'environ\.get\("(\w+)"', read("bridge/__main__.py")))
     used |= set(re.findall(r"\b(HELM_[A-Z_]+)\b", read("mcp/src/stdio.ts")))
     used |= set(re.findall(r'(?:\benv\.|need\(")([A-Z_]+)', read("agents/src/model.ts")))
     used |= set(re.findall(r"\benv\.([A-Z_]+)", "".join(read(f"web/{name}.ts") for name in ("api/login", "api/power", "api/billing", "lib/access"))))

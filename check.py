@@ -10,12 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 LIMIT_S = 300  # the slowest check takes about a minute on GitHub
-PYTEST = [sys.executable, "-m", "pytest", "-q"]
 CHECKS = {
-    # These mostly wait, so many can run at once without much load
-    "network faults": (".", [*PYTEST, "-n", "6", "tests/test_faults.py"]),
-    "glasses": (".", [*PYTEST, "-n", "6", "tests/test_device.py"]),
-    "bridge, battery, full loop, spec": (".", [*PYTEST, "-n", "6", "tests", "--ignore=tests/test_faults.py", "--ignore=tests/test_device.py"]),
+    "documents and this script": (".", [sys.executable, "-m", "pytest", "-q", "tests"]),
     "server tests": ("server", "npm test"),
     "server types": ("server", "npm run typecheck"),
     "agent tool tests": ("mcp", "npm test"),

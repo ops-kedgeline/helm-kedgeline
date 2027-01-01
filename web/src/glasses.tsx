@@ -20,7 +20,7 @@ function Stage({ infoBar, show, now, status }: { infoBar: InfoBarData; show: Inf
   const bar = barParts({ ...infoBar, show, utc: Math.floor(now / 1000), offset_min: offsetMinutes(show.timezone, new Date(now)), battery: infoBar.battery ?? 100 });
   return (
     <div className="stage">
-      <Preview lines={[]} bar={bar} />
+      <Preview bar={bar} />
       {status && <Status device={status.device} now={now} />}
     </div>
   );
@@ -51,7 +51,7 @@ function ControlFields({ controls, taps, onChange }: { controls: Controls; taps:
       <fieldset className="options">
         <legend>The button</legend>
         <div className="fields">{INPUTS.filter((input) => !isTap(input)).map(field)}</div>
-        <p className="hint">Speak also chooses the answer to a question. While the glasses are dark, any press lights them up. Let go of a hold after a second: at two seconds the glasses switch off.</p>
+        <p className="hint">Speak also chooses the answer to a question. While the glasses are dark, any press lights them up. These choices do nothing yet: they wait for the app on the glasses.</p>
       </fieldset>
       <fieldset className="options">
         <legend>Taps on the frame</legend>
@@ -142,7 +142,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
     <div className="studio glasses">
       <Stage infoBar={current} show={show} now={now} status={status} />
       <form onSubmit={submit} noValidate>
-        <p className="hint">The info bar is up whenever the glasses are lit. Press the button and it lights up for 4 seconds. Go on to see each question or card that waits.</p>
+        <p className="hint">The info bar is up whenever the glasses are lit. Next lights it up until 10 seconds after your last press. Go on to see each question or card that waits.</p>
         <fieldset className="options">
           <legend>Show</legend>
           {ROWS.map(([name, label]) => (
@@ -158,7 +158,7 @@ export function Glasses({ api, now, status }: { api: Api; now: number; status: S
             <input type="checkbox" checked={show.chime} onChange={(e) => change({ chime: e.target.checked })} />
             The info bar, for 5 seconds at every full and half hour
           </label>
-          <p className="hint">That takes about half a percent of the battery a day. It is brought up to date only while the glasses are lit.</p>
+          <p className="hint">It is brought up to date only while the glasses are lit.</p>
         </fieldset>
         <ControlFields controls={show.controls} taps={status?.features.taps ?? false} onChange={(controls) => change({ controls })} />
         <label className="field">Clock

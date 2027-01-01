@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, REMOTE_MOVES, TODO_COLS, TODO_LINES, TODO_MAX, WORDS_MAX, pagesOf, wrap } from "../../shared/contract.ts";
+import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, REMOTE_MOVES, TODO_MAX, WORDS_MAX, pagesOf } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -46,8 +46,7 @@ export const TodoChange = z.object({
     .array(
       shown
         .transform((text) => tidy(text).replaceAll("\n", " "))
-        .refine((text) => text.length <= TODO_MAX, `must be at most ${TODO_MAX} characters`)
-        .refine((text) => wrap(text, TODO_COLS).length <= TODO_LINES, `needs more than ${TODO_LINES} lines on the glasses, make it shorter`),
+        .refine((text) => text.length <= TODO_MAX, `must be at most ${TODO_MAX} characters`),
     )
     .default([]),
   remove: z.array(key).default([]),

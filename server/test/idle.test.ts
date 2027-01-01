@@ -60,7 +60,7 @@ test("is off by default and refuses nonsense", () => {
   for (const bad of ["0", "-1", "five", "99999999"]) assert.throws(() => loadConfig({ ...tokens, HELM_IDLE_OFF_MIN: bad }), /HELM_IDLE_OFF_MIN/);
 });
 
-test("the process ends cleanly although the bridge is waiting, so that Fly.io leaves it off", async () => {
+test("the process ends cleanly although the glasses are waiting, so that Fly.io leaves it off", async () => {
   const port = 20_000 + Math.floor(Math.random() * 20_000);
   const dir = mkdtempSync(join(tmpdir(), "helm-idle-"));
   const child = spawn(process.execPath, ["src/index.ts"], {
