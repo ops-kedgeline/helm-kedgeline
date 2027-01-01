@@ -286,7 +286,7 @@ it("shows the calendar", async () => {
 
 it("has just Next, Choose and Back, and the text bar", async () => {
   await wear();
-  expect(lens().getAllByRole("button").map((button) => button.textContent)).toEqual(["Next", "Choose", "Back", "Send"]);
+  expect(lens().getAllByRole("button").map((button) => button.textContent)).toEqual(["Back", "Send", "Choose", "Next"]);
   await tap("Back"); // there is nothing to leave
   expect(shows()).toBe("Glasses are dark");
   await tap("Next");

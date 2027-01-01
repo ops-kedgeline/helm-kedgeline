@@ -65,7 +65,7 @@ it("starts with the glasses, their buttons and the text bar, and they are on", a
   open();
   expect(await screen.findByRole("region", { name: "Glasses" })).toBeTruthy();
   const main = within(screen.getByRole("main"));
-  expect(main.getAllByRole("button").map((button) => button.textContent)).toEqual(["Next", "Choose", "Back", "Send"]);
+  expect(main.getAllByRole("button").map((button) => button.textContent)).toEqual(["Back", "Send", "Choose", "Next"]);
   expect(main.queryAllByRole("link")).toEqual([]);
   expect(main.queryByRole("heading")).toBeNull();
   expect(document.title).toBe("Helm");
@@ -115,13 +115,13 @@ it("gives the display the whole width on its side, with the buttons away from th
   const buttons = () => lens().getAllByRole("button").map((button) => button.textContent);
   turn({ sideways: true, angle: 90 });
   expect(book()).toEqual(["phone", "sideways"]);
-  expect(buttons()).toEqual(["Next", "Choose", "Back", "Say"]);
+  expect(buttons()).toEqual(["Back", "Choose", "Next", "Say"]);
   expect(lens().queryByRole("textbox")).toBeNull();
   turn({ angle: 270 });
   expect(book()).toEqual(["phone", "sideways", "turned-right"]);
   turn({ sideways: false, angle: 0 });
   expect(book()).toEqual(["phone"]);
-  expect(buttons()).toEqual(["Next", "Choose", "Back", "Send"]);
+  expect(buttons()).toEqual(["Back", "Send", "Choose", "Next"]);
 });
 
 it("becomes the ordinary page when there is room for it", async () => {

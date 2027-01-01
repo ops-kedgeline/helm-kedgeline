@@ -231,30 +231,30 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
   return (
     <section className="glasses" aria-label="Glasses">
       <Preview page={page && { ...page, ...dictated }} bar={barOn(screen)} />
-      <div className="buttons" role="group" aria-label="Controls">
-        <button onClick={() => push("next")}>Next</button>
-        <button onClick={() => push("choose")}>Choose</button>
+      <div className="controls" role="group" aria-label="Controls">
         <button onClick={() => push("back")}>Back</button>
+        {(!sideways || listening) && (
+          <form className="say" onSubmit={(event) => { event.preventDefault(); speak(); }}>
+            <input
+              ref={field}
+              aria-label="Say something"
+              placeholder="Say something"
+              value={words}
+              maxLength={WORDS_MAX}
+              autoComplete="off"
+              enterKeyHint="send"
+              onChange={(event) => {
+                setWords(event.target.value);
+                if (event.target.value.trim()) listen();
+              }}
+            />
+            <button>Send</button>
+          </form>
+        )}
+        <button onClick={() => push("choose")}>Choose</button>
+        <button onClick={() => push("next")}>Next</button>
         {sideways && <button onClick={listen}>Say</button>}
       </div>
-      {(!sideways || listening) && (
-        <form className="say" onSubmit={(event) => { event.preventDefault(); speak(); }}>
-          <input
-            ref={field}
-            aria-label="Say something"
-            placeholder="Say something"
-            value={words}
-            maxLength={WORDS_MAX}
-            autoComplete="off"
-            enterKeyHint="send"
-            onChange={(event) => {
-              setWords(event.target.value);
-              if (event.target.value.trim()) listen();
-            }}
-          />
-          <button>Send</button>
-        </form>
-      )}
       <p role="status" className="hint">{said}</p>
       {problem && <p role="alert" className="problem">{problem}</p>}
     </section>
