@@ -5,7 +5,7 @@ import { type Bar, INFO_BAR_DEFAULT, type InfoBarData, LINE_H, OPTION_MAX, SCREE
 import { Preview } from "../src/preview.tsx";
 import { BOXES_MAX, type Page, PICTURES_MAX, draw } from "../src/render.ts";
 
-const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 3, battery: 85, talk: true, controls: INFO_BAR_DEFAULT.controls };
+const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 3, battery: 85, talk: true, menu: [], controls: INFO_BAR_DEFAULT.controls };
 const BAR: Bar = { time: "21:41", battery: "85", waiting: "4" };
 const STORM = "Storm warning for tonight. The harbour master asks every crew to take the sails down before eight, double the mooring lines and tie up all loose rope on deck. High water is at 23:40.";
 const ASK = "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?";
@@ -15,11 +15,13 @@ const widest = "W".repeat(OPTION_MAX);
 /** The pictures in the README are made by this test too: npx vitest run -u */
 const PAGES: Record<string, Page | null> = {
   bar: null,
+  wheel: { text: "", side: [], wheel: true },
+  menu: { text: "", side: ["Web search", "To-do list", "Calendar", "Agents"], chosen: 1, wheel: true },
   message: { text: first(STORM), side: ["harbour", "21:32", "1/4"] },
   question: { text: first(ASK, options), side: [...options, "Next card"], chosen: 0 },
   list: { text: ["Ask the harbour master about our berth", "Buy rope for the anchor", "Mend the sail"].flatMap((item) => listItem("- ", item)).join("\n"), side: ["To-do list", "3"] },
-  confirm: { text: first(ASK, options), side: ["Send?", "Wait", "speak = yes"], chosen: 1 },
-  speaking: { text: first(ASK), dim: true, side: ["speak = send"], mic: true },
+  confirm: { text: first(ASK, options), side: ["Send?", "Wait", "choose = yes"], chosen: 1 },
+  speaking: { text: first(ASK), dim: true, side: ["choose = send"], mic: true },
 };
 const WIDEST: Page[] = [
   { text: fit("W".repeat(900), 9).join("\n"), side: [clip("the-deploy-agent", SIDE_W), "10:59", "9/12", "p. 1/3"] },
@@ -80,7 +82,8 @@ it("says in words what is on the glasses", () => {
   expect(says(null, null)).toBe("Glasses are dark");
   expect(says(null, BAR)).toBe("Glasses show: 21:41, battery 85%, 4 waiting");
   expect(says({ text: "Ship it?", side: ["Yes", "No"], chosen: 1 }, null)).toBe("Glasses show: Ship it? / Yes / > No");
-  expect(says({ text: "", side: ["speak = send"], mic: true }, null)).toBe("Glasses show: microphone / speak = send");
+  expect(says({ text: "", side: ["choose = send"], mic: true }, null)).toBe("Glasses show: microphone / choose = send");
+  expect(says(PAGES.wheel, null)).toBe("Glasses show: wheel");
 });
 
 it("draws each line as wide as on the glasses, and a second line of an item further in", () => {

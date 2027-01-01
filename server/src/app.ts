@@ -13,6 +13,7 @@ import { readBody, readJson, readQuery } from "./input.ts";
 import { readLog } from "./log.ts";
 import { AgentsModule } from "./modules/agents.ts";
 import { HelperModule } from "./modules/helper.ts";
+import { SearchModule } from "./modules/search.ts";
 import { CalendarModule } from "./modules/calendar.ts";
 import { TodoModule } from "./modules/todo.ts";
 import { WebhooksModule } from "./modules/webhooks.ts";
@@ -20,8 +21,10 @@ import { Photos } from "./photos.ts";
 import { Remote } from "./remote.ts";
 import { Responses } from "./responses.ts";
 import { Screen } from "./screen.ts";
+import { createSearch } from "./search.ts";
 import { Settings } from "./settings.ts";
 import { Turns } from "./turns.ts";
+import { Usage } from "./usage.ts";
 
 const MAX_BODY = 256 * 1024;
 
@@ -33,7 +36,7 @@ export interface AppOptions {
   idle?: Idle;
   /** Makes Helm's own agent, when there is a key for it. Tests bring a pretend one. */
   makeHelper?: typeof createHelper;
-  /** For the calendar. Tests bring a pretend iCloud. */
+  /** For the calendar and the web search. Tests bring pretend ones. */
   fetch?: typeof globalThis.fetch;
 }
 
@@ -42,6 +45,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   const key = config.deepseekKey;
   const turns = new Turns(db, clock, {
     ...(!key && { helper: "Helm's own agent needs a DeepSeek key in the server's settings first." }),
+    ...(!(key && config.tavilyKey) && { search: "The web search needs a Tavily key and a DeepSeek key in the server's settings first." }),
     ...(!config.icloud && { calendar: "The calendar needs your Apple Account and an app-specific password in the server's settings first." }),
     ...(!config.remoteToken && { remote: "The watch remote needs a REMOTE_TOKEN in the server's settings first." }),
   });
@@ -55,8 +59,12 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   const todo = new TodoModule(turns, responses);
   const calendar = new CalendarModule({ turns, responses, login: config.icloud, fetch });
   const webhooks = new WebhooksModule(turns, responses, screen);
-  const helper = new HelperModule({ turns, responses, screen, todo, key, makeHelper });
-  for (const module of [todo, calendar, webhooks, helper, new AgentsModule(responses)]) screen.add(module);
+  const usage = new Usage(turns);
+  const helper = new HelperModule({ turns, responses, screen, todo, usage, key, makeHelper });
+  const search = new SearchModule({
+    screen, usage, search: key && config.tavilyKey ? createSearch({ tavilyKey: config.tavilyKey, deepseekKey: key, addUsage: (tokens) => usage.add(tokens), fetch }) : undefined,
+  });
+  for (const module of [todo, calendar, search, webhooks, helper, new AgentsModule(responses)]) screen.add(module);
   helper.wake(); // something may have been said before the server stopped
   void calendar.prepare(); // so that the first look is quick
 

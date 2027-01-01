@@ -16,7 +16,7 @@ const db = openDatabase(":memory:");
 after(() => db.close());
 
 /** A fresh app with an empty database and a clock that only moves when told to. `makeHelper` comes with a key. */
-export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOptions["makeHelper"], calendar?: { icloud: Login; fetch: typeof fetch }) {
+export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOptions["makeHelper"], outside?: { icloud?: Login; tavilyKey?: string; fetch: typeof fetch }) {
   await db.query("delete from cards");
   await db.query("delete from hooks");
   await db.query("delete from log");
@@ -31,10 +31,10 @@ export async function setup(start = "2026-01-15T12:00:00Z", makeHelper?: AppOpti
   let now = new Date(start).getTime();
   const app = createApp({
     db,
-    config: { apiToken: API, deviceToken: DEVICE, remoteToken: REMOTE, webOrigins: [WEB], deepseekKey: makeHelper && KEY, icloud: calendar?.icloud },
+    config: { apiToken: API, deviceToken: DEVICE, remoteToken: REMOTE, webOrigins: [WEB], deepseekKey: makeHelper || outside?.tavilyKey ? KEY : undefined, tavilyKey: outside?.tavilyKey, icloud: outside?.icloud },
     clock: () => new Date(now),
     makeHelper,
-    fetch: calendar?.fetch,
+    fetch: outside?.fetch,
   });
 
   const call = (token: string) => async (method: string, path: string, body?: unknown) => {

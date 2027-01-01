@@ -39,7 +39,7 @@ export type Status =
   | "dropped"; // the gate threw it away; kept in history
 
 /** Whoever puts cards on the screen. Each has a class in server/src/modules/ and a switch in FEATURES. */
-export const MODULES = ["agents", "webhooks", "todo", "calendar", "helper"] as const;
+export const MODULES = ["agents", "webhooks", "todo", "calendar", "search", "helper"] as const;
 export type ModuleId = (typeof MODULES)[number];
 
 /** What a module publishes. With options it is a question, and stays open until it is answered. */
@@ -158,9 +158,24 @@ export interface InfoBarSettings {
 export const INFO_BAR_DEFAULT: InfoBarSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
 
 /** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, helper: false, taps: false, remote: false };
+export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, search: false, helper: false, taps: false, remote: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
+
+/** A choice in the menu that the wheel on the glasses opens. */
+export interface MenuItem {
+  id: ModuleId;
+  name: string;
+  asks?: true; // it needs words first. The others just open
+}
+const MENU: (MenuItem & { id: Feature })[] = [
+  { id: "search", name: "Web search", asks: true },
+  { id: "todo", name: "To-do list" },
+  { id: "calendar", name: "Calendar" },
+  { id: "agents", name: "Agents", asks: true },
+];
+/** What is switched on is in the menu. */
+export const menuOf = (on: Features): MenuItem[] => MENU.filter(({ id }) => on[id]);
 
 /** What the glasses need to draw the info bar by themselves. */
 export interface InfoBarData {
@@ -171,6 +186,7 @@ export interface InfoBarData {
   cards: number; // held for the next look
   battery: number | null; // as last reported; the glasses use their own reading
   talk: boolean; // speaking is possible, see canTalk
+  menu: MenuItem[]; // none = no wheel
   controls: Controls; // what counts now: taps do nothing while they are switched off
 }
 
@@ -179,7 +195,8 @@ export type DeviceEvent = { event_id: string } & (
   | { type: "timeout"; card_id: string } // a question went dark unanswered
   | { type: "later"; card_id: string } // the wearer went past a question
   | { type: "answer"; card_id: string; option: number }
-  | { type: "said"; text: string; card_id?: string; page?: number } // no card = something new. Pages count from 0
+  | { type: "said"; text: string; card_id?: string; page?: number; module?: ModuleId } // about a card, for a module, or for whoever takes it. Pages count from 0
+  | { type: "open"; module: ModuleId } // chosen in the menu
   | { type: "status"; battery: number }
 );
 
@@ -254,17 +271,23 @@ export function afterWakeWord(text: string): string | null {
 const COMMANDS = { todo: "todo", calendar: "today" } as const;
 const commands = (on: Features) => Object.entries(COMMANDS).flatMap(([module, word]) => (on[module as Feature] ? [`"${word}"`] : []));
 /** Whether anything listens to the wearer. */
-export const canTalk = (on: Features): boolean => on.agents || commands(on).length > 0;
-/** What the wearer could have said, naming only what is on. */
+export const canTalk = (on: Features): boolean => on.agents || on.search || commands(on).length > 0;
+/** What the wearer could have said, naming only what is on. With the web search on, anything goes. */
 export function sayHint(on: Features): string {
   const words = commands(on).join(" or ");
   return on.agents ? `Say "${WAKE_WORD}" first${words && `, or ${words}`}` : `Say ${words}`;
 }
 
-/** Helm's own agent, and what it has used. Counts are as DeepSeek reports them. */
+/** What comes back with a reply to a web answer, so that "and tomorrow?" makes sense. */
+export interface SearchContext {
+  asked: string;
+  answered: string;
+}
+
+/** Helm's own agent, and what it and the web search have used. Counts are as DeepSeek reports them. */
 export interface Helper {
   ready: boolean; // the server has a key for it
-  on: boolean;
+  on: boolean; // the agent or the web search
   limit: number; // tokens a day (UTC); after that it stops until the next
   today: { calls: number; tokens: number };
   month: { calls: number; input: number; cached: number; output: number }; // `input` includes `cached`
@@ -285,7 +308,8 @@ export interface LogEntry {
     | "later" // put off on the glasses
     | "timeout" // went dark unanswered on the glasses
     | "said" // the wearer spoke to whoever is behind the card, or to the agents; note = the words
-    | "command" // they opened a module, such as todo; note = the words
+    | "searched" // they asked the web; note = the question
+    | "command" // they opened a module; note = the words, or its name in the menu
     | "unheard" // they said something that is no command, or is switched off; note = the words
     | "todo" // the list changed; note = "added: ..." or "done: ..."
     | "dismissed"

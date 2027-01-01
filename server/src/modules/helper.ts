@@ -5,6 +5,7 @@ import { NewCard, TodoChange, check, storable } from "../input.ts";
 import type { Responses } from "../responses.ts";
 import type { Screen } from "../screen.ts";
 import type { Turn, Turns } from "../turns.ts";
+import type { Usage } from "../usage.ts";
 import type { Module, Reaction } from "./module.ts";
 import type { TodoModule } from "./todo.ts";
 
@@ -14,16 +15,18 @@ export class HelperModule implements Module {
   readonly id = "helper";
   #turns: Turns;
   #responses: Responses;
+  #usage: Usage;
   #agent: HelperAgent | undefined;
 
-  constructor(options: { turns: Turns; responses: Responses; screen: Screen; todo: TodoModule; key?: string; makeHelper: typeof createHelper }) {
-    const { turns, responses, screen, todo, key, makeHelper } = options;
+  constructor(options: { turns: Turns; responses: Responses; screen: Screen; todo: TodoModule; usage: Usage; key?: string; makeHelper: typeof createHelper }) {
+    const { turns, responses, screen, todo, usage, key, makeHelper } = options;
     this.#turns = turns;
     this.#responses = responses;
+    this.#usage = usage;
     const store: HelperStore = {
       claim: () => this.#claim(),
-      used: () => this.#used(),
-      addUsage: (usage) => this.#addUsage(usage),
+      used: () => usage.used(),
+      addUsage: (tokens) => usage.add(tokens),
       say: (text) => screen.publish("helper", check(NewCard, { text: storable(text), source: "Helm", urgency: "high" }, 422)),
       todos: (change) => todo.todos(check(TodoChange, change, 422)),
       todosOn: async () => turns.locked(async ({ on }) => on.todo),
@@ -43,39 +46,14 @@ export class HelperModule implements Module {
   }
 
   async status(): Promise<Helper> {
-    const on = await this.#turns.locked(async (turn) => turn.on.helper);
+    const on = await this.#turns.locked(async (turn) => turn.on.helper || turn.on.search);
     const balance = this.#agent && on ? await this.#agent.balance() : null; // off = nothing is sent to DeepSeek
-    return { ready: Boolean(this.#agent), on, limit: HELPER_TOKENS_A_DAY, ...(await this.#used()), balance };
+    return { ready: Boolean(this.#agent), on, limit: HELPER_TOKENS_A_DAY, ...(await this.#usage.used()), balance };
   }
 
   #claim(): Promise<Response | null> {
     return this.#turns.locked(async (turn) =>
       turn.on.agents && turn.on.helper ? this.#responses.forHelper(turn, new Date(turn.now.getTime() - FRESH_MS)) : null,
-    );
-  }
-
-  /** What it used today and this month, in UTC. */
-  async #used(): Promise<Pick<Helper, "today" | "month">> {
-    const today = this.#turns.clock().toISOString().slice(0, 10);
-    const { rows } = await this.#turns.db.query<Helper["month"] & { today: number; tokens: number }>(
-      `select coalesce(sum(calls), 0) as calls, coalesce(sum(input), 0) as input,
-        coalesce(sum(cached), 0) as cached, coalesce(sum(output), 0) as output,
-        coalesce(sum(calls) filter (where day = $1), 0) as today,
-        coalesce(sum(input + output) filter (where day = $1), 0) as tokens
-       from usage where day between $2 and $1`,
-      [today, `${today.slice(0, 7)}-01`],
-    );
-    const { today: calls, tokens, ...month } = rows[0];
-    return { today: { calls, tokens }, month };
-  }
-
-  /** One call. */
-  async #addUsage({ input, cached, output }: { input: number; cached: number; output: number }): Promise<void> {
-    await this.#turns.db.query(
-      `insert into usage (day, calls, input, cached, output) values ($1, 1, $2, $3, $4)
-       on conflict (day) do update set calls = usage.calls + 1, input = usage.input + excluded.input,
-        cached = usage.cached + excluded.cached, output = usage.output + excluded.output`,
-      [this.#turns.clock().toISOString().slice(0, 10), input, cached, output],
     );
   }
 }

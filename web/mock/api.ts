@@ -1,7 +1,7 @@
 // A small stand-in for the server. It keeps
 // everything in memory. For development and tests only; nothing in src/ uses it.
 import {
-  CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, INFO_BAR_DEFAULT, afterWakeWord, canTalk, fit, isQuestion, offsetMinutes, pagesOf, sayHint, toAscii, toScreen, todoPages, wrap,
+  CARD_LINES, CARD_PAGES, type Controls, FEATURES, HELPER_TOKENS_A_DAY, OPTION_MAX, INFO_BAR_DEFAULT, afterWakeWord, canTalk, fit, isQuestion, menuOf, offsetMinutes, pagesOf, sayHint, toAscii, toScreen, todoPages, wrap,
   type Card, type DeviceEvent, type EventReply, type Feature, type Features, type Helper, type LogEntry, type Photo, type RemotePress, type ScreenCard, type Todo, type InfoBarData, type InfoBarSettings,
 } from "../../shared/contract.ts";
 
@@ -64,7 +64,7 @@ export class MockServer {
   seed() {
     const inMinutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
     this.device = { last_seen_at: new Date(Date.now() - 180_000).toISOString(), battery: 82 };
-    this.features = { ...FEATURES, todo: true, calendar: true };
+    this.features = { ...FEATURES, todo: true, calendar: true, search: true };
     this.agenda = ["14:00 Dentist\n16:30 Call Ann about the berth\nTomorrow\n- Ann's birthday\n09:00 Harbour fees"];
     this.todos = ["Buy batteries", "Call the harbour master about the berth", "Oil the wheel"].map((item, i) => ({ id: `t${i}`, text: item, created_at: inMinutes(i - 90) }));
     this.helper = { ...this.helper, ready: true, today: { calls: 3, tokens: 1_260 }, month: { calls: 41, input: 14_300, cached: 9_728, output: 2_105 }, balance: "4.98 USD" };
@@ -179,7 +179,7 @@ export class MockServer {
         const questions = waiting.filter(isQuestion).length;
         return json({
           show: this.infoBar, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.infoBar.timezone, new Date()),
-          questions, cards: waiting.length - questions, battery: this.device.battery, talk: canTalk(this.features), controls: this.#controls(),
+          questions, cards: waiting.length - questions, battery: this.device.battery, talk: canTalk(this.features), menu: menuOf(this.features), controls: this.#controls(),
         } satisfies InfoBarData);
       }
       case "PUT /v1/features": {
@@ -237,17 +237,23 @@ export class MockServer {
   }
 
   /** What the wearer said, as the server takes it. */
-  #said({ text: words, card_id }: Extract<DeviceEvent, { type: "said" }>): Response {
-    const { agents, todo, calendar, helper } = this.features;
+  #said({ text: words, card_id, module }: Extract<DeviceEvent, { type: "said" }>): Response {
+    const { agents, todo, calendar, search, helper } = this.features;
     if (!canTalk(this.features)) return fail(403, "Everything that listens is switched off in Helm.");
     const called = afterWakeWord(words);
     const card = this.cards.find((c) => c.id === card_id);
-    const reply = (what: "said" | "command" | "unheard", shown?: ScreenCard) => {
+    const reply = (what: "said" | "searched" | "command" | "unheard", shown?: ScreenCard) => {
       this.write(what, { card, note: what === "said" ? (called ?? words) : words, drill: true });
       return json({ applied: true, ...(shown && { card: shown }) } satisfies EventReply);
     };
     const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], side: [], options: [], confirm: false, loops: false });
-    if (!card && !called) {
+    if (module === "search" || card?.source === "Web search" || (search && !card && !called && !module && !/^(today|to-?do)/i.test(words))) {
+      if (!search) return note("The web search is off");
+      const sent = reply(card ? "said" : "searched");
+      this.#create({ text: `What the web says about: ${words}`, source: "Web search", urgency: "high", body: words });
+      return sent;
+    }
+    if (!card && !called && !module) {
       if (/^today/i.test(words)) {
         if (!calendar) return note("The calendar is off");
         return reply("command", toScreen(this.#put({ module: "calendar", source: "Calendar", text: "Calendar", pages: this.agenda, status: "delivered" }), this.infoBar));
@@ -267,6 +273,7 @@ export class MockServer {
     this.device = { last_seen_at: new Date().toISOString(), battery: ("battery" in event && event.battery) || this.device.battery };
     if (event.type === "status") return json({ applied: true });
     if (event.type === "said") return this.#said(event);
+    if (event.type === "open") return this.#said({ ...event, type: "said", text: event.module === "calendar" ? "today" : "todo", module: undefined });
     const card = this.cards.find((c) => c.id === event.card_id);
     if (!card || !isOpen(card)) return json({ applied: false });
     const note = event.type === "answer" ? card.options[event.option] : null;

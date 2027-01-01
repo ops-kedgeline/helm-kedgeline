@@ -16,15 +16,17 @@ Helm is being made for the [Even Realities G2](https://www.evenrealities.com). T
 - **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you look. Nine lines of text fit on the screen at once, and only a longer message comes in pages.
 - **It tells the time.** Press Next and a bar lights up at the top: the time, the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
 - **It keeps the half hours.** The same bar also lights up by itself for 5 seconds at every full and half hour. You can switch that off.
-- **Three moves run everything.** Next goes on, Speak chooses or talks, and Back leaves.
-- **You can talk back.** Press Speak and say "helm" and then your message, or press it on a card to reply to that card. For now you type what you would say; the microphone comes later.
-- **It keeps your to-dos.** Press Speak and say "todo", and your list lights up. Next scrolls when it is long. Press Speak there to have your agent add something or cross it off.
-- **It knows your day.** Say "today" and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
+- **Three moves run everything.** Next goes on, Choose picks, and Back leaves.
+- **The ship's wheel is the menu.** It lights up with the time. Choose opens it: the web search, your to-do list, your calendar and your agents, whichever you have switched on.
+- **It looks things up.** Ask anything, and one short answer from the web lights up a moment later. Reply to it to ask on.
+- **You can talk back.** Write to your agents from the menu, or start with "helm". Press Choose on a card to reply to that card. For now you type what you would say; the microphone comes later.
+- **It keeps your to-dos.** Pick the list from the menu, or say "todo". Next scrolls when it is long. Press Choose there to have your agent add something or cross it off.
+- **It knows your day.** Pick the calendar, or say "today", and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
 - **It has a small agent of its own.** Give the server a DeepSeek key and it answers short questions and looks after your to-dos, with a daily limit so it stays cheap. Or leave it off and use your own agent.
 - **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you, and see what hosting costs.
 - **It fits on your phone.** Add the web app to your Home Screen and it opens on what the glasses show, with nothing around it. The ship's wheel opens the menu.
-- **You decide what's on.** Agents, the to-do list, the calendar and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
-- **You can rehearse everything.** The simulator has practice glasses, and a card and a question to send them. No glasses or agent needed.
+- **You decide what's on.** Agents, the web search, the to-do list, the calendar and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
+- **You can rehearse everything.** The simulator has practice glasses, a box to type a request, and a card and a question to send them. No glasses or agent needed.
 - **It goes easy on the battery.** The display is dark until there is something to show, and the text is thin green on black.
 
 ## How it works
@@ -36,7 +38,7 @@ agents, webhooks  →  server  →  web app, with practice glasses
 
 The server collects cards and decides which ones may light up. The practice glasses show them and send your answer back. On the real glasses, a small app will do the same.
 
-Everything that shows up on the glasses is a card: up to nine lines of text on a screen, and next to it either the options or who sent it and when. It stays lit for as long as it takes to read. The to-do list, the calendar, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
+Everything that shows up on the glasses is a card: up to nine lines of text on a screen, and next to it either the options or who sent it and when. It stays lit for as long as it takes to read. The to-do list, the calendar, the web search, webhooks and agents are modules that publish cards, and what you choose or say goes back to the one that sent it. A new module is one small class in `server/src/modules/`.
 
 ## Try it
 
@@ -55,10 +57,11 @@ npm run dev --prefix web
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
 2. In the **Simulator**, press **Question** to send one to the practice glasses.
-3. Answer it: **Next** goes round the options, **Speak** chooses one, and **Back** puts the question off.
+3. Answer it: **Next** goes round the options, **Choose** sends one, and **Back** puts the question off.
 4. Once they are dark, press **Next** for the time. Press it again for the first thing that is waiting, and again for the next. The time stays until ten seconds after your last press.
-5. Press **Speak** to talk. Type `helm`, a space and your message, then press **Next** to send it. With the to-do list switched on under **Config**, type `todo` instead to see your list.
-6. Read what happened in the **Log**.
+5. While the ship's wheel is lit, press **Choose** for the menu. Switch on the to-do list under **Config** and it is in there too.
+6. Type a request in the box and press **Send**: `helm`, a space and a message for your agents, or `todo` for your list. With the web search on, any other question goes to the web.
+7. Read what happened in the **Log**.
 
 <details>
 <summary>On Windows (PowerShell)</summary>
@@ -102,6 +105,7 @@ The web app runs on Vercel and the server on Fly.io. The data is one SQLite file
 
 - **Server:** create a Fly.io app, put its name in `fly.toml`, and set the secrets listed in [`server/.env.example`](server/.env.example). Deploy with `fly deploy --ha=false`, because Helm needs exactly one machine.
 - **Backup:** set `BACKUP_URL` to the address of a Neon database. A server that starts with an empty disk gets its newest copy back.
+- **Web search:** set `TAVILY_KEY` from [tavily.com](https://tavily.com) and `DEEPSEEK_API_KEY` from [platform.deepseek.com](https://platform.deepseek.com), then switch it on under **Config**. Your questions go to both.
 - **Calendar:** set `ICLOUD_ACCOUNT` to your Apple Account's email address and `ICLOUD_PASSWORD` to an app-specific password from [account.apple.com](https://account.apple.com), then switch it on under **Config**.
 - **Watch remote:** set `REMOTE_TOKEN` to a new random key and switch on **Watch remote** under **Config**. Shortcuts can then press the buttons of the practice glasses: send a `POST` with the header `Authorization: Bearer <key>` to `/v1/remote/next`, `/back` or `/choose`. To talk, send `/listen`, dictate, and send `/speak` with the JSON `{"text": "..."}`.
 - **Web app:** import the repo in Vercel with `web` as the root directory. Set `VITE_API_URL` to the server's address, `API_TOKEN` to the server's token, and `LOGIN_EMAIL` and `LOGIN_PASSWORD` to what you want to sign in with.

@@ -11,7 +11,7 @@ const ROWS: [keyof InfoBarSettings & ("time" | "battery" | "waiting"), string][]
   ["waiting", "Questions and cards waiting"],
 ];
 
-const NOTHING: InfoBarData = { show: { ...INFO_BAR_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true, controls: CONTROLS_DEFAULT };
+const NOTHING: InfoBarData = { show: { ...INFO_BAR_DEFAULT, battery: false, waiting: false, timezone: HERE }, utc: 0, offset_min: 0, questions: 0, cards: 0, battery: null, talk: true, menu: [], controls: CONTROLS_DEFAULT };
 
 const MOVE_NAMES: Record<Move, string> = { none: "Nothing", next: "Next", speak: "Speak", back: "Back" };
 

@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, REMOTE_MOVES, TODO_MAX, WORDS_MAX, pagesOf } from "../../shared/contract.ts";
+import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, MODULES, REMOTE_MOVES, TODO_MAX, WORDS_MAX, pagesOf } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -107,7 +107,8 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("timeout"), event_id: key, card_id: key }),
   z.object({ type: z.literal("later"), event_id: key, card_id: key }),
   z.object({ type: z.literal("answer"), event_id: key, card_id: key, option: z.int().min(0) }),
-  z.object({ type: z.literal("said"), event_id: key, card_id: key.optional(), page: z.int().min(0).optional(), text: z.string().trim().min(1).max(WORDS_MAX) }),
+  z.object({ type: z.literal("said"), event_id: key, card_id: key.optional(), page: z.int().min(0).optional(), module: z.enum(MODULES).optional(), text: z.string().trim().min(1).max(WORDS_MAX) }),
+  z.object({ type: z.literal("open"), event_id: key, module: z.enum(MODULES) }),
   z.object({ type: z.literal("status"), event_id: key, battery }),
 ]);
 

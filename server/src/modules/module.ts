@@ -16,6 +16,7 @@ export interface Draft {
   ttl_s?: number | null;
   dedupe_key?: string | null;
   idempotency_key?: string | null;
+  asked_for?: boolean; // by the wearer, just now: it lights up whatever the gate says, and doesn't count for its limit
 }
 
 /** What the wearer did with one of the module's cards: chose an option, or spoke. */
@@ -34,6 +35,10 @@ export interface Module {
   prepare?(): Promise<void>;
   /** The card for that. */
   open?(turn: Turn): Promise<Draft>;
+  /** Takes words that are about no card. */
+  ask?(turn: Turn, text: string): Promise<void>;
+  /** It gets the words that nobody else takes, while it is on. */
+  readonly takesAnything?: boolean;
   /** Takes the wearer's response. A card it returns is shown right away. False = nobody is there to take it. */
   respond(turn: Turn, reaction: Reaction): Promise<Draft | false | void>;
 }

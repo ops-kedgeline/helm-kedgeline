@@ -12,7 +12,7 @@ const look = async (t: T, body: object = {}) => (await t.device("POST", "/v1/dev
 test("the info bar has the time and counts what waits, without using it up", async () => {
   const t = await setup();
   assert.deepEqual(await look(t, { battery: 64 }), {
-    show: INFO_BAR_DEFAULT, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64, talk: true, controls: NO_TAPS,
+    show: INFO_BAR_DEFAULT, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64, talk: true, menu: [{ id: "agents", name: "Agents", asks: true }], controls: NO_TAPS,
   });
   await t.card(); // held
   await t.card({ text: "Other", ttl_s: 60 });

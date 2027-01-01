@@ -79,7 +79,7 @@ it("writes every kind of log line in plain words", () => {
   expect(line("looked", { card: info })).toBe("You looked, and saw “Hi”");
   expect(line("said", { card: info, note: "Try again" })).toBe("You said “Try again” about “Hi”");
   expect(line("said", { note: "Hello" })).toBe("You said “Hello”");
-  expect(line("command", { note: "todo" })).toBe("You said the command “todo”");
+  expect(line("command", { note: "todo" })).toBe("You opened “todo”");
   expect(line("unheard", { note: "Hello" })).toBe("You said “Hello” (Not a command, or switched off)");
   expect(line("todo", { note: "added: Buy milk: 2 l" })).toBe("Added to the to-do list “Buy milk: 2 l”");
   expect(line("todo", { note: "done: Buy milk" })).toBe("Done, and off the to-do list “Buy milk”");

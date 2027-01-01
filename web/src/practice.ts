@@ -1,6 +1,6 @@
-// The glasses' own rules: what is on the screen, and what Next, Speak and Back do.
+// The glasses' own rules: what is on the screen, and what Next, Choose, Speak and Back do.
 // Which press or tap of the real glasses does which of them is left out here.
-import { type Bar, type DeviceEvent, type InfoBarData, NEXT_CARD, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+import { type Bar, type DeviceEvent, type InfoBarData, type ModuleId, NEXT_CARD, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
 import type { Page } from "./render.ts";
 
 export const CARD_S = 4;
@@ -27,7 +27,8 @@ export type Screen =
   | Reading
   | { on: "nothing" }
   | { on: "bar"; look: Look; byItself?: true; asking?: true } // after a press, or by itself at a full or half hour. asking: for the next one
-  | { on: "talk"; from?: Reading; look?: Look } // about this, or something new
+  | { on: "menu"; look: Look; option: number } // what the wheel on the bar opens
+  | { on: "talk"; from?: Reading; look?: Look; module?: ModuleId } // about this, for this module, or something new
   | { on: "wait"; look?: Look } // for a quick answer to what was said
   | ({ on: "ask" } & Asking)
   | ({ on: "confirm" } & Asking);
@@ -39,7 +40,8 @@ export interface Step {
   look?: string[]; // ask what waits now, for the bar. These questions were gone past
   glance?: Look; // ask the server for the next one
   last?: Look; // nothing waits: show the last card again
-  said?: { card_id?: string; page?: number }; // send what was said, about this
+  said?: { card_id?: string; page?: number; module?: ModuleId }; // send what was said, about this
+  open?: ModuleId; // chosen in the menu
 }
 
 export const DARK: Screen = { on: "nothing" };
@@ -54,7 +56,7 @@ export const keep = (card: ScreenCard) => (card.id && !card.loops && !isQuestion
 export const choices = ({ card, look }: Asking) => (look && othersThan(look) > 0 ? [...card.options, NEXT_CARD] : card.options);
 /** How many wait besides the question that is lit. */
 const othersThan = ({ infoBar }: Look) => infoBar.questions + infoBar.cards - 1;
-const SECONDS = { nothing: 0, card: CARD_S, bar: BAR_S, wait: GLANCE_S, talk: TALK_S, ask: ASK_S, confirm: ASK_S };
+const SECONDS = { nothing: 0, card: CARD_S, bar: BAR_S, menu: ASK_S, wait: GLANCE_S, talk: TALK_S, ask: ASK_S, confirm: ASK_S };
 /** `idle`: seconds since the last press. */
 export function secondsLit(screen: Screen, idle = 0): number {
   if (screen.on === "bar") return screen.byItself ? HALF_HOUR_S : Math.max(0, BAR_S - idle);
@@ -103,8 +105,18 @@ function putOff(card: ScreenCard, look: Look): Step {
   return { ...next(from), report: { type: "later", card_id: card.id! } };
 }
 
-/** `talk`: whether Speak listens, for when the info bar could not be had. */
-export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true): Step {
+/** `talk`: whether Speak listens, for when the info bar could not be had. Choose does what Speak does, but never speaks out of nowhere. */
+export function press(screen: Screen, kind: Exclude<Move, "none"> | "choose", talk = true): Step {
+  if (kind === "choose") {
+    if (screen.on === "nothing") return { screen: DARK, look: [] };
+    if (screen.on === "bar") return { screen: screen.look.infoBar.menu.length ? { on: "menu", look: screen.look, option: 0 } : { ...screen, byItself: undefined } };
+    if (screen.on === "menu") return pick(screen);
+    kind = "speak";
+  }
+  if (screen.on === "menu" && kind !== "speak") {
+    const { look, option } = screen;
+    return kind === "back" ? rest(look) : { screen: { ...screen, option: (option + 1) % look.infoBar.menu.length } };
+  }
   if ("listening" in screen) screen = { ...screen, listening: undefined };
   if (screen.on === "nothing") return kind === "back" ? { screen: DARK } : { screen: kind === "speak" ? { on: "talk" } : DARK, look: [] };
   if (screen.on === "talk") return kind === "back" ? (screen.from ? { screen: screen.from } : rest(screen.look)) : timeUp(screen);
@@ -115,8 +127,8 @@ export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true):
       if (kind === "back") return { ...rest(look), report: { type: "later", card_id: screen.card.id! } };
       return { screen: light(screen.card, look, screen.page + 1) };
     }
-    if (kind === "speak" && (look?.infoBar.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "bar" ? undefined : screen, look } };
-    if (kind !== "next") return screen.on === "bar" ? { screen: kind === "back" ? DARK : { ...screen } } : rest(look);
+    if (kind === "speak" && (look?.infoBar.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "card" ? screen : undefined, look } };
+    if (kind !== "next" || screen.on === "menu") return screen.on === "bar" ? { screen: kind === "back" ? DARK : { ...screen } } : rest(look);
     return screen.on === "card" && hasMore(screen) ? { screen: { ...screen, page: (screen.page + 1) % screen.card.pages.length } } : next(look);
   }
   const { card, option } = screen;
@@ -130,6 +142,12 @@ export function press(screen: Screen, kind: Exclude<Move, "none">, talk = true):
   return { ...rest(screen.look), report: { type: "later", card_id: card.id! } };
 }
 
+/** Something that asks wants words first. The rest just opens. */
+function pick({ look, option }: Extract<Screen, { on: "menu" }>): Step {
+  const { id, asks } = look.infoBar.menu[option];
+  return asks ? { screen: { on: "talk", look, module: id } } : { screen: { on: "wait", look }, open: id };
+}
+
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** A press of a remote, which does what the buttons do. Gives the reason when it does nothing. */
@@ -137,7 +155,10 @@ export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "i
   if (!REMOTE_MOVES.includes(move)) return "This page is older than the button you pressed. Reload it."; // not a guess: it could put a question off
   if (move === "next" || move === "back") return press(screen, move, talk);
   const unread = screen.on === "card" && isQuestion(screen.card); // the answers are on a later page
-  if (move === "choose") return screen.on === "ask" || screen.on === "confirm" || unread ? press(screen, "speak", talk) : "There is nothing to choose.";
+  if (move === "choose") {
+    const none = screen.on === "wait" || (screen.on === "card" && !unread) || (screen.on === "bar" && !screen.look.infoBar.menu.length);
+    return none ? "There is nothing to choose." : press(screen, "choose", talk);
+  }
   if (move === "listen") {
     if (screen.on === "ask" || screen.on === "confirm") return { screen: { ...screen, listening: true } };
     if (screen.on === "talk" || unread) return { screen: { ...screen } }; // lit for as long again
@@ -159,8 +180,8 @@ export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "i
 /** `idle`: seconds since the last press. */
 export function timeUp(screen: Screen, idle = 0): Step {
   if (screen.on === "talk") {
-    const { from, look } = screen;
-    const said = from?.card.id ? { card_id: from.card.id, page: from.page } : {};
+    const { from, look, module } = screen;
+    const said = from?.card.id ? { card_id: from.card.id, page: from.page } : module ? { module } : {};
     return { screen: { on: "wait", look }, said, ...(!look && { look: [] }) };
   }
   if (screen.on === "ask" || (screen.on === "card" && isQuestion(screen.card))) return { ...rest(screen.look, idle), report: { type: "timeout", card_id: screen.card.id! } };
@@ -180,8 +201,10 @@ export function untilHalfHour(now: Date): number {
 
 /** What is below the info bar. */
 export function pageOn(screen: Screen): Page | null {
-  if (screen.on === "nothing" || screen.on === "bar" || screen.on === "wait") return null;
-  if (screen.on === "talk") return { text: screen.from?.card.id ? screen.from.card.pages[screen.from.page] : "", dim: true, side: ["speak = send"], mic: true };
+  if (screen.on === "nothing" || screen.on === "wait") return null;
+  if (screen.on === "bar") return screen.byItself || !screen.look.infoBar.menu.length ? null : { text: "", side: [], wheel: true }; // by itself it stays as dark as can be
+  if (screen.on === "menu") return { text: "", side: screen.look.infoBar.menu.map(({ name }) => name), chosen: screen.option, wheel: true };
+  if (screen.on === "talk") return { text: screen.from?.card.id ? screen.from.card.pages[screen.from.page] : "", dim: true, side: ["choose = send"], mic: true };
   const { card, look } = screen;
   if (screen.on === "card") {
     const many = card.pages.length;
@@ -190,5 +213,5 @@ export function pageOn(screen: Screen): Page | null {
   }
   const text = card.pages.at(-1)!;
   if (screen.on === "ask") return { text, side: choices(screen), chosen: screen.option };
-  return { text, side: ["Send?", card.options[screen.option], "speak = yes"], chosen: 1 };
+  return { text, side: ["Send?", card.options[screen.option], "choose = yes"], chosen: 1 };
 }

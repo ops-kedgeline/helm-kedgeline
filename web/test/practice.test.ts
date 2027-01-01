@@ -6,7 +6,7 @@ import { ASK_S, CARD_S, READ, DARK, arrived, choices, type Look, type Screen, TA
 
 const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], side: [], options: ["Yes", "No"], confirm: false, loops: false, ...fields });
 
-const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, controls: CONTROLS_DEFAULT };
+const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, menu: [], controls: CONTROLS_DEFAULT };
 
 /** Out of a card or question that was brought up: the bar stays, and what waits is counted anew. */
 const toBar = (look: Look, seen = look.seen) => ({ screen: { on: "bar", look }, look: seen });
@@ -80,7 +80,8 @@ it("a remote presses Next and Back like the buttons, and Choose only chooses", (
   const info = light(card({ options: [] }));
   for (const move of ["next", "back"] as const) for (const on of [DARK, ask, info, open(infoBar)]) expect(remote(on, { move })).toEqual(press(on, move));
   expect(remote(ask, { move: "choose" })).toEqual(press(ask, "speak"));
-  for (const on of [DARK, info, open(infoBar)]) expect(remote(on, { move: "choose" })).toBe("There is nothing to choose.");
+  for (const on of [info, open(infoBar), { on: "wait" }] as Screen[]) expect(remote(on, { move: "choose" })).toBe("There is nothing to choose.");
+  expect(remote(DARK, { move: "choose" })).toEqual(press(DARK, "next")); // the bar, and the wheel
 });
 
 it("asks for a reload when a newer remote presses something it does not know", () => {
@@ -118,7 +119,7 @@ it("listening lights the microphone, or keeps a question lit for as long, until 
 it("a question to confirm needs a second Speak, Next goes back to it, and time puts it off", () => {
   const second = press(light(card({ confirm: true })), "next").screen;
   const confirm = press(second, "speak").screen;
-  expect(pageOn(confirm)).toEqual({ text: "Ship it?", side: ["Send?", "No", "speak = yes"], chosen: 1 });
+  expect(pageOn(confirm)).toEqual({ text: "Ship it?", side: ["Send?", "No", "choose = yes"], chosen: 1 });
   expect(press(confirm, "speak").report).toEqual({ type: "answer", card_id: "c", option: 1 });
   for (const kind of ["next", "back"] as const) expect(press(confirm, kind)).toEqual({ screen: second }); // at the same answer
   expect(timeUp(confirm)).toEqual({ screen: DARK, report: { type: "later", card_id: "c" } });
@@ -159,7 +160,7 @@ it("Speak talks: something new, or a reply to the card on the screen", () => {
   expect(press({ on: "bar", look }, "speak")).toEqual({ screen: { on: "talk", look } });
   const reply = press(light(info, look), "speak").screen;
   expect(reply).toEqual({ on: "talk", from: light(info, look), look });
-  expect([pageOn(reply), secondsLit(reply)]).toEqual([{ text: "Ship it?", dim: true, side: ["speak = send"], mic: true }, TALK_S]);
+  expect([pageOn(reply), secondsLit(reply)]).toEqual([{ text: "Ship it?", dim: true, side: ["choose = send"], mic: true }, TALK_S]);
   for (const step of [press(reply, "next"), timeUp(reply)]) expect(step).toEqual({ screen: { on: "wait", look }, said: { card_id: "c", page: 0 } });
   expect(press(reply, "back")).toEqual({ screen: light(info, look) }); // back to the card
   expect(press({ on: "talk", look }, "next").said).toEqual({});
@@ -277,10 +278,10 @@ it("has nothing to go back from in the dark, only something to light up", () => 
 });
 
 it("names the button that sends or confirms", () => {
-  expect(pageOn({ on: "talk" })).toEqual({ text: "", dim: true, side: ["speak = send"], mic: true });
+  expect(pageOn({ on: "talk" })).toEqual({ text: "", dim: true, side: ["choose = send"], mic: true });
   const note = light(card({ id: null, options: [], pages: ["Agents are off"] }));
   expect(pageOn(press(note, "speak").screen)!.text).toBe(""); // nobody hears a reply to a note
-  expect(pageOn(press(light(card({ confirm: true })), "speak").screen)!.side).toEqual(["Send?", "Yes", "speak = yes"]);
+  expect(pageOn(press(light(card({ confirm: true })), "speak").screen)!.side).toEqual(["Send?", "Yes", "choose = yes"]);
 });
 
 it("says which of how many is lit, and begins at the first again after the last", () => {
@@ -304,4 +305,37 @@ it("says which of how many is lit, and begins at the first again after the last"
     seen.push(look.nth);
   }
   expect([seen, look.of]).toEqual([[1, 2, 3, 1, 2, 3, 1], 3]);
+});
+
+const MENU: InfoBarData["menu"] = [{ id: "search", name: "Web search", asks: true }, { id: "todo", name: "To-do list" }];
+
+it("has the wheel on the bar after a press, and Choose opens the menu there", () => {
+  const bar = open({ ...infoBar, menu: MENU });
+  const { look } = bar;
+  expect(press(DARK, "choose")).toEqual({ screen: DARK, look: [] }); // the bar first
+  expect(pageOn(bar)).toEqual({ text: "", side: [], wheel: true });
+  expect(pageOn({ ...bar, byItself: true })).toBeNull(); // nobody asked for it
+  const menu = press({ ...bar, byItself: true }, "choose").screen;
+  expect([pageOn(menu), barOn(menu), secondsLit(menu)]).toEqual([{ text: "", side: ["Web search", "To-do list"], chosen: 0, wheel: true }, barParts(infoBar), ASK_S]);
+  const second = press(menu, "next").screen;
+  expect(pageOn(second)!.chosen).toBe(1);
+  expect(press(second, "next").screen).toEqual(menu); // round
+  for (const step of [press(menu, "back"), timeUp(menu, 8)]) expect(step).toEqual(toBar(look));
+  expect(press(second, "choose")).toEqual({ screen: { on: "wait", look }, open: "todo" });
+  const talk = press(menu, "choose").screen;
+  expect(talk).toEqual({ on: "talk", look, module: "search" });
+  expect(press(talk, "choose")).toEqual({ screen: { on: "wait", look }, said: { module: "search" } });
+  expect(press(menu, "speak").screen).toEqual({ on: "talk", look, from: undefined }); // for whoever takes it
+});
+
+it("has no wheel without a menu, and Choose replies to a card", () => {
+  const bar = open(infoBar);
+  expect(press(bar, "choose")).toEqual({ screen: bar });
+  expect(remote(bar, { move: "choose" })).toBe("There is nothing to choose.");
+  const info = light(card({ options: [] }));
+  expect(press(info, "choose")).toEqual(press(info, "speak"));
+  const withMenu = open({ ...infoBar, menu: MENU });
+  expect(remote(withMenu, { move: "choose" })).toEqual(press(withMenu, "choose"));
+  const menu = press(withMenu, "choose").screen;
+  expect(remote(menu, { move: "speak", text: "high water?" })).toMatchObject({ screen: { on: "wait" }, said: {} });
 });

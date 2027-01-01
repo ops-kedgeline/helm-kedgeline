@@ -1,6 +1,6 @@
 // Where everything goes on the G2's display, as boxes and pictures. The glasses take 8 boxes of text and 4
 // pictures at once, and have one font. No DOM in here.
-import { type Bar, EDGE, LINE_H, PAGE_TOP, SCREEN_W, sideWidth, widthOf } from "../../shared/contract.ts";
+import { type Bar, EDGE, LINE_H, PAGE_TOP, SCREEN_H, SCREEN_W, sideWidth, widthOf } from "../../shared/contract.ts";
 
 /** What is below the info bar. */
 export interface Page {
@@ -9,6 +9,7 @@ export interface Page {
   side: string[]; // next to it. The first is bright, or else the chosen one
   chosen?: number;
   mic?: boolean;
+  wheel?: boolean; // opens the menu
 }
 export interface Box {
   x: number;
@@ -18,7 +19,7 @@ export interface Box {
   frame?: number; // around it, so many dots wide
 }
 export interface Picture {
-  name: "battery" | "mail" | "mic";
+  name: "battery" | "mail" | "mic" | "wheel";
   x: number;
   y: number;
   size: number;
@@ -28,6 +29,7 @@ export const PICTURES_MAX = 4;
 const CHOICE_H = 36;
 const ICON = 20;
 const MIC = 40;
+const WHEEL = 112;
 
 export function draw(page: Page | null, bar: Bar | null): { boxes: Box[]; pictures: Picture[] } {
   const boxes: Box[] = [];
@@ -42,7 +44,8 @@ export function draw(page: Page | null, bar: Bar | null): { boxes: Box[]; pictur
     right = x - ICON - 18;
   }
   if (!page) return { boxes, pictures };
-  const { text, dim = false, side, chosen, mic } = page;
+  const { text, dim = false, side, chosen, mic, wheel } = page;
+  if (wheel) pictures.push({ name: "wheel", x: (SCREEN_W - WHEEL) / 2, y: PAGE_TOP + (SCREEN_H - PAGE_TOP - WHEEL) / 2, size: WHEEL });
   if (text) boxes.push({ x: EDGE, y: PAGE_TOP, text, dim });
   const wide = sideWidth(chosen === undefined ? [] : side);
   const x = SCREEN_W - EDGE - wide;

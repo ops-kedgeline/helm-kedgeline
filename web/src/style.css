@@ -207,6 +207,11 @@ figcaption { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-
 .simulator { display: grid; gap: 8px 48px; }
 .practice { display: grid; gap: 12px; justify-items: center; align-content: start; }
 .practice .hint { max-width: 300px; min-height: 40px; text-align: center; text-wrap: balance; }
+.practice form { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: start; }
+.practice form .field { display: contents; }
+.practice form .field input { grid-row: 2; min-width: 0; }
+.practice form button { grid-row: 2; }
+.practice form .hint { grid-row: 3; grid-column: 1 / -1; max-width: none; text-align: start; font-size: 14px; }
 .practice .actions { margin-top: 0; justify-content: center; }
 
 /* What may light up */
