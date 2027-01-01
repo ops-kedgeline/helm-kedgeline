@@ -20,9 +20,30 @@
   --toning: rgb(112 72 24 / 0.34);
   --leather: #26160d;
   --display: "Old Standard", "Times New Roman", serif;
-  font: 16px/1.45 "Source Serif", Georgia, serif;
+  --text: "Source Serif", Georgia, serif;
+  font: 100%/1.5 var(--text); /* 100%, so that the browser's own font size counts */
   color: var(--ink);
   background: var(--table);
+}
+/* The sizes that Helm shares with Brief and Learn. Keep the three the same: text in rem, each with its line height.
+   Theirs for long reading text, badges and icons in buttons are left out, because Helm has none of these */
+:root {
+  --title: 2.125rem/1.15;
+  --section: 1.5rem/1.2;
+  --item: 1.125rem/1.35;
+  --body: 1rem/1.5; /* also fields, main buttons and menu links */
+  --small: 0.875rem/1.4; /* secondary buttons, captions and what is known about something. Nothing here is smaller */
+  --control: 2.75rem; /* fields and main buttons, as a min-height */
+  --control-small: 2.25rem; /* other buttons and menu links */
+  --logo-mark: 2.75rem;
+  --logo-name: 2.25rem;
+  --measure: 33em; /* at most 75 characters on a line, in the text's own size */
+}
+@media (max-width: 700px) {
+  :root { --title: 1.75rem/1.15; --section: 1.375rem/1.2; --logo-mark: 2.5rem; --logo-name: 1.75rem; }
+}
+@media (pointer: coarse) {
+  :root { --control-small: 2.75rem; }
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -44,13 +65,13 @@
 body { margin: 0; }
 h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
-h1 { font: 400 34px/1.1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
-h2 { font: 400 22px/1.2 var(--display); }
-h3 { font-size: 18px; font-weight: 550; }
+h1 { font: 400 var(--title) var(--display); letter-spacing: 0.08em; text-transform: uppercase; overflow-wrap: anywhere; }
+h2 { font: 400 var(--section) var(--display); }
+h3 { font: 550 var(--item) var(--text); }
 ::selection { background: color-mix(in srgb, var(--sea) 26%, transparent); }
 
 /* The open book. Gold on leather, in day and night: the menu, the glasses and every page */
-.book { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh; }
+.book { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); min-height: 100dvh; }
 .cover, .book:not(.sign-in) { color-scheme: dark; --toning: rgb(0 0 0 / 0.28); --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); color: var(--ink); }
 .cover { position: relative; padding: 30px 22px 26px; background: var(--leather); }
 .cover { outline: 2px dashed var(--line); outline-offset: -10px; }
@@ -66,54 +87,56 @@ h1:focus-visible { outline: none; }
 /* Pictures hold only the ink, so they print in the colour of the text. The ships are from
    Gleason's Pictorial Drawing-Room Companion, 1851, in the public domain, as in Brief */
 .wheel, .packet-ship { background: currentColor; mask: var(--cut) center / contain no-repeat; }
-.wheel { --cut: url("/wheel.svg"); width: 76px; height: 76px; }
+.wheel { --cut: url("/wheel.svg"); width: var(--logo-mark); height: var(--logo-mark); }
 .packet-ship { --cut: url("/engravings/packet-ship.webp"); aspect-ratio: 820 / 558; width: min(100%, 300px); margin-inline: auto; }
 
 /* Cover */
 .masthead { display: grid; justify-items: center; gap: 12px; margin-bottom: 22px; color: inherit; text-decoration: none; }
 .title { text-align: center; }
-.name { font: 400 40px/1 var(--display); letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; }
-.under { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--edge); font: italic 17px/1.2 var(--display); letter-spacing: 0.06em; color: var(--soft); }
+.name { font: 400 var(--logo-name)/1 var(--display); letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; }
+.under { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--edge); font: italic var(--small) var(--display); letter-spacing: 0.06em; color: var(--soft); }
 nav { display: grid; border-block: 1px solid var(--line); padding-block: 12px; }
 
-nav a { padding: 7px 10px; border-left: 3px solid transparent; color: var(--ink); text-decoration: none; }
+nav a { display: flex; align-items: center; min-height: var(--control-small); padding: 4px 10px; border-left: 3px solid transparent; color: var(--ink); text-decoration: none; }
 nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 nav a[aria-current] { border-color: var(--ink); font-weight: 650; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
-footer button.quiet { padding-inline: 0; font-size: 14px; }
+footer button.quiet { padding-inline: 0; }
 
 /* The Options page. A filled circle is on */
-.switches button { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 1px 14px; width: 100%; padding: 10px 2px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); }
+.switches button { display: grid; grid-template-columns: minmax(0, 1fr) 3.25rem; align-items: center; gap: 1px 14px; width: 100%; padding: 10px 2px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); }
 .switches button:hover:not(:disabled) { box-shadow: none; }
 .switches button:hover:not(:disabled) strong { text-decoration: underline; text-underline-offset: 4px; }
 .switches button:disabled { opacity: 1; }
-.switches strong { font-weight: 650; }
-.switches small { grid-row: 2; font-size: 15px; color: var(--soft); }
-.switches span { grid-area: 1 / 2 / span 2; display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.switches strong { font: 650 var(--body) var(--text); }
+.switches small { grid-row: 2; font-size: inherit; color: var(--soft); }
+.switches span { grid-area: 1 / 2 / span 2; display: flex; align-items: center; gap: 8px; }
 .switches span::before { content: ""; width: 13px; height: 13px; border: 2px solid var(--edge); border-radius: 50%; }
 .switches [aria-checked="true"] span::before { background: var(--sea); border-color: var(--sea); }
 
 /* The sign-in page */
-.motto { margin: 4px 0 26px; font: italic 18px/1.35 var(--display); color: var(--soft); }
+.motto { margin: 4px 0 26px; font: italic var(--item) var(--display); color: var(--soft); }
 
 /* Controls */
-button, input { font: inherit; color: inherit; }
-button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); cursor: pointer; }
+button, input { font: var(--body) var(--text); color: inherit; }
+button:not(.primary, .glasses *) { font: var(--small) var(--text); min-height: var(--control-small); }
+button { min-height: var(--control); padding: 6px 14px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--sea); border-color: var(--sea); box-shadow: none; }
 button.quiet { border-color: transparent; background: none; color: var(--soft); padding-inline: 8px; text-decoration: underline; text-underline-offset: 3px; }
 button.quiet:hover:not(:disabled) { color: var(--ink); border-color: transparent; box-shadow: none; }
-input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); }
+input { width: 100%; min-height: var(--control); padding: 6px 10px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); }
 ::placeholder { color: var(--soft); opacity: 1; }
-.field { display: grid; gap: 4px; align-content: start; font-size: 14px; color: var(--soft); min-width: 0; }
-.field > * { font-size: 16px; color: var(--ink); }
+.field { display: grid; gap: 4px; align-content: start; font: var(--small) var(--text); color: var(--soft); min-width: 0; }
+.field > * { color: var(--ink); }
 
 /* Shared text */
-.hint, .empty, .facts { color: var(--soft); font-size: 14px; }
-.hint { max-width: 68ch; }
-.empty { padding-block: 12px; font-size: 16px; }
+.hint, .empty, .facts { color: var(--soft); }
+.hint, .facts { font: var(--small) var(--text); }
+.hint, .empty, .problem, .entry p, .question h3, .body { max-width: var(--measure); }
+.empty { padding-block: 12px; }
 .problem { color: var(--bad); }
 .banner { margin-bottom: 16px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -122,33 +145,33 @@ input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(
 .bill { margin-top: 24px; }
 .bill strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .bill .facts { padding-block: 8px; }
-.bill a { color: inherit; }
+.bill a { display: inline-flex; align-items: center; min-height: var(--control-small); color: inherit; }
 
 /* Lists */
-.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 2.5rem; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
 .list > li { border-bottom: 1px solid var(--line); }
 section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .section-head a { color: inherit; }
 .hint a { color: inherit; }
 
 /* The log: the hour in the margin, a double rule, then what happened */
-.day h3 { padding-block: 16px 8px; font: 400 15px/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
+.day h3 { padding-block: 16px 8px; font: 400 var(--small) var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
 .day li { border-top: 1px solid var(--line); }
 .day li:last-child { border-bottom: 1px solid var(--line); }
-.entry { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
-.entry > time { padding-top: 9px; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.entry { display: grid; grid-template-columns: 3.375rem minmax(0, 1fr); }
+.entry > time { padding-top: 8px; font: 0.875rem/1.5rem var(--text); /* on the line of what happened */ color: var(--soft); font-variant-numeric: tabular-nums; }
 .entry > div { padding: 7px 0 7px 16px; border-left: 3px double var(--edge); overflow-wrap: anywhere; }
-.entry button.quiet { min-height: 28px; margin-left: -8px; padding-block: 2px; font-size: 14px; }
+.entry button.quiet { margin-left: -8px; }
 .quoted { font-weight: 600; }
 .quoted::before { content: "“"; }
 .quoted::after { content: "”"; }
-.remark { font: italic 16px/1.35 var(--display); color: var(--soft); }
+.remark { font: italic var(--body) var(--display); color: var(--soft); }
 .entry.on, .entry.off, .entry.gate { color: var(--soft); }
 .more { margin-top: 14px; }
 .facts { display: flex; flex-wrap: wrap; gap: 0 14px; font-variant-numeric: tabular-nums; }
 .facts > * { overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
-.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; max-height: 14em; overflow: auto; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--small) var(--text); max-height: 14em; overflow: auto; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
 
 .question { padding-block: 14px; }
 .question h3, .row-text { overflow-wrap: anywhere; }
@@ -157,8 +180,9 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; padding-block: 8px; }
 .row > :not(.row-text, .row-status) { grid-column: 1 / -1; }
-.row-status { font-size: 14px; color: var(--soft); text-align: right; }
-summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: pointer; padding-block: 4px; }
+.row-status { font: var(--small) var(--text); color: var(--soft); text-align: right; }
+/* As high as the other small controls. It can't be a flex box, which would lose its arrow */
+summary { width: fit-content; font: var(--small) var(--text); color: var(--soft); cursor: pointer; padding-block: calc((var(--control-small) - 1.225rem) / 2); }
 
 /* The glasses' display, its buttons and the text bar. The display is always whole, and as large as the window lets it be */
 .glasses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; }
@@ -168,11 +192,10 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .controls { display: flex; gap: 10px; margin-inline: 2px; }
 .say { flex: 1; display: flex; }
 .say button { border-left: 0; }
-.glasses button, .say input { min-height: 44px; }
-.glasses .hint { min-height: 21px; text-align: center; text-wrap: balance; }
-.glasses .problem { text-align: center; }
+.glasses > p { justify-self: center; text-align: center; }
+.glasses .hint { min-height: 1.4em; text-wrap: balance; }
 .glasses .power { justify-self: center; }
-.deck { display: grid; align-content: center; gap: 12px; width: min(100%, 2 * (100dvh - 150px)); min-height: 100dvh; margin-inline: auto; }
+.deck { display: grid; align-content: center; gap: 12px; width: min(100%, 2 * (100dvh - 9.375rem)); min-height: 100dvh; margin-inline: auto; }
 .with-page .deck { align-content: start; width: min(100%, 80dvh); min-height: 0; padding-block: 20px 0; }
 .page { padding: 12px 20px 40px; }
 .page h1 { margin-bottom: 12px; }
@@ -181,13 +204,12 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .sign-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .sign-in .cover { display: grid; align-content: center; justify-items: center; gap: 22px; }
 .sign-in .cover .wheel { width: 108px; height: 108px; }
-.sign-in .cover .name { font-size: 60px; }
-.sign-in .cover .under { font-size: 21px; }
+.sign-in .cover .name { font-size: 3.75rem; }
+.sign-in .cover .under { font-size: 1.3125rem; }
 .sign-in .packet-ship { width: min(86%, 360px); margin-top: 14px; color: var(--soft); }
 .sign-in .page { background: var(--paper); box-shadow: inset 0 0 90px var(--toning); padding: 34px clamp(20px, 4.5vw, 56px) 40px; display: grid; align-content: center; justify-items: start; }
-.sign-in form { display: grid; gap: 16px; width: min(100%, 380px); }
-.sign-in form > .primary { min-height: 44px; margin-top: 4px; }
-.sign-in input { min-height: 42px; }
+.sign-in form { display: grid; gap: 16px; width: min(100%, 23.75rem); }
+.sign-in form > .primary { margin-top: 4px; }
 .sign-in .page > button.quiet { margin: 14px 0 0 -8px; }
 
 /* A low window has no room for the pictures */
@@ -209,7 +231,7 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .phone main { padding: 0; background: none; box-shadow: none; }
 .phone main::before { display: none; }
 .phone .deck { width: auto; max-width: none; min-height: 100dvh; margin: 0; padding: calc(12px + var(--top)) 0 var(--bar); background: var(--leather); }
-.phone .preview { width: min(100%, 2 * (100dvh - var(--top) - var(--bar) - 150px)); padding: 0; justify-self: center; }
+.phone .preview { width: min(100%, 2 * (100dvh - var(--top) - var(--bar) - 9.375rem)); padding: 0; justify-self: center; }
 .phone .preview svg { box-shadow: 0 -2px #a5834a, 0 2px #a5834a; }
 .phone .controls, .phone .glasses > p, .phone .deck > p { margin: 0 16px; }
 .phone .controls { display: grid; grid-template-columns: repeat(3, 1fr); }
@@ -218,49 +240,48 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .phone .page { min-height: 60dvh; padding: 20px 20px calc(28px + var(--bar)); }
 .wheel-bar { position: fixed; inset: auto 0 0; z-index: 3; display: grid; justify-items: center; align-content: start; height: var(--bar); padding-top: 6px; }
 .with-page .wheel-bar { background: var(--leather); border-top: 1px solid var(--line); }
-.wheel-bar button { padding: 4px; border: 0; background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.wheel-bar button { min-height: 0; padding: 4px; border: 0; background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .wheel-bar button:hover:not(:disabled) { box-shadow: none; }
 .wheel-bar .wheel { display: block; width: 56px; height: 56px; transition: rotate 800ms cubic-bezier(0.3, 1.25, 0.5, 1); }
 .at-menu .wheel-bar .wheel { rotate: 360deg; }
 .with-page .wheel-bar .wheel { rotate: 720deg; }
-.phone .cover { --from: 50% calc(100% - 40px); position: fixed; inset: 0; z-index: 2; overflow-y: auto; display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(100%, 300px); padding: calc(20px + var(--top)) 22px var(--bar); outline: none; visibility: hidden; clip-path: circle(0 at var(--from)); transition: clip-path 450ms ease-in-out, visibility 450ms; }
+.phone .cover { --from: 50% calc(100% - 40px); position: fixed; inset: 0; z-index: 2; overflow-y: auto; display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(100%, 18.75rem); padding: calc(20px + var(--top)) 22px var(--bar); outline: none; visibility: hidden; clip-path: circle(0 at var(--from)); transition: clip-path 450ms ease-in-out, visibility 450ms; }
 .phone.at-menu .cover { visibility: visible; clip-path: circle(150% at var(--from)); }
 .phone .masthead .wheel { display: none; }
-.phone nav a { padding-block: 11px; font-size: 18px; }
-.phone footer button.quiet { min-height: 44px; }
+.phone nav a { padding-block: 11px; font-size: 1.125rem; }
 
 /* On its side the display fills the width, next to one narrow column with the buttons and the wheel. The camera takes
    room on one side, and the column goes to the other */
-.sideways { --column: 76px; --camera: env(safe-area-inset-left); --strip: 0px; }
-/* What stands below the display takes room from it, and covers nothing */
-.sideways:has(.glasses > p:not(:empty)) { --strip: calc(30px + env(safe-area-inset-bottom) / 2); }
-.sideways:has(.say) { --strip: calc(65px + env(safe-area-inset-bottom) / 2); }
-.sideways .deck { position: fixed; inset: 0 var(--column) var(--strip) var(--camera); min-height: 0; padding: 0; }
-.sideways .glasses { gap: 0; }
-.sideways .preview { width: min(100%, 2 * (100dvh - var(--strip))); }
-.sideways .preview svg { box-shadow: none; }
-.sideways .controls { position: fixed; inset: 0 0 auto auto; display: flex; flex-direction: column; gap: 6px; width: var(--column); height: calc(100dvh - 68px); margin: 0; padding: 20px 10px 0 6px; }
-.sideways .controls > button { flex: 1; min-height: 0; padding-inline: 0; font-size: 15px; }
-.sideways .glasses > p { position: fixed; inset: auto var(--column) 0 var(--camera); min-height: 0; margin: 0; padding: 4px 8px calc(4px + env(safe-area-inset-bottom) / 2); background: var(--leather); }
+.sideways { --column: 4.75rem; --foot: 68px; --camera: env(safe-area-inset-left); --strip: 0px; }
+/* What stands below the display takes room from it, and covers nothing. The text bar is a field, 10px above and below
+   it, and a line; messages are as high as their text */
+.sideways:has(.say) { --strip: calc(var(--control) + 21px + env(safe-area-inset-bottom) / 2); }
+.sideways .deck { position: fixed; inset: 0 var(--column) var(--strip) var(--camera); grid-template-rows: minmax(0, 1fr); align-content: stretch; gap: 0; min-height: 0; padding: 0; }
+.sideways .glasses { grid-template-rows: minmax(0, 1fr); gap: 0; min-height: 0; }
+.sideways .preview { width: 100%; height: 100%; min-height: 0; }
+.sideways .preview svg { height: 100%; box-shadow: none; } /* as large as fits, by its viewBox */
+.sideways .controls { position: fixed; inset: 0 0 auto auto; display: flex; flex-direction: column; gap: 6px; width: var(--column); height: calc(100dvh - var(--foot)); margin: 0; padding: 20px 4px 0 3px; }
+.sideways .controls > button { flex: 1; min-height: 0; padding-inline: 0; }
+.sideways .glasses > p, .sideways .deck > p { min-height: 0; margin: 0; padding: 4px 8px calc(4px + env(safe-area-inset-bottom) / 2); }
 .sideways .glasses > p:empty { display: none; }
 .sideways .glasses .say { position: fixed; inset: auto var(--column) 0 var(--camera); z-index: 1; padding: 10px 8px calc(10px + env(safe-area-inset-bottom) / 2); background: var(--leather); border-top: 1px solid var(--edge); }
-.sideways .wheel-bar { inset: auto 0 0 auto; width: var(--column); height: 68px; padding-top: 4px; border: 0; }
+.sideways .wheel-bar { inset: auto 0 0 auto; width: var(--column); height: var(--foot); padding-top: 4px; border: 0; }
 .sideways .wheel-bar .wheel { width: 44px; height: 44px; }
-.sideways.with-page .deck { position: fixed; top: 0; right: calc(50% + 10px); align-content: center; border: 0; }
-.sideways.with-page .glasses > p, .sideways.with-page .glasses .say { right: 50%; }
+.sideways.with-page .deck { position: fixed; top: 0; right: calc(50% + 10px); border: 0; }
+.sideways.with-page .glasses .say { right: 50%; }
 .sideways .page { min-height: 100dvh; margin: 0 var(--column) 0 50%; padding-bottom: 28px; }
-.sideways .cover { --from: calc(100% - 38px) calc(100% - 38px); grid-template-columns: minmax(0, 220px) minmax(0, 300px); gap: 0 44px; padding: 14px var(--column) 14px var(--camera); }
+.sideways .cover { --from: calc(100% - var(--column) / 2) calc(100% - 38px); grid-template-columns: minmax(0, 13.75rem) minmax(0, 18.75rem); gap: 0 44px; padding: 14px var(--column) 14px var(--camera); }
 .sideways .masthead { grid-row: span 2; align-self: center; margin: 0; }
 .sideways footer { border: 0; padding: 0; }
 .turned-right { --camera: env(safe-area-inset-right); }
 .turned-right .deck { inset: 0 var(--camera) var(--strip) var(--column); }
-.turned-right .controls { inset: 0 auto auto 0; padding-inline: 10px 6px; }
-.turned-right .glasses > p, .turned-right .glasses .say { inset: auto var(--camera) 0 var(--column); }
+.turned-right .controls { inset: 0 auto auto 0; padding-inline: 4px 3px; }
+.turned-right .glasses .say { inset: auto var(--camera) 0 var(--column); }
 .turned-right .wheel-bar { inset: auto auto 0 0; }
 .turned-right.with-page .deck { right: calc(50% + 10px); }
-.turned-right.with-page .glasses > p, .turned-right.with-page .glasses .say { right: 50%; }
+.turned-right.with-page .glasses .say { right: 50%; }
 .turned-right .page { margin-right: var(--camera); }
-.turned-right .cover { --from: 38px calc(100% - 38px); padding-inline: var(--column) var(--camera); }
+.turned-right .cover { --from: calc(var(--column) / 2) calc(100% - 38px); padding-inline: var(--column) var(--camera); }
 @media (prefers-reduced-motion: reduce) { .phone .cover, .wheel-bar .wheel { transition: none; } }
 
 @media (max-width: 800px) {
@@ -268,15 +289,14 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
   .sign-in { display: grid; grid-template-columns: none; grid-template-rows: auto 1fr; }
   .sign-in .cover { grid-template-columns: none; gap: 12px; padding-block: 34px 30px; }
   .sign-in .cover .wheel { width: 64px; height: 64px; }
-  .sign-in .cover .name { font-size: 42px; }
-  .sign-in .cover .under { font-size: 18px; }
+  .sign-in .cover .name { font-size: 2.625rem; }
+  .sign-in .cover .under { font-size: 1.125rem; }
   .sign-in .packet-ship { display: none; }
   .sign-in .page { align-content: start; justify-items: stretch; }
   .sign-in form { width: 100%; }
   .sign-in .page > button.quiet { justify-self: start; }
 }
 @media (max-width: 600px) {
-  h1 { font-size: 27px; }
-  .entry { grid-template-columns: 48px minmax(0, 1fr); }
+  .entry { grid-template-columns: 3rem minmax(0, 1fr); }
   .entry > div { padding-left: 12px; }
 }

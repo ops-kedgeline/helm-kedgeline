@@ -26,3 +26,13 @@ it("can be put on a phone's Home Screen, with its own name and picture", () => {
     expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([512, 512]); // a PNG's width and height
   }
 });
+
+it("lets every text grow with the browser's own font size", () => {
+  const style = read("src/style.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const fonts = [...style.matchAll(/(?<![\w-])font(?:-size)?:\s*([^;}]+)/g)].map((match) => match[1]);
+  const sizes = [...style.matchAll(/([\d.]+)rem\/[\d.]/g)].map((match) => Number(match[1]));
+  expect(fonts.length).toBeGreaterThan(20);
+  expect(fonts.filter((font) => /\dpx/.test(font))).toEqual([]);
+  expect(fonts[0]).toMatch(/^100%\//); // the page's own size, which all the others follow
+  expect(Math.min(...sizes)).toBe(0.875); // nothing is smaller
+});
