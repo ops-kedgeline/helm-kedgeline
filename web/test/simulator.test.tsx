@@ -42,14 +42,13 @@ async function wear() {
   vi.useFakeTimers();
   open();
   await later(100);
-  await tap("Put on");
 }
 
 // The screen loads when it is first opened, which needs a clock that runs by itself.
 beforeAll(async () => {
   vi.stubGlobal("fetch", new MockServer({ token: "secret-token", empty: true }).fetch);
   open();
-  await screen.findByRole("button", { name: "Put on" });
+  await screen.findByRole("button", { name: "Next" });
   cleanup();
 });
 beforeEach(() => {
@@ -307,15 +306,11 @@ it("shows a quick answer, with the bar still up", async () => {
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
 });
 
-it("receives nothing while off or on a hidden page", async () => {
-  await wear();
-  await tap("Take off");
-  await tap("Question");
-  await later(20_000);
-  expect(mock.cards[0].status).toBe("queued");
+it("is always on, but receives nothing on a hidden page", async () => {
   Object.defineProperty(document, "hidden", { configurable: true, value: true });
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
-  await tap("Put on");
+  await wear();
+  await tap("Question");
   await later(20_000);
   expect(mock.cards[0].status).toBe("queued");
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
@@ -431,7 +426,7 @@ describe("the watch remote", () => {
     expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
   });
 
-  it("is not asked for while it is switched off, or the glasses are", async () => {
+  it("is not asked for while it is switched off", async () => {
     mock.features = { ...mock.features, remote: false };
     await wear();
     await later(11_000);
@@ -439,10 +434,6 @@ describe("the watch remote", () => {
     mock.features = { ...mock.features, remote: true };
     await later(POLL_MS + 500);
     expect(asked()).toBeGreaterThan(0);
-    await tap("Take off");
-    const before = asked();
-    await later(25_000);
-    expect(asked()).toBe(before);
   });
 
   it("says when it cannot be heard, and goes on by itself", async () => {

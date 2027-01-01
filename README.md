@@ -54,7 +54,7 @@ npm run dev --prefix web
 ```
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
-2. In the **Simulator**, put the practice glasses on and press **Question** to send one.
+2. In the **Simulator**, press **Question** to send one to the practice glasses.
 3. Answer it: **Next** goes round the options, **Speak** chooses one, and **Back** puts the question off.
 4. Once they are dark, press **Next** for the time. Press it again for the first thing that is waiting, and again for the next. The time stays until ten seconds after your last press.
 5. Press **Speak** to talk. Type `helm`, a space and your message, then press **Next** to send it. With the to-do list switched on under **Config**, type `todo` instead to see your list.

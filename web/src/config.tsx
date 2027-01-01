@@ -9,7 +9,7 @@ const ABOUT: [Feature, string][] = [
   ["calendar", "Hold the button and say “today” to see what is left of today, and then tomorrow, from your iCloud calendars. Helm only reads them. If you speak about it, the events go to your agent."],
   ["helper", "Answers what you say, in place of other agents. Works only while Agents is on. Your words, and the card or list you were at, are sent to DeepSeek. It uses only their cheapest model, and stops for the day at a set limit."],
   ["agents", `Claude and other agents can send cards, ask you questions, and hear you: hold the button and start with “${WAKE_WORD}”, or hold on a card to reply. Off: they are turned away, and nobody hears you.`],
-  ["remote", "Next, Back, Choose and Speak from shortcuts on your watch. For now they move the practice glasses, while you have those on and the Simulator is in view."],
+  ["remote", "Next, Back, Choose and Speak from shortcuts on your watch. For now they move the practice glasses, while the Simulator is in view."],
   ["taps", "Tap the side of the glasses once, twice or three times. You choose what each does under Glasses. A knock can count as a tap."],
 ];
 

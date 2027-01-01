@@ -14,16 +14,14 @@ const LATE_MS = 2_500; // about as long as a press from a watch takes to get her
 interface Props {
   api: Api;
   server: ServerState;
-  worn: boolean;
-  setWorn: (worn: boolean) => void;
 }
 
 /** Practice glasses, and something to send to them. */
-export function Simulator({ api, server, worn, setWorn }: Props) {
+export function Simulator({ api, server }: Props) {
   const { refresh, log } = server;
   return (
     <div className="simulator">
-      <PracticeGlasses api={api} features={server.status?.features} worn={worn} setWorn={setWorn} onDone={refresh} />
+      <PracticeGlasses api={api} features={server.status?.features} onDone={refresh} />
       <div>
         <TestCards api={api} onDone={refresh} />
         <section aria-labelledby="lately">
@@ -69,14 +67,12 @@ function TestCards({ api, onDone }: { api: Api; onDone: () => Promise<unknown> }
 interface Practice {
   api: Api;
   features?: Features;
-  worn: boolean;
-  setWorn?: (worn: boolean) => void;
   onDone: () => Promise<unknown>;
   /** Only the display, for a remote to work. */
   bare?: boolean;
 }
 
-export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: Practice) {
+export function PracticeGlasses({ api, features, onDone, bare }: Practice) {
   const [screen, setScreen] = useState<Screen>(DARK);
   const [said, setSaid] = useState("");
   const [words, setWords] = useState(""); // typed, in place of a voice
@@ -108,8 +104,8 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
   }, [api, send]);
 
   // While dark or waiting for an answer, ask for the next card. A hidden page asks for nothing.
-  const dark = worn && !hidden && screen.on === "nothing";
-  const waiting = dark || (worn && !hidden && (screen.on === "wait" || (screen.on === "bar" && !screen.asking)));
+  const dark = !hidden && screen.on === "nothing";
+  const waiting = dark || (!hidden && (screen.on === "wait" || (screen.on === "bar" && !screen.asking)));
   useEffect(() => {
     if (!waiting) return;
     let ended = false;
@@ -231,7 +227,7 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
     latest.current = fromRemote;
   });
   const heard = useRef(0); // the last press that counted
-  const remoteOn = worn && !hidden && remote;
+  const remoteOn = !hidden && remote;
   useEffect(() => {
     if (!remoteOn) return;
     let ended = false;
@@ -258,7 +254,6 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
   const replying = screen.on === "talk" && Boolean(screen.from?.card.id);
   const hint =
     said ? said
-    : !worn ? "They are off. Put them on to receive what is sent, in place of the real glasses."
     : screen.on === "ask" && screen.option === screen.card.options.length ? "Speak to put the question off and see the next card. Next to go round the answers."
     : screen.on === "ask" ? "Next for the next answer. Speak to choose this one. Back to put the question off."
     : screen.on === "talk" ? "Listening. Speak again to send it, or Back to drop it."
@@ -272,7 +267,7 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
     : screen.on === "bar" ? `Next to go through what is waiting.${talk ? " Speak to say something." : ""}`
     : `Dark, and waiting. Next for the time.${talk ? " Speak to say something." : ""}`;
   const say = [agents && `“${WAKE_WORD}” and then your message`, todo && "“todo” for your list", calendar && "“today” for your calendar"].filter(Boolean).join(", or ");
-  const display = <Preview page={worn ? pageOn(screen) : null} bar={worn ? barOn(screen) : null} />;
+  const display = <Preview page={pageOn(screen)} bar={barOn(screen)} />;
   const trouble = problem && <p role="alert" className="problem">{problem}</p>;
   if (bare) return <section aria-label="Glasses">{display}<p role="status" className="hidden">{said}</p>{trouble}</section>;
   return (
@@ -280,29 +275,17 @@ export function PracticeGlasses({ api, features, worn, setWorn, onDone, bare }: 
       <h2 id="practice">Practice glasses</h2>
       {display}
       <p role="status" className="hint">{hint}</p>
-      {worn && screen.on === "talk" && (
+      {screen.on === "talk" && (
         <label className="field">{replying ? "Your reply" : "Your message"}
           <input value={words} maxLength={WORDS_MAX} onChange={(e) => setWords(e.target.value)} autoFocus />
           <span className="hint">Type {replying ? "what you would say" : say}. The microphone comes with the real glasses.</span>
         </label>
       )}
-      {worn ? (
-        <>
-          <div className="actions" role="group" aria-label="Controls">
-            <button onClick={() => void push("next")}>Next</button>
-            <button onClick={() => void push("speak")}>Speak</button>
-            <button onClick={() => void push("back")}>Back</button>
-          </div>
-          <button className="quiet" onClick={() => {
-            setWorn?.(false);
-            setScreen(DARK);
-            setSaid("");
-            setProblem("");
-          }}>Take off</button>
-        </>
-      ) : (
-        <button className="primary" onClick={() => setWorn?.(true)}>Put on</button>
-      )}
+      <div className="actions" role="group" aria-label="Controls">
+        <button onClick={() => void push("next")}>Next</button>
+        <button onClick={() => void push("speak")}>Speak</button>
+        <button onClick={() => void push("back")}>Back</button>
+      </div>
       {trouble}
     </section>
   );

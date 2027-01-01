@@ -192,8 +192,6 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const off = power.state !== null && power.state !== "on";
   const server = useServerState(api, screen !== "billing" && !home && !off);
   const now = useNow();
-  // Kept here so that a look at another screen does not take them off.
-  const [worn, setWorn] = useState(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -265,11 +263,11 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
             </>
           )}
           {off && home && <PowerButton power={power}>{null}</PowerButton>}
-          {!off && home && <PracticeGlasses bare api={api} features={server.status?.features} worn onDone={server.refresh} />}
+          {!off && home && <PracticeGlasses bare api={api} features={server.status?.features} onDone={server.refresh} />}
           {/* At home the glasses say themselves when the server is lost */}
           {!off && screen !== "billing" && server.error && (!home || server.error.status === 401) && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
-          {!off && screen === "simulator" && <Simulator api={api} server={server} worn={worn} setWorn={setWorn} />}
+          {!off && screen === "simulator" && <Simulator api={api} server={server} />}
           {!off && screen === "config" && <Config api={api} server={server} />}
           {screen === "billing" && <Billing connection={connection} api={off ? null : api} />}
           {!off && screen === "log" && <Log api={api} server={server} now={now} />}
