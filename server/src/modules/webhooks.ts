@@ -39,12 +39,12 @@ export class WebhooksModule implements Module {
     await this.#responses.add(turn, { option, text, card, context: card.context, source: null });
   }
 
-  /** Makes a card of a request. `drill`: from the web app. */
-  receive(hook: Hook, payload: unknown, drill = false): Promise<Card> {
+  /** Makes a card of a request. */
+  receive(hook: Hook, payload: unknown): Promise<Card> {
     return this.#turns.changing(async (turn) => {
       if (!turn.on.webhooks) throw new HTTPException(403, { message: "Webhooks are switched off in Helm." });
       await turn.sql.query("update hooks set last_used_at = $2 where id = $1", [hook.id, turn.now.toISOString()]);
-      return (await this.#screen.put(turn, "webhooks", { text: hookText(hook, payload), source: hook.name }, drill)).card;
+      return (await this.#screen.put(turn, "webhooks", { text: hookText(hook, payload), source: hook.name })).card;
     });
   }
 
@@ -69,10 +69,9 @@ export class WebhooksModule implements Module {
     if (!rows[0]) throw new HTTPException(404, { message: "There is no such webhook." });
   }
 
-  /** `secret` is null only for a drill, which the API token allows. */
-  async find(id: string, secret: string | null): Promise<Hook> {
+  async find(id: string, secret: string): Promise<Hook> {
     const { rows } = await this.#turns.db.query<Hook>("select * from hooks where id = $1", [id]);
-    if (!rows[0] || (secret !== null && !sameHash(sha256(secret), rows[0].secret_hash))) {
+    if (!rows[0] || !sameHash(sha256(secret), rows[0].secret_hash)) {
       throw new HTTPException(404, { message: "There is no such webhook." });
     }
     return rows[0];

@@ -8,7 +8,6 @@ import { askPower, PowerButton, usePower } from "./power.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
 
 // Only the glasses and the log come with the page. The rest loads when it is opened.
-const Simulator = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.Simulator })));
 const PracticeGlasses = lazy(() => import("./simulator.tsx").then((file) => ({ default: file.PracticeGlasses })));
 const Config = lazy(() => import("./config.tsx").then((file) => ({ default: file.Config })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
@@ -267,7 +266,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
           {/* At home the glasses say themselves when the server is lost */}
           {!off && screen !== "billing" && server.error && (!home || server.error.status === 401) && <ConnectionProblem server={server} />}
           {!off && screen === "glasses" && <Glasses api={api} now={now} status={server.status} />}
-          {!off && screen === "simulator" && <Simulator api={api} server={server} />}
+          {!off && screen === "simulator" && <PracticeGlasses api={api} features={server.status?.features} onDone={server.refresh} />}
           {!off && screen === "config" && <Config api={api} server={server} />}
           {screen === "billing" && <Billing connection={connection} api={off ? null : api} />}
           {!off && screen === "log" && <Log api={api} server={server} now={now} />}

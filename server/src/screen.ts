@@ -42,7 +42,7 @@ export class Screen {
   }
 
   /** The same within a turn. */
-  async put(turn: Turn, module: ModuleId, draft: Draft, drill = false): Promise<{ card: Card; created: boolean }> {
+  async put(turn: Turn, module: ModuleId, draft: Draft): Promise<{ card: Card; created: boolean }> {
     const { sql, now } = turn;
     if (draft.idempotency_key) {
       const { rows } = await sql.query<CardRow>("select * from cards where idempotency_key = $1", [draft.idempotency_key]);
@@ -66,7 +66,7 @@ export class Screen {
     const urgency = draft.urgency ?? "normal";
     const verdict = draft.asked_for ? ASKED : decide({ source: draft.source, urgency, question: Boolean(draft.options?.length), searchable }, turn.state.gate, now, await countLit(sql, now));
     const card = await insert(turn, module, { ...draft, text, body }, verdict, verdict.status === "queued" && !draft.asked_for);
-    await writeLog(sql, now, { what: "arrived", card, note: verdict.gate_reason, drill });
+    await writeLog(sql, now, { what: "arrived", card, note: verdict.gate_reason });
     return { card, created: true };
   }
 

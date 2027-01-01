@@ -137,7 +137,7 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
     return c.body(null, 204);
   });
 
-  // The simulator: the web app plays the glasses, or a service that calls a webhook. The log marks these.
+  // The simulator: the web app plays the glasses. The log marks these.
   api.get("/drill/next", async (c) => {
     const { wait } = readQuery(c, WaitQuery);
     const card = await screen.next(wait * 1000, c.req.raw.signal);
@@ -149,10 +149,6 @@ export function createApp({ db, config, clock, idle, makeHelper = createHelper, 
   api.get("/drill/remote", async (c) => {
     const { wait, after } = readQuery(c, RemoteQuery);
     return c.json({ press: await remote.next(after, wait * 1000, c.req.raw.signal) });
-  });
-  api.post("/drill/hooks/:id", async (c) => {
-    const hook = await webhooks.find(id(c.req.param("id")), null);
-    return c.json(await webhooks.receive(hook, await readJson(c), true), 202);
   });
 
   const offIn = () => ({ off_in_s: idle ? idle.secondsLeft() : null });

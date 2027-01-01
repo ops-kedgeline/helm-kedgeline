@@ -116,12 +116,13 @@ it("listening lights the microphone, or keeps a question lit for as long, until 
   expect(remote(info, { move: "listen" }, false)).toEqual({ screen: DARK }); // nobody hears
 });
 
-it("a question to confirm needs a second Speak, Next goes back to it, and time puts it off", () => {
+it("a question to confirm needs a second Speak, Back goes back to it, and time puts it off", () => {
   const second = press(light(card({ confirm: true })), "next").screen;
   const confirm = press(second, "speak").screen;
   expect(pageOn(confirm)).toEqual({ text: "Ship it?", side: ["Send?", "No", "choose = yes"], chosen: 1 });
   expect(press(confirm, "speak").report).toEqual({ type: "answer", card_id: "c", option: 1 });
-  for (const kind of ["next", "back"] as const) expect(press(confirm, kind)).toEqual({ screen: second }); // at the same answer
+  expect(press(confirm, "back")).toEqual({ screen: second }); // at the same answer
+  expect(press(confirm, "next")).toEqual({ screen: confirm });
   expect(timeUp(confirm)).toEqual({ screen: DARK, report: { type: "later", card_id: "c" } });
 });
 
@@ -161,11 +162,12 @@ it("Speak talks: something new, or a reply to the card on the screen", () => {
   const reply = press(light(info, look), "speak").screen;
   expect(reply).toEqual({ on: "talk", from: light(info, look), look });
   expect([pageOn(reply), secondsLit(reply)]).toEqual([{ text: "Ship it?", dim: true, side: ["choose = send"], mic: true }, TALK_S]);
-  for (const step of [press(reply, "next"), timeUp(reply)]) expect(step).toEqual({ screen: { on: "wait", look }, said: { card_id: "c", page: 0 } });
+  expect(press(reply, "next")).toEqual({ screen: reply }); // nothing to go on to
+  for (const step of [press(reply, "speak"), timeUp(reply)]) expect(step).toEqual({ screen: { on: "wait", look }, said: { card_id: "c", page: 0 } });
   expect(press(reply, "back")).toEqual({ screen: light(info, look) }); // back to the card
-  expect(press({ on: "talk", look }, "next").said).toEqual({});
+  expect(press({ on: "talk", look }, "speak").said).toEqual({});
   expect(press({ on: "talk", look }, "back")).toEqual(toBar(look));
-  expect(press(press(light(info), "speak").screen, "next")).toEqual({ screen: { on: "wait" }, said: { card_id: "c", page: 0 }, look: [] }); // the bar was not up yet
+  expect(press(press(light(info), "speak").screen, "speak")).toEqual({ screen: { on: "wait" }, said: { card_id: "c", page: 0 }, look: [] }); // the bar was not up yet
   expect(press(light(info), "speak", false)).toEqual({ screen: DARK });
   const off = { ...look, infoBar: { ...infoBar, talk: false } };
   expect(press({ on: "bar", look: off }, "speak")).toEqual({ screen: { on: "bar", look: off } });
@@ -191,7 +193,7 @@ it("scrolls round a list, and Speak is about the page that is up", () => {
   for (const step of [press(first, "back"), timeUp(first, 8)]) expect(step).toEqual(toBar(look));
   const talk = press(second, "speak").screen;
   expect(press(talk, "back")).toEqual({ screen: second });
-  expect(press(talk, "next").said).toEqual({ card_id: "c", page: 1 });
+  expect(press(talk, "speak").said).toEqual({ card_id: "c", page: 1 });
 });
 
 it("turns the pages of a long card, and then goes on to the next one that waits", () => {
@@ -219,7 +221,8 @@ it("reads a long question page by page, and answers it on the last", () => {
   expect([pageOn(first), secondsLit(first)]).toEqual([{ text: "The first part", side: ["p. 1/2"] }, ASK_S]);
   const last = press(first, "next").screen;
   expect(pageOn(last)).toEqual({ text: "and the end?", side: ["Yes", "No", NEXT_CARD], chosen: 0 });
-  expect(press(first, "speak")).toEqual({ screen: last }); // there is nothing to choose yet
+  expect(press(first, "speak")).toEqual({ screen: first }); // there is nothing to choose yet
+  expect(remote(first, { move: "choose" })).toMatch(/^The answers come at the end/);
   expect(press(first, "back")).toEqual({ ...toBar(look), report: { type: "later", card_id: "c" } });
   expect(timeUp(first, BAR_S)).toEqual({ screen: DARK, report: { type: "timeout", card_id: "c" } });
   expect(press(press(last, "next").screen, "speak").report).toEqual({ type: "answer", card_id: "c", option: 1 });
@@ -237,7 +240,7 @@ it("shows a note from the server, and Speak on it says something new", () => {
   const note = light(text, shown(none, text));
   expect([pageOn(note), secondsLit(note)]).toEqual([{ text: "Agents are off", side: [] }, CARD_S]);
   expect(press(note, "next")).toMatchObject({ screen: { on: "bar" }, look: [] });
-  expect(press(press(note, "speak").screen, "next").said).toEqual({});
+  expect(press(press(note, "speak").screen, "speak").said).toEqual({});
   expect(shown(undefined, text)).toBeUndefined();
 });
 

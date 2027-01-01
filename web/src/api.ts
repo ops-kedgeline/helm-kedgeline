@@ -1,4 +1,4 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, RemotePress, ScreenCard, Status, Urgency, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
+import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, RemotePress, ScreenCard, Status, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface ServerStatus {
@@ -8,15 +8,6 @@ export interface ServerStatus {
   features: Features;
   controls: Controls; // what counts now
   off_in_s: number | null; // null = it does not turn itself off
-}
-
-/** With options it is a question. */
-export interface NewCard {
-  text: string;
-  source: string;
-  urgency: Urgency;
-  options?: string[];
-  idempotency_key: string;
 }
 
 /** `status` is the HTTP status, or 0 when no usable answer came back. */
@@ -84,10 +75,6 @@ export class Api {
 
   card(id: string) {
     return this.#call<Card>("GET", `/v1/cards/${encodeURIComponent(id)}`);
-  }
-
-  createCard(card: NewCard) {
-    return this.#call<Card>("POST", "/v1/cards", card);
   }
 
   answer(id: string, option: number) {

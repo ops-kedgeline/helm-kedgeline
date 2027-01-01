@@ -31,14 +31,12 @@ test("refuses what is not a switch, and the glasses' token", async () => {
   assert.deepEqual(await now(t), FEATURES);
 });
 
-test("webhooks that are off are refused, also from the simulator, and work again after", async () => {
+test("webhooks that are off are refused, and work again after", async () => {
   const t = await setup();
   const hook = (await t.api("POST", "/v1/hooks", { name: "github" })).body;
   await flip(t, "webhooks", false);
-  for (const path of [hook.path, `/v1/drill/hooks/${hook.id}`]) {
-    const { status, body } = await t.api("POST", path, { text: "Hi" });
-    assert.deepEqual([status, body.error], [403, "Webhooks are switched off in Helm."]);
-  }
+  const { status, body } = await t.api("POST", hook.path, { text: "Hi" });
+  assert.deepEqual([status, body.error], [403, "Webhooks are switched off in Helm."]);
   assert.equal((await t.api("POST", `/hooks/${hook.id}/wrong`, {})).status, 404, "a stranger does not learn it");
   assert.deepEqual((await t.api("GET", "/v1/cards")).body.cards, []);
   assert.equal((await t.api("GET", "/v1/hooks")).body.hooks[0].last_used_at, null);

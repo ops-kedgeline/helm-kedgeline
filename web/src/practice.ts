@@ -119,13 +119,13 @@ export function press(screen: Screen, kind: Exclude<Move, "none"> | "choose", ta
   }
   if ("listening" in screen) screen = { ...screen, listening: undefined };
   if (screen.on === "nothing") return kind === "back" ? { screen: DARK } : { screen: kind === "speak" ? { on: "talk" } : DARK, look: [] };
-  if (screen.on === "talk") return kind === "back" ? (screen.from ? { screen: screen.from } : rest(screen.look)) : timeUp(screen);
+  if (screen.on === "talk") return kind === "next" ? { screen } : kind === "speak" ? timeUp(screen) : screen.from ? { screen: screen.from } : rest(screen.look);
   if (screen.on === "wait") return kind === "back" ? rest(screen.look) : { screen }; // the glasses only look for an answer
   if (screen.on !== "ask" && screen.on !== "confirm") {
     const { look } = screen;
-    if (screen.on === "card" && isQuestion(screen.card)) { // there is nothing to choose yet, so Speak goes on too
+    if (screen.on === "card" && isQuestion(screen.card)) { // there is nothing to choose yet
       if (kind === "back") return { ...rest(look), report: { type: "later", card_id: screen.card.id! } };
-      return { screen: light(screen.card, look, screen.page + 1) };
+      return { screen: kind === "next" ? light(screen.card, look, screen.page + 1) : screen };
     }
     if (kind === "speak" && (look?.infoBar.talk ?? talk)) return { screen: { on: "talk", from: screen.on === "card" ? screen : undefined, look } };
     if (kind !== "next" || screen.on === "menu") return screen.on === "bar" ? { screen: kind === "back" ? DARK : { ...screen } } : rest(look);
@@ -137,7 +137,7 @@ export function press(screen: Screen, kind: Exclude<Move, "none"> | "choose", ta
     if (screen.on === "ask" && card.confirm) return { screen: { ...screen, on: "confirm" } };
     return { ...rest(screen.look, 0, card.id), report: { type: "answer", card_id: card.id!, option } };
   }
-  if (screen.on === "confirm") return { screen: { ...screen, on: "ask" } };
+  if (screen.on === "confirm") return { screen: kind === "back" ? { ...screen, on: "ask" } : screen };
   if (kind === "next") return { screen: { ...screen, option: (option + 1) % choices(screen).length } }; // round and round: only Back leaves
   return { ...rest(screen.look), report: { type: "later", card_id: card.id! } };
 }
@@ -148,6 +148,7 @@ function pick({ look, option }: Extract<Screen, { on: "menu" }>): Step {
   return asks ? { screen: { on: "talk", look, module: id } } : { screen: { on: "wait", look }, open: id };
 }
 
+const LATER_ON = "The answers come at the end of the question. Next for the rest of it.";
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** A press of a remote, which does what the buttons do. Gives the reason when it does nothing. */
@@ -156,7 +157,8 @@ export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "i
   if (move === "next" || move === "back") return press(screen, move, talk);
   const unread = screen.on === "card" && isQuestion(screen.card); // the answers are on a later page
   if (move === "choose") {
-    const none = screen.on === "wait" || (screen.on === "card" && !unread) || (screen.on === "bar" && !screen.look.infoBar.menu.length);
+    if (unread) return LATER_ON;
+    const none = screen.on === "wait" || screen.on === "card" || (screen.on === "bar" && !screen.look.infoBar.menu.length);
     return none ? "There is nothing to choose." : press(screen, "choose", talk);
   }
   if (move === "listen") {
@@ -164,7 +166,7 @@ export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "i
     if (screen.on === "talk" || unread) return { screen: { ...screen } }; // lit for as long again
     return press(screen.on === "wait" ? DARK : screen, "speak", talk);
   }
-  if (unread) return "The answers come at the end of the question. Next for the rest of it.";
+  if (unread) return LATER_ON;
   if (screen.on === "ask" || screen.on === "confirm") {
     const words = plain(text);
     if (!words) return "Nothing was said, so nothing was chosen.";

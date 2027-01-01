@@ -19,14 +19,14 @@ Helm is being made for the [Even Realities G2](https://www.evenrealities.com). T
 - **Three moves run everything.** Next goes on, Choose picks, and Back leaves.
 - **The ship's wheel is the menu.** It lights up with the time. Choose opens it: the web search, your to-do list, your calendar and your agents, whichever you have switched on.
 - **It looks things up.** Ask anything, and one short answer from the web lights up a moment later. Reply to it to ask on.
-- **You can talk back.** Write to your agents from the menu, or start with "helm". Press Choose on a card to reply to that card. For now you type what you would say; the microphone comes later.
-- **It keeps your to-dos.** Pick the list from the menu, or say "todo". Next scrolls when it is long. Press Choose there to have your agent add something or cross it off.
-- **It knows your day.** Pick the calendar, or say "today", and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
+- **You can talk back.** Pick your agents from the menu, or press Choose on a card to reply to it. While the glasses listen you type what you would say; the microphone comes later.
+- **It keeps your to-dos.** Pick the list from the menu. Next scrolls when it is long. Press Choose there to have your agent add something or cross it off.
+- **It knows your day.** Pick the calendar from the menu, and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
 - **It has a small agent of its own.** Give the server a DeepSeek key and it answers short questions and looks after your to-dos, with a daily limit so it stays cheap. Or leave it off and use your own agent.
 - **There's a web app too.** It shows what your glasses show, and keeps a captain's log of everything that happens. Answer from any browser, decide who can reach you, and see what hosting costs.
 - **It fits on your phone.** Add the web app to your Home Screen and it opens on what the glasses show, with nothing around it. The ship's wheel opens the menu.
 - **You decide what's on.** Agents, the web search, the to-do list, the calendar and Helm's own agent each have a switch. With all of them off, Helm is just a clock.
-- **You can rehearse everything.** The simulator has practice glasses, a box to type a request, and a card and a question to send them. No glasses or agent needed.
+- **You can use it without glasses.** The simulator is the glasses in your browser, with the three buttons that control them. The cards on it are real, and so are your answers.
 - **It goes easy on the battery.** The display is dark until there is something to show, and the text is thin green on black.
 
 ## How it works
@@ -56,11 +56,11 @@ npm run dev --prefix web
 ```
 
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
-2. In the **Simulator**, press **Question** to send one to the practice glasses.
+2. Open the **Simulator**, and send the glasses a question as an agent would: the first command under [Send a card yourself](#send-a-card-yourself).
 3. Answer it: **Next** goes round the options, **Choose** sends one, and **Back** puts the question off.
 4. Once they are dark, press **Next** for the time. Press it again for the first thing that is waiting, and again for the next. The time stays until ten seconds after your last press.
-5. While the ship's wheel is lit, press **Choose** for the menu. Switch on the to-do list under **Config** and it is in there too.
-6. Type a request in the box and press **Send**: `helm`, a space and a message for your agents, or `todo` for your list. With the web search on, any other question goes to the web.
+5. While the ship's wheel is lit, press **Choose** for the menu. What you switch on under **Config** is in there: the to-do list, the web search, the calendar and your agents.
+6. Pick one that listens, such as **Agents**, and type your message. **Choose** sends it.
 7. Read what happened in the **Log**.
 
 <details>

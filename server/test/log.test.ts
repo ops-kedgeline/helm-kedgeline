@@ -116,17 +116,6 @@ test("a drill does what the glasses do, and is marked as one", async () => {
   for (const path of ["next", "events", "glance"]) assert.equal((await t.device(path === "next" ? "GET" : "POST", `/v1/drill/${path}`, path === "next" ? undefined : {})).status, 401);
 });
 
-test("a drill can set off a webhook without its secret, only with the API token", async () => {
-  const t = await setup();
-  const hook = (await t.api("POST", "/v1/hooks", { name: "github", template: "{{repo}} merged" })).body;
-  const { status, body } = await t.api("POST", `/v1/drill/hooks/${hook.id}`, { repo: "helm" });
-  assert.deepEqual([status, body.text, body.source], [202, "helm merged", "github"]);
-  assert.deepEqual(await told(t), [["arrived", "helm merged", "held: not urgent", true]]);
-  assert.equal((await t.api("POST", `/v1/drill/hooks/${randomUUID()}`, {})).status, 404);
-  assert.equal((await t.device("POST", `/v1/drill/hooks/${hook.id}`, {})).status, 401);
-  assert.equal((await t.app.request(`/hooks/${hook.id}/null`, { method: "POST", body: "{}" })).status, 404);
-});
-
 test("keeps photos for the agents, the newest few, and deletes them on request", async () => {
   const t = await setup();
   assert.deepEqual((await t.api("GET", "/v1/photos/latest")).body, { error: "There are no photos." });
