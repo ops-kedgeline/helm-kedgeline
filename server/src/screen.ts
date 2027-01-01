@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { type Card, type DeviceEvent, type EventReply, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, menuOf, sayHint, toScreen, wrap } from "../../shared/contract.ts";
-import { type CardRow, QUESTION, findCard, isOpen, toCard } from "./cards.ts";
+import { type CardRow, IN_TURN, QUESTION, WAITS, findCard, isOpen, toCard } from "./cards.ts";
 import type { Sql } from "./db.ts";
 import { decide } from "./gate.ts";
 import type { ListQuery } from "./input.ts";
@@ -90,17 +90,15 @@ export class Screen {
     }
   }
 
-  /** The wearer went on to what waits: open questions they have not just `seen`, oldest first, then held
-   *  cards, high urgency first, then newest. A card is used up by it, a question only by its answer. */
+  /** The wearer went on to what waits, without the questions they have just `seen`. A card is used up by it, a
+   *  question only by its answer. */
   glance({ event_id, seen }: { event_id: string; seen: string[] }): Promise<{ card: ScreenCard | null }> {
     return this.#turns.changing(async (turn) => {
       const { sql, now } = turn;
       if (!(await isNewEvent(sql, now, "glance", event_id))) return firstReply(sql, "glance", event_id);
       await sql.query("update state set last_seen_at = $1 where id = 1", [now.toISOString()]);
       const { rows } = await sql.query<CardRow>(
-        `select * from cards
-         where (${QUESTION} and status in ('held', 'delivered') and id not in (select value from json_each($1))) or (not ${QUESTION} and status = 'held')
-         order by ${QUESTION} desc, case when ${QUESTION} then seq end, urgency = 'high' desc, seq desc limit 1`,
+        `select * from cards where ${WAITS} and not (${QUESTION} and id in (select value from json_each($1))) order by ${IN_TURN} limit 1`,
         [JSON.stringify(seen)],
       );
       const card = rows[0] ? toCard(rows[0]) : null;
@@ -283,7 +281,7 @@ export class Screen {
 
 const ASKED = { status: "queued", gate_reason: "now: the wearer asked for it" } as const;
 const OFF: Record<ModuleId, string> = { agents: "Agents are off", search: "The web search is off", todo: "To-dos are off", calendar: "The calendar is off" };
-const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], side: [], options: [], confirm: false, loops: false });
+const note = (text: string): ScreenCard => ({ id: null, title: "", pages: [wrap(text).join("\n")], side: [], options: [], confirm: false, loops: false });
 const laidOut = ({ state }: Turn, card: Card): ScreenCard => toScreen(card, timeStyle(state));
 
 /** Nothing is lost silently: text that was cut goes above the publisher's own details. */

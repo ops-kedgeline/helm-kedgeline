@@ -79,15 +79,19 @@ test("long text goes on to more pages, and nothing is lost", () => {
   assert.equal(pages("Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. It can be undone for a day, and nobody is signed in right now. The last one took 3 tries, because the backup was still running. It is done now, and the next one starts in 40 minutes. Ship it?", ["Ship it", "Wait", "Ask later"]).length, 1, "a long question fits next to its options");
 });
 
-test("the right side says who sent a card and when, or what a list is and how long", () => {
+test("the title says who sent a card, and the right side when, or how much is on a list", () => {
   const card = { id: "c", source: "github", text: "Hi", pages: null, options: [], confirm: false, context: null, created_at: "2026-07-15T19:32:00Z" } as unknown as Card;
   const side = (fields: Partial<Card>, show = {}) => toScreen({ ...card, ...fields }, { ...TIME_STYLE, ...show }).side;
-  assert.deepEqual(toScreen(card, TIME_STYLE), { id: "c", pages: ["Hi"], side: ["github", "19:32"], options: [], confirm: false, loops: false });
-  assert.deepEqual(side({}, { timezone: "Europe/London" }), ["github", "20:32"]);
-  assert.deepEqual(side({}, { hours24: false }), ["github", "7:32"]);
-  assert.deepEqual(side({ source: "the-deploy-agent-of-caf\u00e9" }), ["the-deploy-..", "19:32"]);
-  assert.deepEqual(side({ source: "To-do list", pages: ["- a\n- b", "- c"], context: [["1", "2"], ["3"]] }), ["To-do list", "3"]);
-  for (const context of [[[]], null, { a: 1 }]) assert.deepEqual(side({ source: "Calendar", pages: ["Nothing"], context }), ["Calendar"]);
+  assert.deepEqual(toScreen(card, TIME_STYLE), { id: "c", title: "github", pages: ["Hi"], side: ["19:32"], options: [], confirm: false, loops: false });
+  assert.deepEqual(side({}, { timezone: "Europe/London" }), ["20:32"]);
+  assert.deepEqual(side({}, { hours24: false }), ["7:32"]);
+  const title = (fields: Partial<Card>) => toScreen({ ...card, ...fields }, TIME_STYLE).title;
+  assert.equal(title({ source: "the-deploy-agent-of-caf\u00e9" }), "the-deploy-agent-of-cafe");
+  assert.match(title({ source: "W".repeat(40) }), /^W+\.\.$/);
+  assert.equal(title({ module: "search", source: "Web search", context: { asked: "When is\nhigh water?", answered: "" } }), "When is high water?");
+  for (const context of [null, { asked: "" }]) assert.equal(title({ module: "search", source: "Web search", context }), "Web search");
+  assert.deepEqual(side({ source: "To-do list", pages: ["- a\n- b", "- c"], context: [["1", "2"], ["3"]] }), ["3"]);
+  for (const context of [[[]], null, { a: 1 }]) assert.deepEqual(side({ source: "Calendar", pages: ["Nothing"], context }), []);
 });
 
 test("a list: as many whole items on a page as fit, with their lines below each other", () => {

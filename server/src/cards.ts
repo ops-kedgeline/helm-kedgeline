@@ -12,6 +12,9 @@ export type CardRow = Omit<Card, "created_at" | "delivered_at" | "answered_at" |
 
 /** For `where`: a question that is out, or anything that still waits. */
 export const QUESTION = "options <> '[]'";
+/** What Next on the glasses goes through: questions first, oldest first, then cards, high urgency first, then newest. */
+export const WAITS = `(status = 'held' or (${QUESTION} and status = 'delivered'))`;
+export const IN_TURN = `${QUESTION} desc, case when ${QUESTION} then seq end, urgency = 'high' desc, seq desc`;
 export const isOpen = (card: { options: string[]; status: Status }) =>
   card.status === "queued" || card.status === "held" || (card.options.length > 0 && card.status === "delivered");
 

@@ -5,15 +5,15 @@ import { Glasses } from "./glasses.tsx";
 import { askPower, PowerButton, usePower } from "./power.tsx";
 import { Preview } from "./preview.tsx";
 import { type ServerState, useNow, useServerState } from "./server-state.ts";
-import { Switches } from "./switches.tsx";
 
 // The glasses' display comes with the page. What opens next to it loads when it is opened.
 const Log = lazy(() => import("./log.tsx").then((file) => ({ default: file.Log })));
 const Billing = lazy(() => import("./billing.tsx").then((file) => ({ default: file.Billing })));
+const Options = lazy(() => import("./options.tsx").then((file) => ({ default: file.Options })));
 
 /** What is open, as in the address: only the glasses, on a phone the menu, or a page next to the glasses. */
-type Place = "glasses" | "menu" | "log" | "billing";
-const PAGES = { log: "Log", billing: "Billing" } as const;
+type Place = "glasses" | "menu" | keyof typeof PAGES;
+const PAGES = { options: "Options", log: "Log", billing: "Billing" } as const;
 
 function namedPlace(): Place {
   const name = location.hash.replace(/^#\/?/, "");
@@ -192,7 +192,7 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
   const [named, setNamed] = useState(namedPlace);
   const place = named === "menu" && !phone ? "glasses" : named; // a computer always has the menu on the left
   const menu = place === "menu";
-  const page = place === "log" || place === "billing" ? place : null;
+  const page = place === "glasses" || place === "menu" ? null : place;
   const power = usePower(connection);
   const off = power.state !== null && power.state !== "on";
   const server = useServerState(api, page === "log" && !off);
@@ -253,7 +253,6 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
             <a key={name} href={`#/${name}`} aria-current={name === page ? "page" : undefined}>{PAGES[name]}</a>
           ))}
         </nav>
-        <Switches api={api} server={server} />
         <footer>
           {!off && <PowerButton power={power} />}
           <button className="quiet" onClick={onDisconnect}>Sign out</button>
@@ -276,7 +275,8 @@ function Shell({ connection, onDisconnect }: { connection: Connection; onDisconn
             <h1 ref={heading} tabIndex={-1}>{PAGES[page]}</h1>
             <Suspense fallback={<p className="empty">Loading.</p>}>
               {page === "billing" ? <Billing connection={connection} api={off ? null : api} />
-                : off ? <p className="empty">The log is on the server, which is {power.state}.</p>
+                : off ? <p className="empty">This is on the server, which is {power.state}.</p>
+                : page === "options" ? <Options api={api} server={server} />
                 : <Log server={server} now={now} />}
             </Suspense>
           </article>

@@ -46,13 +46,13 @@ test("one small request to each, with each key only in its own header", async ()
   const web = outside(found([{ ...PAGE, content: "x".repeat(2_000) }, { url: "https://b.example", title: null }]));
   const used: unknown[] = [];
   const search = createSearch({ tavilyKey: TAVILY, deepseekKey: "sk-secret", addUsage: async (tokens) => void used.push(tokens), fetch: web.fetch });
-  assert.deepEqual(await search("When is high water?", "Thursday 2026-01-15 21:05"), { text: "At 23:40.", sources: [PAGE.url, "https://b.example"] });
+  assert.deepEqual(await search("When is high water?", "Thursday 2026-01-15 21:05"), { asked: "When is high water?", text: "At 23:40.", sources: [PAGE.url, "https://b.example"] });
   const [tavily, deepseek] = web.requests;
   assert.deepEqual([tavily.url, tavily.headers.authorization, tavily.body], ["https://api.tavily.com/search", `Bearer ${TAVILY}`, { query: "When is high water?", max_results: 5, search_depth: "basic" }]);
   assert.deepEqual([deepseek.url, deepseek.headers.authorization, deepseek.body.model, deepseek.body.max_tokens], ["https://api.deepseek.com/chat/completions", "Bearer sk-secret", "deepseek-flash", 160]);
   assert.deepEqual(web.seen(), { now: "Thursday 2026-01-15 21:05", asked: "When is high water?", results: [{ title: "Harbour", text: "x".repeat(800) }, { title: null, text: "" }] });
   assert.deepEqual(used, [{ input: 900, cached: 128, output: 20 }]);
-  await search("x".repeat(1_000), "", { asked: "before", answered: "" });
+  await search("x".repeat(1_000), "");
   assert.equal(web.requests[2].body.query.length, 400);
 });
 
@@ -61,7 +61,7 @@ test("a question without the wake word lights up an answer, with its sources, ho
   await t.litAlready(LIT_PER_HOUR);
   assert.deepEqual((await t.say("When is high water?")).body, { applied: true });
   const card = (await t.lit())!;
-  assert.deepEqual([card.pages, card.side[0]], [["At 23:40."], "Web search"]);
+  assert.deepEqual([card.pages, card.title], [["At 23:40."], "When is high water?"]);
   const kept = await t.read(card.id!);
   assert.deepEqual([kept.module, kept.body, kept.context], ["search", `When is high water?\n${PAGE.url}`, { asked: "When is high water?", answered: "At 23:40." }]);
   assert.equal(t.web.seen().now, "Thursday 2026-01-15 21:05");
@@ -70,17 +70,61 @@ test("a question without the wake word lights up an answer, with its sources, ho
   assert.equal((await t.api("GET", "/v1/status")).body.now_last_hour, LIT_PER_HOUR, "it doesn't use up the hour's cards");
 });
 
-test("a reply asks again, with what came before", async () => {
+/** DeepSeek writes this search first, and then the answer. */
+const inTwo = (t: Awaited<ReturnType<typeof setup>>, search: Answer, answer = wrote("She studied in Hull.")) => {
+  let asked = 0;
+  t.web.answers.deepseek = () => (asked++ ? answer : search)();
+};
+const WHO = { asked: "Who is Mary Kedge?", answered: "Mary Kedge builds ships." };
+
+test("a reply is looked up as a question that stands by itself", async () => {
   const t = await setup();
-  await t.say("When is high water?");
+  t.web.answers.deepseek = wrote(WHO.answered);
+  await t.say(WHO.asked);
   const { id } = (await t.lit())!;
-  await t.say("and tomorrow?", { card_id: id });
-  assert.ok(await t.lit());
-  assert.equal(t.web.requests[2].body.query, "and tomorrow? (When is high water?)");
-  assert.deepEqual(t.web.seen().before, { asked: "When is high water?", answered: "At 23:40." });
+  inTwo(t, wrote("Where did Mary Kedge study?"));
+  await t.say("where did she study", { card_id: id });
+  const card = (await t.lit())!;
+  assert.deepEqual([card.title, card.pages], ["Where did Mary Kedge study?", ["She studied in Hull."]]);
+  const [rewrite, tavily, answer] = t.web.requests.slice(2);
+  assert.deepEqual(JSON.parse(rewrite.body.messages[1].content), { before: WHO, asked: "where did she study" });
+  assert.equal(tavily.body.query, "Where did Mary Kedge study?");
+  assert.equal(JSON.parse(answer.body.messages[1].content).asked, "Where did Mary Kedge study?");
+  const kept = await t.read(card.id!);
+  assert.equal(kept.body, `where did she study\n${PAGE.url}`, "the log has the wearer's own words");
+  assert.equal((kept.context as { asked: string }).asked, "Where did Mary Kedge study?", "so that the next one knows who she is too");
   await t.flip("search", false);
   assert.deepEqual((await t.say("and then?", { card_id: id })).body.card.pages, ["The web search is off"]);
-  assert.equal(t.web.requests.length, 4);
+  assert.equal(t.web.requests.length, 5);
+});
+
+test("a question soon after another may be about it, also when the card is gone", async () => {
+  const t = await setup();
+  t.web.answers.deepseek = wrote(WHO.answered);
+  await t.say(WHO.asked);
+  await t.lit();
+  t.pass(4 * 60_000);
+  inTwo(t, wrote("Where did Mary Kedge study?"));
+  await t.say("where did she study");
+  assert.equal((await t.lit())!.title, "Where did Mary Kedge study?");
+  t.pass(6 * 60_000);
+  const { length } = t.web.requests;
+  await t.say("When is high water?");
+  await t.lit();
+  assert.equal(t.web.requests.length, length + 2, "later it is something new, and costs no more than that");
+  assert.equal(t.web.requests[length].body.query, "When is high water?");
+});
+
+test("looks up the words as they are when nothing better comes back, and says so when that fails", async () => {
+  const t = await setup();
+  await t.say("When is high water?");
+  await t.lit();
+  inTwo(t, wrote(" "));
+  await t.say("and tomorrow?");
+  assert.equal((await t.lit())!.title, "and tomorrow?");
+  inTwo(t, () => new Response("", { status: 500 }));
+  await t.say("and then?");
+  assert.match((await t.lit())!.pages.join(" "), /^The web search failed: DeepSeek error 500/);
 });
 
 test("who gets the words: what was chosen in the menu, then the commands, then the web", async () => {
@@ -110,7 +154,7 @@ test("the menu has what is switched on, and opens it", async () => {
   assert.deepEqual(await menu(), ["search", "todo"]);
   await t.todos({ add: ["Milk"] });
   const { card } = (await t.event({ type: "open", module: "todo" })).body;
-  assert.deepEqual([card.pages, card.side[0]], [["- Milk"], "To-do list"]);
+  assert.deepEqual([card.pages, card.title], [["- Milk"], "To-do list"]);
   assert.deepEqual((await t.log())[0], ["command", "To-do list"]);
   assert.deepEqual((await t.event({ type: "open", module: "calendar" })).body.card.pages, ["The calendar is off"]);
   assert.equal((await t.event({ type: "open", module: "search" })).status, 422);

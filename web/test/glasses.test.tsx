@@ -15,17 +15,18 @@ const later = async (ms: number) => {
 };
 const lens = () => within(screen.getByRole("region", { name: "Glasses" }));
 const shows = () => lens().getByRole("img").getAttribute("aria-label")!;
-/** The same without the info bar, and who sent it, when, and which of how many it is. */
-const below = () => shows().replace(/\d+:\d\d[^/]*\/ /, "").replace(/ \/ test \/ \d+:\d\d( \/ \d\/\d)?/, "");
+/** The same without the info bar, and when it came. */
+const below = () => shows().replace(/\d+:\d\d[^/]*\/ /, "").replace(/ \/ \d+:\d\d/, "");
 const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
 };
-const BAR_ONLY = /^Glasses show: \d+:\d\d(, \d+ waiting)?( \/ wheel)?$/;
+/** Nothing is lit but the time and what Next brings. */
+const BAR_ONLY = /^Glasses show: \d+:\d\d(, next [^,/]+(, \d+ more)?)?$/;
 /** Opens this in the menu. */
 const pick = async (name: string) => {
-  while (!shows().includes("/ > ")) await tap("Choose");
-  while (!shows().includes(`> ${name}`)) await tap("Next");
+  for (let i = 0; i < 9 && !shows().includes("/ > "); i++) await tap("Choose");
+  for (let i = 0; i < 9 && !shows().includes(`> ${name}`); i++) await tap("Next");
   await tap("Choose");
 };
 /** Says it to this one in the menu. */
@@ -91,10 +92,10 @@ it("receives a question on the glasses and answers it", async () => {
   expect(shows()).toContain("/ Ship it / > Wait / Ask later");
   await tap("Choose");
   expect(shows()).toMatch(BAR_ONLY);
-  await later(9_000);
+  await later(19_000);
   expect(shows()).toMatch(BAR_ONLY);
   await later(1_000);
-  expect(shows()).toBe("Glasses are dark"); // ten seconds after the last press
+  expect(shows()).toBe("Glasses are dark"); // twenty seconds after the last press
   expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 1, answered_via: "glasses" });
   expect(written()).toEqual(["arrived", "shown", "answered"]);
 });
@@ -116,52 +117,55 @@ it("asks once more when the question wants it", async () => {
 it("goes dark by itself, and brings the question back on a press", async () => {
   await wear();
   await shipIt();
-  await later(8_500);
+  await later(19_500);
+  expect(below()).toContain("> Ship it");
+  await later(1_000);
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d+:\d\d, 1 waiting \/ wheel$/); // the bar first
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d, next test$/); // the bar first
   await tap("Next");
   expect(shows()).toContain("> Ship it");
   await tap("Back");
-  expect(shows()).toMatch(/, 1 waiting \/ wheel$/); // out of the question
+  expect(shows()).toMatch(/\d, next test$/); // out of the question
   await tap("Back");
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   expect(written()).toEqual(["arrived", "shown", "timeout", "looked", "shown", "later"]);
 });
 
-it("goes through what is held, then shows the last card again, and says when there is nothing", async () => {
+it("goes through what is held, then the last card once more, and then the options", async () => {
   await wear();
   await tap("Next");
-  expect(shows()).toMatch(BAR_ONLY);
+  expect(shows()).toMatch(/\d, next Options$/);
   await tap("Next");
-  expect(lens().getByText("Nothing is waiting.")).toBeTruthy();
+  expect(shows()).toMatch(/\d, Options \/ Agents \/ choose = open$/);
+  await tap("Next");
+  expect(shows()).toMatch(BAR_ONLY); // round
   await tap("Back");
-  await arrive({ text: "Build 42 passed. 0\nerrors" });
-  mock.add({ text: "PR 12 merged", status: "held" });
-  await later(500);
+  mock.add({ text: "PR 12 merged", source: "github", status: "held" }, 1);
+  mock.add({ text: "Build 42 passed. 0\nerrors", source: "ci", status: "held" });
   await tap("Next");
-  expect(shows()).toContain("2 waiting");
-  expect(mock.cards.map((card) => card.status)).toEqual(["held", "held"]); // counted, not shown
+  expect(shows()).toMatch(/\d, next ci, 1 more$/);
+  expect(mock.cards.map((card) => card.status)).toEqual(["held", "held"]); // named, not shown
   await tap("Next");
-  expect(shows()).toMatch(/, 1 waiting \/ /);
+  expect(shows()).toMatch(/\d, ci, next github \/ Build 42/);
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d+:\d\d \/ /);
+  expect(shows()).toMatch(/\d, github, next Options \/ PR 12 merged/);
   expect(mock.cards.map((card) => card.status)).toEqual(["delivered", "delivered"]);
   const shown = shows();
   await tap("Next");
-  expect(shows()).toMatch(BAR_ONLY); // past the last one
   await tap("Next");
-  expect(shows()).toBe(shown.replace(" / 2/2", "")); // none of those that wait
-  expect(lens().getByText(/the last card is shown again/)).toBeTruthy();
+  expect(shows()).toMatch(/\d, next github$/); // past the options
+  await tap("Next");
+  expect(shows()).toBe(shown);
   await tap("Back");
   await storm(); // comes while the bar is lit
   await later(500);
   expect(below()).toBe(`Glasses show: ${STORM}`);
-  await later(8_500);
-  expect(below()).toBe(`Glasses show: ${STORM}`); // there is a lot to read
-  await later(1_500);
+  await later(19_000);
+  expect(below()).toBe(`Glasses show: ${STORM}`);
+  await later(1_000);
   expect(shows()).toBe("Glasses are dark");
 });
 
@@ -188,7 +192,7 @@ it("listens while you type, and sends something new or a reply", async () => {
   await later(3_500);
   expect(shows()).toMatch(BAR_ONLY);
   await pick("Agents");
-  expect(shows()).toMatch(/\d \/ microphone \/ choose = send$/);
+  expect(shows()).toMatch(/\d, Agents \/ microphone \/ choose = send$/);
   expect(document.activeElement).toBe(field());
   say("Oh, never mind");
   await tap("Back");
@@ -250,18 +254,18 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   mock.features = { ...mock.features, todo: true };
   await wear();
   await pick("To-do list");
-  expect(shows()).toMatch(/\d \/ Nothing to do \/ To-do list$/);
+  expect(shows()).toMatch(/\d, To-do list, next Options \/ Nothing to do$/);
   await tap("Choose");
   say("What was on it yesterday?");
   await tap("Choose");
-  await tap("Next"); // nothing to go on to yet
-  expect(shows()).toMatch(BAR_ONLY);
+  await tap("Next"); // past the answer
+  expect(shows()).toMatch(/\d, Options \/ /);
   await later(3_000);
   mock.todos = ["Buy batteries", "Oil the wheel", ...Array.from({ length: 8 }, (_, i) => `Knot ${i}`), "Mend the sail"].map((text) => ({ id: text, text, created_at: "" }));
   await pick("To-do list");
-  expect(shows()).toMatch(/ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ To-do list \/ 11 \/ p\. 1\/2$/);
+  expect(shows()).toMatch(/, To-do list, next [^/]+ \/ - Buy batteries \/ - Oil the wheel \/ .* \/ 11 \/ p\. 1\/2$/);
   await tap("Next");
-  expect(shows()).toMatch(/\d \/ - Knot 7 \/ - Mend the sail \/ To-do list \/ 11 \/ p\. 2\/2$/);
+  expect(shows()).toMatch(/ \/ - Knot 7 \/ - Mend the sail \/ 11 \/ p\. 2\/2$/);
   await tap("Choose");
   await tap("Back");
   expect(shows()).toMatch(/2\/2$/);
@@ -277,9 +281,9 @@ it("shows the calendar", async () => {
   mock.agenda = ["14:00 Dentist", "09:00 Standup"];
   await wear();
   await pick("Calendar");
-  expect(shows()).toMatch(/ \/ 14:00 Dentist \/ Calendar \/ p\. 1\/2$/);
+  expect(shows()).toMatch(/, Calendar, next Options \/ 14:00 Dentist \/ p\. 1\/2$/);
   await tap("Next");
-  expect(shows()).toMatch(/ \/ 09:00 Standup \/ Calendar \/ p\. 2\/2$/);
+  expect(shows()).toMatch(/ \/ 09:00 Standup \/ p\. 2\/2$/);
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
 });
@@ -301,15 +305,15 @@ it("says what was switched off since the menu came up", async () => {
   await tap("Choose");
   mock.features = { ...mock.features, calendar: false };
   await pick("Calendar");
-  expect(shows()).toMatch(/ \/ The calendar is off$/);
+  expect(shows()).toMatch(/\d, next Options \/ The calendar is off$/);
   await tap("Next");
-  expect(shows()).toMatch(BAR_ONLY);
+  expect(shows()).toMatch(/\d, Options \/ /);
   await pick("Agents");
   mock.features = { ...mock.features, agents: false, todo: true };
   say("Good morning");
   await tap("Choose");
   expect(shows()).toMatch(/ \/ Agents are off$/);
-  await later(4_500);
+  await later(20_500); // they hear of it when they light up again
   await pick("To-do list");
   await tap("Choose");
   mock.features = { ...mock.features, todo: false };
@@ -318,7 +322,7 @@ it("says what was switched off since the menu came up", async () => {
   expect(lens().getByRole("alert").textContent).toMatch(/Everything that listens is switched off/);
   await later(20_000);
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d+:\d\d$/); // nothing is on, so no wheel
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d$/); // nothing is on, so no options
 });
 
 it("shows a quick answer, with the bar still up", async () => {
@@ -329,7 +333,7 @@ it("shows a quick answer, with the bar still up", async () => {
   say("Oil the wheel");
   await tap("Choose");
   await later(500);
-  expect(shows()).toMatch(/\d \/ Done: Oil the wheel \/ To-do list \/ \d+:\d\d$/);
+  expect(shows()).toMatch(/, To-do list, next Options \/ Done: Oil the wheel \/ \d+:\d\d$/);
   await tap("Choose");
   say("Thanks");
   mock.failNext = { match: "/device/events", status: 500 };
@@ -390,7 +394,7 @@ describe("the watch remote", () => {
     expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 0 });
     expect(mock.log.at(-1)).toMatchObject({ what: "answered", note: "Yes" });
     await watch(1, "choose");
-    expect(shows()).toMatch(/\d \/ wheel \/ > Agents$/);
+    expect(shows()).toMatch(/\d, Options \/ > Agents$/);
     await watch(1, "back");
     expect(shows()).toMatch(BAR_ONLY);
     await arrive({ text: "Aye", status: "queued" });
@@ -415,7 +419,7 @@ describe("the watch remote", () => {
     await watch(1, "choose");
     expect(below()).toBe("Glasses show: PR 12 merged");
     expect(mock.cards.find((card) => card.text === "Ship it?")).toMatchObject({ status: "held", answer: null });
-    await watch(2); // the bar, and the round again
+    await watch(3); // the options, the bar, and the round again
     expect(below()).toBe("Glasses show: Ship it? / > Yes / No");
   });
 
@@ -424,14 +428,14 @@ describe("the watch remote", () => {
     for (const late of [false, true]) {
       await arrive({ text: "Aye", status: "queued" });
       await later(500);
-      if (late) await later(4_000);
+      if (late) await later(20_000);
       expect(below() === "Glasses show: Aye").toBe(!late);
       await watch(1, "listen");
       expect(lens().getByRole("textbox")).toBeTruthy();
-      await later(8_000); // longer than the card would have stayed
+      await later(22_000); // longer than the card would have stayed
       await watch(1, "speak", "Who says so?");
       expect(mock.log.at(-1)).toMatchObject({ what: "said", note: "Who says so?", card: { text: "Aye" } });
-      await later(10_000);
+      await later(20_000);
       expect(shows()).toBe("Glasses are dark");
     }
   });
@@ -441,7 +445,7 @@ describe("the watch remote", () => {
     await arrive({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
     await later(500);
     await watch(1, "listen");
-    await later(15_000);
+    await later(25_000);
     await watch(1, "speak", "maybe");
     expect(lens().getByRole("status").textContent).toBe("“maybe” is not one of the answers.");
     await watch(1, "speak", "No.");
@@ -453,7 +457,7 @@ describe("the watch remote", () => {
     await arrive({ text: "Aye", status: "queued" });
     await later(500);
     expect(below()).toBe("Glasses show: Aye");
-    await later(4_000);
+    await later(20_000);
     expect(shows()).toBe("Glasses are dark");
     await watch();
     expect(shows()).toBe("Glasses are dark");
@@ -556,7 +560,7 @@ it("turns the pages of a long card before it goes past it", async () => {
   await tap("Next");
   expect(below()).toBe("Glasses show: j / k / p. 2/2");
   await tap("Next");
-  expect(shows()).toMatch(BAR_ONLY);
+  expect(shows()).toMatch(/, Options \/ /);
 });
 
 it("shows what an answer brings up, also a note, which has no id to report", async () => {
@@ -568,7 +572,7 @@ it("shows what an answer brings up, also a note, which has no id to report", asy
   vi.spyOn(Api.prototype, "event").mockImplementation(async function (this: Api, event) {
     sent.push(event.type);
     const reply = await real.call(this, event);
-    return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], side: [], options: [], confirm: false, loops: false } } : reply;
+    return event.type === "answer" ? { ...reply, card: { id: null, title: "", pages: ["Shipped"], side: [], options: [], confirm: false, loops: false } } : reply;
   });
   await tap("Choose");
   await later(200);
@@ -576,17 +580,17 @@ it("shows what an answer brings up, also a note, which has no id to report", asy
   expect(sent).toEqual(["answer"]);
 });
 
-it("opens the menu at the wheel, and shows what is chosen there", async () => {
+it("opens the options from the bar, and shows what is chosen there", async () => {
   mock.features = { ...mock.features, todo: true, search: true };
   mock.todos = [{ id: "a", text: "Oil the wheel", created_at: "" }];
   await wear();
   await tap("Choose");
-  expect(shows()).toMatch(/^Glasses show: \d+:\d\d \/ wheel$/);
+  expect(shows()).toMatch(/\d, next Options$/);
   await tap("Choose");
-  expect(shows()).toMatch(/\d \/ wheel \/ > Web search \/ To-do list \/ Agents$/);
+  expect(shows()).toMatch(/\d, Options \/ > Web search \/ To-do list \/ Agents$/);
   await tap("Next");
   await tap("Choose");
-  expect(shows()).toMatch(/\d \/ - Oil the wheel \/ To-do list/);
+  expect(shows()).toMatch(/, To-do list, next Options \/ - Oil the wheel/);
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
   mock.failNext = { match: "/device/events", status: 500 };
@@ -607,7 +611,7 @@ it("searches the web, and asks on with a reply", async () => {
   expect(lens().getByRole("textbox")).toHaveProperty("value", "When is high water?"); // to send it again
   await tap("Choose");
   await later(500);
-  expect(shows()).toMatch(/\d \/ What the web says about: [^]*water\? \/ Web search/);
+  expect(shows()).toMatch(/, Web search, next Options \/ What the web says about: [^]*water\?/);
   await tap("Choose");
   say("And tomorrow?");
   await tap("Choose");

@@ -83,10 +83,12 @@ it("opens the menu with the wheel, which then goes one step back at a time", asy
   await screen.findByRole("region", { name: "Glasses" });
   await menu();
   expect(screen.getByRole("main", { hidden: true }).hasAttribute("inert")).toBe(true);
-  expect(within(cover()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Log", "Billing"]);
-  expect(await within(cover()).findAllByRole("switch")).toHaveLength(6);
+  expect(within(cover()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Options", "Log", "Billing"]);
   expect(within(cover()).getByRole("button", { name: "Sign out" })).toBeTruthy();
 
+  await go("Options");
+  expect(await screen.findAllByRole("switch")).toHaveLength(6);
+  press("Back to the menu");
   await go("Billing");
   expect(await screen.findByRole("heading", { name: "Billing" })).toBeTruthy();
   expect([isOpen(), book()]).toEqual([false, ["phone", "with-page"]]);

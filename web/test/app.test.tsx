@@ -153,7 +153,7 @@ describe("the server's button", () => {
     mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     withSwitch("off");
     open();
-    expect(await screen.findByText("The log is on the server, which is off.")).toBeTruthy();
+    expect(await screen.findByText("This is on the server, which is off.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(await screen.findByRole("button", { name: "Server starting" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("article", { name: "Ship it?" })).toBeNull();
@@ -163,7 +163,7 @@ describe("the server's button", () => {
     expect(screen.queryByRole("alert")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Restart server" }));
-    expect(await screen.findByText("The log is on the server, which is starting.")).toBeTruthy();
+    expect(await screen.findByText("This is on the server, which is starting.")).toBeTruthy();
     state = "on";
     expect(await question("Ship it?")).toBeTruthy();
     expect(pressed).toBe(2);
@@ -192,7 +192,6 @@ describe("the server's button", () => {
     await user.click(main.getByRole("button", { name: "Turn on" }));
     state = "on";
     expect(await screen.findByRole("textbox", { name: "Say something" }, { timeout: 15_000 })).toBeTruthy();
-    expect(await screen.findByRole("switch", { name: "Agents" })).toBeTruthy();
   });
 
   it("notices when the server went off", async () => {
@@ -203,7 +202,7 @@ describe("the server's button", () => {
     state = "off";
     setHidden(true);
     setHidden(false);
-    expect(await screen.findByText("The log is on the server, which is off.")).toBeTruthy();
+    expect(await screen.findByText("This is on the server, which is off.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -416,9 +415,9 @@ describe("every other control", () => {
   });
 
   it("draws the glasses in green on black", async () => {
+    mock.add({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
     open("");
-    await press("Next");
-    const picture = await screen.findByRole("img", { name: /^Glasses show: \d+:\d\d/ });
+    const picture = await screen.findByRole("img", { name: /Ship it\?/ });
     const colours = [...picture.querySelectorAll("*")].flatMap((part) => [part.getAttribute("fill"), part.getAttribute("stroke")]);
     expect(new Set(colours.filter(Boolean))).toEqual(new Set(["#000", "#35b85a", "#5dff88"]));
   });
@@ -518,14 +517,14 @@ describe("trouble with the server's button", () => {
   });
 });
 
-describe("menu and switches", () => {
+describe("menu and options", () => {
   it("opens every page next to the glasses, which stay, and the glasses for an address from before", async () => {
     open("simulator");
     await screen.findByRole("region", { name: "Glasses" });
     expect(document.title).toBe("Helm");
     await user.type(screen.getByRole("textbox", { name: "Say something" }), "What is");
     const links = within(screen.getByRole("navigation")).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Log", "Billing"]);
+    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Options", "Log", "Billing"]);
     for (const link of [...links].reverse()) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
@@ -538,17 +537,24 @@ describe("menu and switches", () => {
   });
 
   it("switches at once", async () => {
-    open("");
+    open("options");
     const todo = await screen.findByRole("switch", { name: "To-dos" });
-    expect(screen.getAllByRole("switch").map((it) => it.textContent)).toEqual(["Search Off", "To-dos Off", "Calendar Off", "Clock On", "Watch Off", "Agents On"]);
+    expect(screen.getAllByRole("switch").map((it) => `${it.getAttribute("aria-label")} ${it.lastChild!.textContent}`)).toEqual(["Search Off", "To-dos Off", "Calendar Off", "Clock On", "Watch Off", "Agents On"]);
     await user.click(todo);
     await waitFor(() => expect(todo.getAttribute("aria-checked")).toBe("true"));
     expect(mock.features).toEqual({ search: false, todo: true, calendar: false, clock: true, remote: false, agents: true });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "todo on" });
   });
 
+  it("has no switches while the server does not say what is on", async () => {
+    mock.failNext = { match: "/v1/status", status: 500 };
+    open("options");
+    expect(await screen.findByText("The server did not say what is on.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("leaves a switch as it was when that failed, and says why", async () => {
-    open("");
+    open("options");
     mock.use.ready = false;
     const search = await screen.findByRole("switch", { name: "Search" });
     await user.click(search);

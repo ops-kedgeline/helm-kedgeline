@@ -4,7 +4,7 @@
 
 <p>
   <img src="web/test/screens/question.svg" width="400" alt="On the glasses: Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it? On the right are Ship it, Wait, Ask later and Next card, and Ship it is selected">
-  <img src="web/test/screens/message.svg" width="400" alt="On the glasses: a storm warning of five lines. On the right are who sent it, when, and that it is the first of four">
+  <img src="web/test/screens/message.svg" width="400" alt="On the glasses: a storm warning of five lines. At the top are the time, the battery, who sent it, who sent the next one, and two envelopes for those after that">
 </p>
 
 Helm is being made for the [Even Realities G2](https://www.evenrealities.com). The app that runs on the glasses comes next. Until then the web app stands in for them: it shows what you would see and has the same buttons, so you can use all of it without any.
@@ -14,14 +14,14 @@ Helm is being made for the [Even Realities G2](https://www.evenrealities.com). T
 - **Agents ask, you answer.** Any agent that speaks MCP, such as Claude, can ask a question with two or three options and wait for your choice. The question is on the left and the options are on the right, so both stay in view. A very long question goes on to a second page.
 - **Anything can send a card.** Your own scripts and services can, with one request to the API.
 - **It knows when to stay quiet.** Only questions and urgent cards light up the glasses, up to an hourly limit. The rest waits until you look. Nine lines of text fit on the screen at once, and only a longer message comes in pages.
-- **It tells the time.** Press Next and a bar lights up at the top: the time, the battery and how many questions and cards are waiting. Keep pressing to go through them one by one.
+- **It tells the time.** Press Next and a bar lights up at the top: the time, the battery, what comes next, and an envelope for each one after that. Keep pressing to go through them one by one.
 - **It keeps the half hours.** The same bar also lights up by itself for 5 seconds at every full and half hour.
 - **Three moves run everything.** Next goes on, Choose picks, and Back leaves.
-- **The ship's wheel is the menu.** It lights up with the time. Choose opens it: the web search, your to-do list, your calendar and your agents, whichever you have switched on.
+- **Options come last.** After everything that waits comes the Options page. Choose opens it: the web search, your to-do list, your calendar and your agents, whichever you have switched on.
 - **It looks things up.** Ask anything, and one short answer from the web lights up a moment later. Reply to it to ask on.
 - **You can talk back.** Type into the bar under the display what you would say: a question, a message to your agents, or a reply to the card that is lit. The microphone comes later.
-- **It keeps your to-dos.** Pick the list from the menu. Next scrolls when it is long. Say "add rope" or "the sail is done" while it is lit, and a small, cheap model changes the list for you.
-- **It knows your day.** Pick the calendar from the menu, and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
+- **It keeps your to-dos.** Pick the list under Options. Next scrolls when it is long. Say "add rope" or "the sail is done" while it is lit, and a small, cheap model changes the list for you.
+- **It knows your day.** Pick the calendar under Options, and what is left of today lights up, and then tomorrow, from your iCloud calendars. Helm only reads them.
 - **Everything is written down.** The captain's log in the web app has every card, answer and look. You can answer questions there too, and see what hosting costs.
 - **It fits on your phone.** Add the web app to your Home Screen and it opens on the display. The ship's wheel opens the menu and takes you back. Turn the phone on its side and the display fills it.
 - **You decide what's on.** Search, to-dos, calendar, clock, watch and agents each have a switch.
@@ -56,8 +56,8 @@ npm run dev --prefix web
 1. Open http://localhost:5173 and connect to `http://localhost:8787` with the token `dev-api`.
 2. Send the glasses a question as an agent would: the first command under [Send a card yourself](#send-a-card-yourself).
 3. Answer it: **Next** goes round the options, **Choose** sends one, and **Back** puts the question off.
-4. Once they are dark, press **Next** for the time. Press it again for the first thing that is waiting, and again for the next. The time stays until ten seconds after your last press.
-5. While the ship's wheel is lit, press **Choose** for the menu. What you switch on under **On the glasses** is in there: search, to-dos, calendar and agents.
+4. Once they are dark, press **Next** for the time. Press it again for the first thing that is waiting, and again for the next. They go dark twenty seconds after your last press.
+5. Press **Choose** while the time is lit to open the glasses' options. What you switch on under **Options** in the menu is in there: search, to-dos, calendar and agents.
 6. Pick **Agents** and type a message into the bar. **Send** sends it, or Enter.
 7. Read what happened in the **Log**.
 

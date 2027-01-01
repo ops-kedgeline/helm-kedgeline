@@ -2,13 +2,14 @@
 // Plain erasable TypeScript: runs in Node 24 without a build step.
 
 // The display of the Even Realities G2, in dots. The info bar is one line across the top. Below it a card's text
-// stands on the left, and on the right what belongs to the card: who sent it, or a question's options.
+// stands on the left, and on the right what belongs to the card: when it came, or a question's options.
 export const SCREEN_W = 576;
 export const SCREEN_H = 288;
 export const LINE_H = 27; // the glasses have one font, in one size
 export const EDGE = 4; // kept free at the left and the right
 export const PAGE_TOP = 36; // where the lines below the info bar begin
 export const PAGE_LINES = 9;
+const TITLE_W = 300; // the most that is sent of one. What fits on the info bar is less
 export const SIDE_W = 128; // the right side, unless an option is wider
 const GAP = 28; // between the two sides
 export const CARD_PAGES = 3; // longer text is cut, and kept whole for the web app
@@ -68,8 +69,9 @@ export const isQuestion = (card: Pick<Card, "options">) => card.options.length >
 /** What the glasses get of a card. */
 export interface ScreenCard {
   id: string | null; // null = a note from the server, such as why nothing happened
+  title: string; // for the info bar. "" = none
   pages: string[]; // each at most PAGE_LINES, as they are shown
-  side: string[]; // next to the text: who sent it and when, or the name of a list and how much is on it
+  side: string[]; // next to the text: when it came, or how much is on a list
   options: string[]; // next to the last page, in place of `side`
   confirm: boolean;
   loops: boolean; // after the last page comes the first, not the next card
@@ -84,13 +86,18 @@ export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | 
   const lines = wrap(text, textWidth(options));
   return Array.from({ length: Math.max(1, Math.ceil(lines.length / PAGE_LINES)) }, (_, i) => lines.slice(i * PAGE_LINES, (i + 1) * PAGE_LINES).join("\n"));
 }
+/** What a card is called on the info bar: what was asked, for an answer from the web, and else who sent it. */
+export function titleOf({ module, source, context }: Pick<Card, "module" | "source" | "context">): string {
+  const asked = module === "search" && (context as SearchContext | null)?.asked;
+  return clip(toAscii(asked || source).replaceAll("\n", " "), TITLE_W);
+}
 export function toScreen(card: Card, show: TimeStyle): ScreenCard {
   const { id, context, options, confirm } = card;
   const loops = card.pages !== null;
   const at = new Date(card.created_at);
   // The context of a list has what is on each of its pages
   const second = loops ? (Array.isArray(context) && context.flat().length) || "" : clock(show, at.getTime() / 1000 + offsetMinutes(show.timezone, at) * 60);
-  return { id, pages: pagesOf(card), side: [clip(toAscii(card.source), SIDE_W), `${second}`].filter(Boolean), options, confirm, loops };
+  return { id, title: titleOf(card), pages: pagesOf(card), side: [`${second}`].filter(Boolean), options, confirm, loops };
 }
 
 /** What the wearer did with a card, or said with none on the screen. Goes back to whoever published the card. */
@@ -129,7 +136,7 @@ export const FEATURES = { search: false, todo: false, calendar: false, agents: t
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
-/** A choice in the menu that the wheel on the glasses opens. */
+/** A choice on the glasses' Options page. */
 export interface MenuItem {
   id: ModuleId;
   name: string;
@@ -144,6 +151,8 @@ const MENU: (MenuItem & { id: Feature })[] = [
 /** What is switched on is in the menu. */
 export const menuOf = (on: Features): MenuItem[] => MENU.filter(({ id }) => on[id]);
 
+export const COMING_MAX = 10;
+
 /** What the glasses need to draw the info bar by themselves. */
 export interface InfoBarData {
   hours24: boolean;
@@ -151,9 +160,10 @@ export interface InfoBarData {
   offset_min: number; // from UTC to the wearer's time, right now
   questions: number; // open ones a further press can bring up
   cards: number; // held for the next look
+  coming: { id: string; title: string }[]; // the first COMING_MAX of them, in the order that Next brings them
   battery: number | null; // as last reported; the glasses use their own reading
   talk: boolean; // speaking is possible, see canTalk
-  menu: MenuItem[]; // none = no wheel
+  menu: MenuItem[]; // none = no Options page
   clock: boolean; // it may light up by itself
 }
 
@@ -240,9 +250,9 @@ export function sayHint(on: Features): string {
   return on.agents ? `Say "${WAKE_WORD}" first${words && `, or ${words}`}` : `Say ${words}`;
 }
 
-/** What comes back with a reply to a web answer, so that "and tomorrow?" makes sense. */
+/** What the next question to the web may be about, so that "and tomorrow?" makes sense. */
 export interface SearchContext {
-  asked: string;
+  asked: string; // as it was looked up: it makes sense without what came before
   answered: string;
 }
 
@@ -380,12 +390,14 @@ export function fit(text: string, count: number, max = TEXT_W): string[] {
 export interface Bar {
   time: string;
   battery: string; // percent, next to its picture
-  waiting: string; // how many, next to an envelope
+  now: string; // the title of what is lit
+  next: string; // of what Next brings
+  more: number; // how many wait after that, as envelopes
 }
 
 /** The info bar in words, for those who can't see the pictures. */
-export const inWords = ({ time, battery, waiting }: Bar): string =>
-  [time, battery && `battery ${battery}%`, waiting && `${waiting} waiting`].filter(Boolean).join(", ");
+export const inWords = ({ time, battery, now, next, more }: Bar): string =>
+  [time, battery && `battery ${battery}%`, now, next && `next ${next}`, more && `${more} more`].filter(Boolean).join(", ");
 
 /** The time on the wearer's clock, for their time in seconds. */
 function clock({ hours24 }: Pick<TimeStyle, "hours24">, local: number): string {
@@ -394,11 +406,8 @@ function clock({ hours24 }: Pick<TimeStyle, "hours24">, local: number): string {
   return `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-/** Nothing waiting shows nothing. */
-export function barParts({ hours24, utc, offset_min, questions, cards, battery }: InfoBarData): Bar {
-  const n = questions + cards;
-  return { time: clock({ hours24 }, utc + offset_min * 60), battery: battery === null ? "" : `${battery}`, waiting: n > 9 ? "9+" : n ? `${n}` : "" };
-}
+export const barParts = ({ hours24, utc, offset_min, battery }: InfoBarData): Pick<Bar, "time" | "battery"> =>
+  ({ time: clock({ hours24 }, utc + offset_min * 60), battery: battery === null ? "" : `${battery}` });
 
 /** Minutes to add to UTC in this time zone at this moment, summer time included. */
 export function offsetMinutes(timeZone: string, at: Date): number {

@@ -1,20 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, 4 waiting / Build 42 passed all 318 tests. It changes the / log and the billing page, and takes about 2 / minutes. Ship it? / &gt; Ship it / Wait / Ask later / Next card" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, deploy-agent, next When is high water?, 2 more / Build 42 passed all 318 tests. It changes the / log and the billing page, and takes about 2 / minutes. Ship it? / &gt; Ship it / Wait / Ask later / Next card" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
 <path fill="#000" d="M0 0h576v288H0z">
 </path>
-<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(535 3) scale(0.8333333333333334)">
+<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(60 3) scale(0.8333333333333334)">
 </path>
-<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(473 3) scale(0.8333333333333334)">
+<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(522 3) scale(0.8333333333333334)">
 </path>
-<text x="4" y="20" textLength="45" fill="#35b85a">21:41</text>
-<text x="559" y="20" textLength="13" fill="#35b85a">4</text>
-<text x="497" y="20" textLength="24" fill="#35b85a">85</text>
-<text x="4" y="56" textLength="403" fill="#5dff88">Build 42 passed all 318 tests. It changes the</text>
-<text x="4" y="83" textLength="381" fill="#5dff88">log and the billing page, and takes about 2</text>
-<text x="4" y="110" textLength="150" fill="#5dff88">minutes. Ship it?</text>
+<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(547 3) scale(0.8333333333333334)">
+</path>
+<text x="4" y="20" textLength="104" xml:space="preserve" fill="#35b85a">21:41       85</text>
+<text x="331" y="20" textLength="183" xml:space="preserve" fill="#35b85a">When is high water?</text>
+<text x="124" y="20" textLength="123" xml:space="preserve" fill="#5dff88">deploy-agent</text>
+<text x="4" y="56" textLength="403" xml:space="preserve" fill="#5dff88">Build 42 passed all 318 tests. It changes the</text>
+<text x="4" y="83" textLength="381" xml:space="preserve" fill="#5dff88">log and the billing page, and takes about 2</text>
+<text x="4" y="110" textLength="150" xml:space="preserve" fill="#5dff88">minutes. Ship it?</text>
 <rect x="435" y="34" width="136" height="31" rx="6" stroke="#5dff88">
 </rect>
-<text x="444" y="56" textLength="55" fill="#5dff88">Ship it</text>
-<text x="444" y="92" textLength="40" fill="#35b85a">Wait</text>
-<text x="444" y="128" textLength="83" fill="#35b85a">Ask later</text>
-<text x="444" y="164" textLength="90" fill="#35b85a">Next card</text>
+<text x="444" y="56" textLength="55" xml:space="preserve" fill="#5dff88">Ship it</text>
+<text x="444" y="92" textLength="40" xml:space="preserve" fill="#35b85a">Wait</text>
+<text x="444" y="128" textLength="83" xml:space="preserve" fill="#35b85a">Ask later</text>
+<text x="444" y="164" textLength="90" xml:space="preserve" fill="#35b85a">Next card</text>
 </svg>

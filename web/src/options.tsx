@@ -13,12 +13,12 @@ const ABOUT: Record<Feature, string> = {
   agents: "Agents can send cards, ask you and hear you",
 };
 
-/** What the glasses can do, each with its switch. They work at once. */
-export function Switches({ api, server }: { api: Api; server: ServerState }) {
+/** The page with a switch for everything the glasses can do. They work at once. */
+export function Options({ api, server }: { api: Api; server: ServerState }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const features = server.status?.features;
-  if (!features) return null;
+  if (!features) return <p className="empty">{server.error ? "The server did not say what is on." : "Loading."}</p>;
 
   async function flip(feature: Feature, on: boolean) {
     setBusy(true);
@@ -33,14 +33,15 @@ export function Switches({ api, server }: { api: Api; server: ServerState }) {
   }
 
   return (
-    <section className="switches" aria-labelledby="on-the-glasses">
-      <h2 id="on-the-glasses">On the glasses</h2>
+    <div className="switches">
       {(Object.keys(FEATURE_NAMES) as Feature[]).map((feature) => (
-        <button key={feature} role="switch" aria-checked={features[feature]} aria-label={FEATURE_NAMES[feature]} title={ABOUT[feature]} disabled={busy} onClick={() => void flip(feature, !features[feature])}>
-          {FEATURE_NAMES[feature]} <span>{features[feature] ? "On" : "Off"}</span>
+        <button key={feature} role="switch" aria-checked={features[feature]} aria-label={FEATURE_NAMES[feature]} aria-describedby={`about-${feature}`} disabled={busy} onClick={() => void flip(feature, !features[feature])}>
+          <strong>{FEATURE_NAMES[feature]}</strong>
+          <small id={`about-${feature}`}>{ABOUT[feature]}</small>
+          <span>{features[feature] ? "On" : "Off"}</span>
         </button>
       ))}
       {problem && <p role="alert" className="problem">{problem}</p>}
-    </section>
+    </div>
   );
 }

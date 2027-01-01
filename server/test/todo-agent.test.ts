@@ -103,7 +103,7 @@ test("from a word on the glasses to the changed list, without the key in any rep
   const t = await withList(reply({ say: "Added tea", add: ["Tea"], done: [1] }), "Milk", "Eggs");
   for (let i = 0; i < 2; i++) assert.deepEqual((await t.tell("Helm, add tea, this is done", { event_id: "e" })).body, { applied: i === 0 }, "a retry");
   const card = (await t.lit())!;
-  assert.deepEqual([card.pages, card.side[0]], [["Added tea"], "To-do list"]);
+  assert.deepEqual([card.pages, card.title], [["Added tea"], "To-do list"]);
   assert.deepEqual(t.web.requests, [{ said: "add tea, this is done", list: ["1. Milk", "2. Eggs"], at: [1, 2] }]);
   assert.deepEqual(await t.texts(), ["Eggs", "Tea"]);
   const kept = await t.read(card.id!);

@@ -1,6 +1,6 @@
 // A small stand-in for the server, which keeps everything in memory. For tests only.
 import {
-  FEATURES, TIME_STYLE, TOKENS_A_DAY, afterWakeWord, canTalk, isQuestion, menuOf, offsetMinutes, sayHint, toScreen, todoPages, wrap,
+  FEATURES, TIME_STYLE, TOKENS_A_DAY, afterWakeWord, canTalk, isQuestion, menuOf, offsetMinutes, sayHint, titleOf, toScreen, todoPages, wrap,
   type Card, type DeepSeekUse, type DeviceEvent, type EventReply, type Feature, type Features, type InfoBarData, type LogEntry, type RemotePress, type ScreenCard, type TimeStyle, type Todo,
 } from "../../shared/contract.ts";
 
@@ -112,11 +112,12 @@ export class MockServer {
         return this.#glance(body.seen as string[]);
       case "POST /v1/device/info-bar": {
         this.style = body as TimeStyle;
-        const waiting = this.cards.filter((c) => c.status === "held" || (isQuestion(c) && c.status === "delivered"));
-        const questions = waiting.filter(isQuestion).length;
+        const waits = this.cards.filter((c) => c.status === "held" || (isQuestion(c) && c.status === "delivered"));
+        const questions = waits.filter(isQuestion).reverse();
+        const cards = waits.filter((c) => !isQuestion(c));
         return json({
           hours24: this.style.hours24, utc: Math.floor(Date.now() / 1000), offset_min: offsetMinutes(this.style.timezone, new Date()), clock: this.features.clock,
-          questions, cards: waiting.length - questions, battery: this.device.battery, talk: canTalk(this.features), menu: menuOf(this.features),
+          questions: questions.length, cards: cards.length, coming: [...questions, ...cards].map((c) => ({ id: c.id, title: titleOf(c) })), battery: this.device.battery, talk: canTalk(this.features), menu: menuOf(this.features),
         } satisfies InfoBarData);
       }
       case "PUT /v1/features": {
@@ -179,7 +180,7 @@ export class MockServer {
       this.write(what, { card, note: what === "said" ? (called ?? words) : words });
       return json({ applied: true, ...(shown && { card: shown }) } satisfies EventReply);
     };
-    const note = (why: string) => reply("unheard", { id: null, pages: [wrap(why).join("\n")], side: [], options: [], confirm: false, loops: false });
+    const note = (why: string) => reply("unheard", { id: null, title: "", pages: [wrap(why).join("\n")], side: [], options: [], confirm: false, loops: false });
     if (module === "search" || card?.source === "Web search" || (search && !card && !called && !module && !/^(today|to-?do)/i.test(words))) {
       if (!search) return note("The web search is off");
       const sent = reply(card ? "said" : "searched");

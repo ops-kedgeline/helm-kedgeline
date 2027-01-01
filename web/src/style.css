@@ -82,14 +82,14 @@ nav a[aria-current] { border-color: var(--ink); font-weight: 650; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 footer button.quiet { padding-inline: 0; font-size: 14px; }
 
-/* What the glasses can do. A filled circle is on */
-.switches { padding-block: 12px; margin: 0; }
-.switches h2 { padding-left: 13px; font: italic 17px/1.2 var(--display); color: var(--soft); }
-.switches button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 38px; padding: 4px 8px 4px 13px; border: 0; }
-.switches button:hover:not(:disabled) { box-shadow: none; text-decoration: underline; text-underline-offset: 4px; }
+/* The Options page. A filled circle is on */
+.switches button { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 1px 14px; width: 100%; padding: 10px 2px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); }
+.switches button:hover:not(:disabled) { box-shadow: none; }
+.switches button:hover:not(:disabled) strong { text-decoration: underline; text-underline-offset: 4px; }
 .switches button:disabled { opacity: 1; }
-.switches button[aria-checked="false"] { color: var(--soft); }
-.switches span { display: flex; align-items: center; gap: 8px; width: 48px; font-size: 14px; color: var(--soft); }
+.switches strong { font-weight: 650; }
+.switches small { grid-row: 2; font-size: 15px; color: var(--soft); }
+.switches span { grid-area: 1 / 2 / span 2; display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .switches span::before { content: ""; width: 13px; height: 13px; border: 2px solid var(--edge); border-radius: 50%; }
 .switches [aria-checked="true"] span::before { background: var(--sea); border-color: var(--sea); }
 
@@ -227,7 +227,6 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .phone.at-menu .cover { visibility: visible; clip-path: circle(150% at var(--from)); }
 .phone .masthead .wheel { display: none; }
 .phone nav a { padding-block: 11px; font-size: 18px; }
-.phone .switches button { min-height: 44px; font-size: 18px; }
 .phone footer button.quiet { min-height: 44px; }
 
 /* On its side the display fills the width, next to one narrow column with the buttons and the wheel. The camera takes
@@ -251,10 +250,8 @@ summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: point
 .sideways.with-page .glasses > p, .sideways.with-page .glasses .say { right: 50%; }
 .sideways .page { min-height: 100dvh; margin: 0 var(--column) 0 50%; padding-bottom: 28px; }
 .sideways .cover { --from: calc(100% - 38px) calc(100% - 38px); grid-template-columns: minmax(0, 220px) minmax(0, 300px); gap: 0 44px; padding: 14px var(--column) 14px var(--camera); }
-.sideways .masthead { margin-bottom: 8px; }
-.sideways .switches { grid-area: 1 / 2 / span 3; }
+.sideways .masthead { grid-row: span 2; align-self: center; margin: 0; }
 .sideways footer { border: 0; padding: 0; }
-.sideways .switches button { min-height: 42px; }
 .turned-right { --camera: env(safe-area-inset-right); }
 .turned-right .deck { inset: 0 var(--camera) var(--strip) var(--column); }
 .turned-right .controls { inset: 0 auto auto 0; padding-inline: 10px 6px; }

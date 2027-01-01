@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, 4 waiting / Storm warning for tonight. The harbour / master asks every crew to take the sails / down before eight, double the mooring lines / and tie up all loose rope on deck. High water / is at 23:40. / harbour / 21:32 / 1/4" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, harbour, next github, 2 more / Storm warning for tonight. The harbour / master asks every crew to take the sails / down before eight, double the mooring lines / and tie up all loose rope on deck. High water / is at 23:40. / 21:32" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
 <path fill="#000" d="M0 0h576v288H0z">
 </path>
-<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(535 3) scale(0.8333333333333334)">
+<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(60 3) scale(0.8333333333333334)">
 </path>
-<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(473 3) scale(0.8333333333333334)">
+<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(522 3) scale(0.8333333333333334)">
 </path>
-<text x="4" y="20" textLength="45" fill="#35b85a">21:41</text>
-<text x="559" y="20" textLength="13" fill="#35b85a">4</text>
-<text x="497" y="20" textLength="24" fill="#35b85a">85</text>
-<text x="4" y="56" textLength="358" fill="#5dff88">Storm warning for tonight. The harbour</text>
-<text x="4" y="83" textLength="377" fill="#5dff88">master asks every crew to take the sails</text>
-<text x="4" y="110" textLength="394" fill="#5dff88">down before eight, double the mooring lines</text>
-<text x="4" y="137" textLength="397" fill="#5dff88">and tie up all loose rope on deck. High water</text>
-<text x="4" y="164" textLength="103" fill="#5dff88">is at 23:40.</text>
-<text x="444" y="56" textLength="73" fill="#5dff88">harbour</text>
-<text x="444" y="83" textLength="48" fill="#35b85a">21:32</text>
-<text x="444" y="110" textLength="29" fill="#35b85a">1/4</text>
+<path d="M2 5h20v14H2zM2 6l10 8 10-8" stroke="#35b85a" transform="translate(547 3) scale(0.8333333333333334)">
+</path>
+<text x="4" y="20" textLength="104" xml:space="preserve" fill="#35b85a">21:41       85</text>
+<text x="457" y="20" textLength="57" xml:space="preserve" fill="#35b85a">github</text>
+<text x="124" y="20" textLength="73" xml:space="preserve" fill="#5dff88">harbour</text>
+<text x="4" y="56" textLength="358" xml:space="preserve" fill="#5dff88">Storm warning for tonight. The harbour</text>
+<text x="4" y="83" textLength="377" xml:space="preserve" fill="#5dff88">master asks every crew to take the sails</text>
+<text x="4" y="110" textLength="394" xml:space="preserve" fill="#5dff88">down before eight, double the mooring lines</text>
+<text x="4" y="137" textLength="397" xml:space="preserve" fill="#5dff88">and tie up all loose rope on deck. High water</text>
+<text x="4" y="164" textLength="103" xml:space="preserve" fill="#5dff88">is at 23:40.</text>
+<text x="444" y="56" textLength="48" xml:space="preserve" fill="#35b85a">21:32</text>
 </svg>

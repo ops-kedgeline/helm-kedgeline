@@ -26,7 +26,7 @@ test("a module publishes, gets the response with its context, and can answer wit
     if (reaction.option) return { source: "Timer", text: `Set: ${reaction.option}` };
   });
   const { card } = await screen.publish("agents", { source: "Timer", text: "Tea is ready", options: ["OK", "Again"], context: { minutes: 5 } });
-  assert.deepEqual(await next(), { id: card.id, pages: ["Tea is ready"], side: ["Timer", "12:00"], options: ["OK", "Again"], confirm: false, loops: false });
+  assert.deepEqual(await next(), { id: card.id, title: "Timer", pages: ["Tea is ready"], side: ["12:00"], options: ["OK", "Again"], confirm: false, loops: false });
   const reply = await screen.event({ event_id: "1", type: "answer", card_id: card.id, option: 1 });
   assert.deepEqual([reply.applied, reply.card?.pages, reply.card?.options], [true, ["Set: Again"], []]);
   assert.deepEqual([got[0].option, got[0].text, got[0].card.context], ["Again", null, { minutes: 5 }]);
@@ -71,9 +71,9 @@ test("a card says when it came on the wearer's clock", async () => {
   const t = await setup();
   await t.device("POST", "/v1/device/info-bar", { hours24: false, timezone: "America/New_York" });
   await t.card({ source: "github" });
-  assert.deepEqual((await t.glance())!.side, ["github", "7:00"]);
+  assert.deepEqual((await t.glance())!.side, ["7:00"]);
   await t.card({ source: "github", urgency: "high" });
-  assert.deepEqual((await t.next())!.side, ["github", "7:00"]);
+  assert.deepEqual((await t.next())!.side, ["7:00"]);
 });
 
 test("what an agent keeps with a card comes back as it was", async () => {

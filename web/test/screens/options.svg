@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" role="img" aria-label="Glasses show: 21:41, battery 85%, Options / Web search / To-do list / Calendar / Agents / choose = open" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="none" stroke-width="2">
+<path fill="#000" d="M0 0h576v288H0z">
+</path>
+<path d="M2 6h16v12H2zM18 10h4v4h-4M6 10h7v4H6z" stroke="#35b85a" transform="translate(60 3) scale(0.8333333333333334)">
+</path>
+<text x="4" y="20" textLength="104" xml:space="preserve" fill="#35b85a">21:41       85</text>
+<text x="124" y="20" textLength="68" xml:space="preserve" fill="#5dff88">Options</text>
+<text x="4" y="56" textLength="107" xml:space="preserve" fill="#35b85a">Web search</text>
+<text x="4" y="83" textLength="87" xml:space="preserve" fill="#35b85a">To-do list</text>
+<text x="4" y="110" textLength="81" xml:space="preserve" fill="#35b85a">Calendar</text>
+<text x="4" y="137" textLength="66" xml:space="preserve" fill="#35b85a">Agents</text>
+<text x="444" y="56" textLength="130" xml:space="preserve" fill="#35b85a">choose = open</text>
+</svg>

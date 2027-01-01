@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CARD_LINES, FEATURES, type Features, type RemotePress, type ScreenCard, WORDS_MAX, canTalk, isQuestion, toAscii, wrap } from "../../shared/contract.ts";
 import { type Api, reason } from "./api.ts";
 import { Preview } from "./preview.tsx";
-import { type Button, DARK, arrived, type Look, type Report, type Screen, type Step, barOn, keep, light, open, pageOn, past, press, rest, remote, secondsLit, shown, timeUp, untilHalfHour } from "./rules.ts";
+import { type Button, DARK, arrived, type Look, type Report, type Screen, type Step, barOn, keeps, light, open, pageOn, past, press, rest, remote, secondsLit, shown, timeUp, untilHalfHour } from "./rules.ts";
 
 const WAIT_S = 10;
 const RETRY_MS = 5_000;
@@ -27,7 +27,7 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
   const [hidden, setHidden] = useState(document.hidden);
   const used = useRef(0); // when the wearer last pressed something
   const gone = useRef<{ screen: Screen; at: number }>({ screen: DARK, at: 0 }); // the last screen whose time was up
-  const last = useRef<ScreenCard | null>(null); // the last card, which an empty look shows again
+  const last = useRef<ScreenCard | null>(null); // the last card worth showing again
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
 
   const show = useCallback(async (card: ScreenCard, look?: Look) => {
     if (card.id && (!look || isQuestion(card))) await send({ type: "delivered", card_id: card.id }); // else the server knows
-    last.current = keep(card) ?? last.current;
+    if (keeps(card)) last.current = card;
     setSaid("");
     // The info bar comes with whatever lights up. Without it the card is still shown
     const bar = look ? null : await api.infoBar().catch(() => null);
@@ -96,10 +96,10 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
     return () => clearTimeout(timer);
   }, [dark, clock, strike]);
 
-  const take = useCallback(async ({ screen: next, report, look, glance, last: again, said: spoken, open: chosen }: Step, text = "") => {
+  const take = useCallback(async ({ screen: next, report, look, glance, said: spoken, open: chosen }: Step, text = "") => {
     /** The bar with what waits now, unless the wearer went on meanwhile. */
     const lightBar = async (seen: string[]) => {
-      const lit = open(await api.infoBar(), seen);
+      const lit = open(await api.infoBar(), seen, last.current);
       setScreen((now) => ((now.on === "talk" || now.on === "wait") && lit.look.infoBar.talk ? { ...now, look: lit.look } : now === next ? lit : now));
     };
     setScreen(next);
@@ -113,7 +113,7 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
         const [{ card }] = await Promise.all([send(event), look && lightBar(look).catch(() => undefined)]); // without the bar, the answer still counts
         if (spoken) setWords("");
         if (card) {
-          last.current = keep(card) ?? last.current;
+          if (keeps(card)) last.current = card;
           return setScreen((now) => (now.on === "wait" ? light(card, shown(now.look, card)) : now)); // else the wearer went on
         }
         setSaid("Sent. An answer lights up by itself.");
@@ -129,9 +129,6 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
         if (found) return await show(found, glance);
         return await lightBar([]);
       }
-      if (!again) return;
-      setSaid(last.current ? "Nothing new, so the last card is shown again." : "Nothing is waiting.");
-      if (last.current) setScreen(light(last.current, again));
     } catch (caught) {
       setProblem(`That did not reach the server. ${reason(caught)}`);
     }
@@ -143,7 +140,7 @@ export function Glasses({ api, features = FEATURES, sideways, onDone, onLost }: 
     const timer = setTimeout(() => {
       gone.current = { screen, at: Date.now() };
       // Typed words wait for Send
-      void take(screen.on === "talk" && words.trim() ? rest(screen.look, idle()) : timeUp(screen, idle()));
+      void take(screen.on === "talk" && words.trim() ? { screen: DARK } : timeUp(screen));
     }, secondsLit(screen, idle()) * 1000);
     return () => clearTimeout(timer);
   }, [screen, take, words]);
