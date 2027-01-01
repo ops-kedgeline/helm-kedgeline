@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Card, LogEntry } from "../../shared/contract.ts";
 import { mergeLog, updateLog } from "../src/log-state.ts";
-import { ago, clockTime, day, expiry, gateReason, isOpen, logLine, outcome, span, statusLabel } from "../src/format.ts";
+import { ago, clockTime, day, expiry, gateReason, isOpen, logLine, outcome, span } from "../src/format.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -9,7 +9,7 @@ const NOW = Date.parse("2026-01-15T12:00:00Z");
 const at = (ms: number) => new Date(NOW + ms).toISOString();
 const card = (fields: Partial<Card>): Card => ({
   id: "1", module: "agents", pages: null, context: null, text: "Hi", body: null, source: "test", urgency: "normal", options: [], confirm: false, status: "held",
-  gate_reason: "held: no rule matched", answer: null, answered_via: null, repeats: 0, created_at: at(0), delivered_at: null,
+  gate_reason: "held: not urgent", answer: null, answered_via: null, repeats: 0, created_at: at(0), delivered_at: null,
   answered_at: null, expires_at: null, ...fields,
 });
 
@@ -36,9 +36,9 @@ it("knows what is still open", () => {
 });
 
 it("leaves out what the status already says", () => {
-  expect(gateReason(card({}))).toBe("no rule matched");
-  expect(gateReason(card({ status: "delivered", gate_reason: "now: rule 2" }))).toBe("rule 2");
-  expect(gateReason(card({ status: "expired" }))).toBe("held: no rule matched");
+  expect(gateReason(card({}))).toBe("not urgent");
+  expect(gateReason(card({ status: "delivered", gate_reason: "now: urgent" }))).toBe("urgent");
+  expect(gateReason(card({ status: "expired" }))).toBe("held: not urgent");
   expect(gateReason(card({ gate_reason: "held" }))).toBe("held");
 });
 
@@ -50,10 +50,9 @@ it("says how each question ended", () => {
   expect(ended({ status: "answered", answer: 7, answered_via: "web" })).toBe("You answered: unknown");
   expect(ended({ status: "expired" })).toBe("Expired without an answer");
   expect(ended({ status: "dismissed" })).toBe("Dismissed without an answer");
-  expect(ended({ status: "dropped" })).toBe(statusLabel(card({ status: "dropped" })));
 });
 
-const entry = (what: LogEntry["what"], fields: Partial<LogEntry> = {}): LogEntry => ({ id: "1", at: at(0), what, note: null, drill: false, card: null, photo_id: null, ...fields });
+const entry = (what: LogEntry["what"], fields: Partial<LogEntry> = {}): LogEntry => ({ id: "1", at: at(0), what, note: null, card: null, ...fields });
 
 it("writes every kind of log line in plain words", () => {
   const info = card({ source: "ci" });
@@ -63,8 +62,7 @@ it("writes every kind of log line in plain words", () => {
     return [words, said && `“${said}”`, remark && `(${remark})`].filter(Boolean).join(" ");
   };
   expect(line("arrived", { card: info, note: "held: quiet hours" })).toBe("ci sent “Hi” (Held: quiet hours)");
-  expect(line("arrived", { card: info, note: "dropped: rule 1" })).toBe("ci sent “Hi” (Dropped: rule 1)");
-  expect(line("arrived", { card: info, note: "now: rule 2" })).toBe("ci sent “Hi” (Sent to the glasses: rule 2)");
+  expect(line("arrived", { card: info, note: "now: urgent" })).toBe("ci sent “Hi” (Sent to the glasses: urgent)");
   expect(line("arrived", { card: ask, note: "now: a question" })).toBe("bot asked “Ship it?” (Sent to the glasses)");
   expect(line("arrived", { note: "odd" })).toBe("Someone sent (odd)");
   expect(line("repeated", { card: info })).toBe("ci sent again “Hi”");
@@ -91,9 +89,8 @@ it("writes every kind of log line in plain words", () => {
   expect(line("photo")).toBe("You sent a photo.");
   expect(line("gate")).toBe("You changed what may light up.");
   expect(line("info-bar")).toBe("You changed how the glasses work.");
-  expect(line("feature", { note: "webhooks off" })).toBe("You switched Webhooks off.");
-  expect(line("feature", { note: "todo on" })).toBe("You switched To-do list on.");
-  expect(line("feature", { note: "helper off" })).toBe("You switched Helm's own agent off.");
+  expect(line("feature", { note: "webhooks off" })).toBe("You switched webhooks off.");
+  expect(line("feature", { note: "todo on" })).toBe("You switched To-dos on.");
   expect(line("feature", { note: "sextant on" })).toBe("You switched sextant on."); // removed since
   expect(line("backup")).toBe("The backup copy could not be made. (It is tried again every hour)");
   expect(line("on")).toBe("The server came on.");

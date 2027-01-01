@@ -1,24 +1,35 @@
-// The to-do list. It opens on "todo", and what is said about it goes to an agent together with the list.
+// The to-do list. It opens on "todo", and what the wearer says about it changes it.
 import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { type Todo, type TodoContext, TODOS_MAX, todoPages } from "../../../shared/contract.ts";
+import { TOKENS_A_DAY, type Todo, TODOS_MAX, todoPages } from "../../../shared/contract.ts";
 import type { Sql } from "../db.ts";
-import type { TodoChange } from "../input.ts";
+import { nameOf, whyOf } from "../deepseek.ts";
+import { TodoChange, check } from "../input.ts";
 import { writeLog } from "../log.ts";
-import type { Responses } from "../responses.ts";
+import type { Screen } from "../screen.ts";
+import type { TodoAgent } from "../todo-agent.ts";
 import type { Turn, Turns } from "../turns.ts";
+import type { Usage } from "../usage.ts";
 import type { Draft, Module, Reaction } from "./module.ts";
+
+const SOURCE = "To-do list";
+type Item = Pick<Todo, "id" | "text">;
 
 export class TodoModule implements Module {
   readonly id = "todo";
   readonly opensOn = /^[^\p{L}\p{N}]*to[- ]?dos?(?![\p{L}\p{N}'-])/iu;
   #turns: Turns;
-  #responses: Responses;
+  #screen: Screen;
+  #usage: Usage;
+  #agent: TodoAgent | undefined;
+  #busy = Promise.resolve(); // one after the other, so that the limit holds
 
-  constructor(turns: Turns, responses: Responses) {
+  constructor({ turns, screen, usage, agent }: { turns: Turns; screen: Screen; usage: Usage; agent?: TodoAgent }) {
     this.#turns = turns;
-    this.#responses = responses;
+    this.#screen = screen;
+    this.#usage = usage;
+    this.#agent = agent;
   }
 
   /** The list, after this change. What is there already, or already gone, is skipped, so a retry is safe. */
@@ -42,15 +53,34 @@ export class TodoModule implements Module {
 
   async open({ sql }: Turn): Promise<Draft> {
     const pages = todoPages(await readTodos(sql));
-    return { source: "To-do list", text: "To-do list", pages: pages.map(({ text }) => text), context: pages.map(({ ids }) => ids) };
+    return { source: SOURCE, text: SOURCE, pages: pages.map(({ text }) => text), context: pages.map(({ ids }) => ids) };
   }
 
-  async respond(turn: Turn, { card, page, option, text }: Reaction): Promise<false | void> {
-    if (!turn.on.agents) return false;
-    const todos = turn.on.todo ? (await readTodos(turn.sql)).map(({ id, text }) => ({ id, text })) : [];
-    const shown = (card.context as string[][])[page] ?? [];
-    const context: TodoContext = { todos, on: todos.map(({ id }) => id).filter((id) => shown.includes(id)) };
-    await this.#responses.add(turn, { option, text, card, context, source: null });
+  async respond(turn: Turn, { card, page, text }: Reaction): Promise<Draft | false | void> {
+    if (!turn.on.todo) return false;
+    if (!this.#agent) return { source: SOURCE, text: "To change the list by voice, the server needs a DeepSeek key" };
+    if (!text) return;
+    const list = await readTodos(turn.sql);
+    const at = (card.context as string[][] | null)?.[page] ?? [];
+    // Not awaited: everything else would wait for DeepSeek
+    this.#busy = this.#busy.then(() => this.#change(text, list, at)).catch((error) => console.error(`To-do list could not show a card: ${nameOf(error)}`));
+  }
+
+  async #change(said: string, list: Item[], at: string[]): Promise<void> {
+    const text = await this.#obey(said, list, at).catch((error: unknown) => {
+      const why = whyOf(error);
+      console.error(`To-do list could not be changed: ${why || nameOf(error)}`);
+      return `The to-do list could not be changed${why && `: ${why}`}`;
+    });
+    await this.#screen.publish("todo", { source: SOURCE, text, urgency: "high", asked_for: true });
+  }
+
+  /** What to say about it. */
+  async #obey(said: string, list: Item[], at: string[]): Promise<string> {
+    if ((await this.#usage.used()).today.tokens >= TOKENS_A_DAY) return "Changes by voice are done for today";
+    const { say, add, remove } = await this.#agent!(said, list, at);
+    if (add.length + remove.length) await this.todos(check(TodoChange, { add, remove }, 422));
+    return say;
   }
 }
 

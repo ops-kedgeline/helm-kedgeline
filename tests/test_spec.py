@@ -64,7 +64,7 @@ def test_agent_tools():
 
 @notes
 def test_numbers_on_the_glasses():
-    code = dict(re.findall(r"(?m)^export const ([A-Z_]+) = ([\d.]+);", read("web/src/practice.ts") + read("shared/contract.ts")))
+    code = dict(re.findall(r"(?m)^export const ([A-Z_]+) = ([\d.]+);", read("web/src/rules.ts") + read("shared/contract.ts")))
     rows = re.findall(r"(?m)^\| `(\w+)` \| ([\d.]+) \|", section("Numbers"))
     assert len(rows) >= 6
     assert {name: code.get(name) for name, _ in rows} == dict(rows)
@@ -75,7 +75,6 @@ def test_settings():
     code = "".join(read(f"server/src/{name}.ts") for name in ("config", "index"))
     used = set(re.findall(r"\benv\.([A-Z_]+)", code))
     used |= set(re.findall(r"\b(HELM_[A-Z_]+)\b", read("mcp/src/stdio.ts")))
-    used |= set(re.findall(r'(?:\benv\.|need\(")([A-Z_]+)', read("agents/src/model.ts")))
     used |= set(re.findall(r"\benv\.([A-Z_]+)", "".join(read(f"web/{name}.ts") for name in ("api/login", "api/power", "api/billing", "lib/access"))))
     assert first_column("Settings") == used
 

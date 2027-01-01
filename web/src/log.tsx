@@ -1,22 +1,13 @@
 import { useRef, useState } from "react";
 import { type Card, type LogEntry, isQuestion } from "../../shared/contract.ts";
-import { type Api, reason } from "./api.ts";
-import { ago, clockTime, day, expiry, fullTime, gateReason, isOpen, logLine, outcome, statusLabel } from "./format.ts";
-import { PhotoView } from "./photo-view.tsx";
-import type { Filter, Note, ServerState } from "./server-state.ts";
+import { reason } from "./api.ts";
+import { ago, clockTime, day, expiry, fullTime, gateReason, isOpen, logLine, outcome } from "./format.ts";
+import type { Note, ServerState } from "./server-state.ts";
 
-const FILTERS: [Filter, string][] = [["all", "Everything"], ["held", "Held"], ["dropped", "Dropped"]];
-const EMPTY: Record<Filter, string> = {
-  all: "Nothing is written yet. To see how it works, send something from the Simulator.",
-  held: "Nothing is held.",
-  dropped: "Nothing has been dropped.",
-};
-
-export function Log({ api, server, now }: { api: Api; server: ServerState; now: number }) {
-  const { questions, recent, log, filter, notes } = server;
+export function Log({ server, now }: { server: ServerState; now: number }) {
+  const { questions, log, notes } = server;
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreProblem, setMoreProblem] = useState("");
-  const loading = <p className="empty">{server.error ? "Not loaded." : "Loading the log."}</p>;
 
   async function more() {
     setLoadingMore(true);
@@ -54,27 +45,10 @@ export function Log({ api, server, now }: { api: Api; server: ServerState; now: 
       <section aria-labelledby="entries">
         <div className="section-head">
           <h2 id="entries">Entries</h2>
-          <div className="segments" role="group" aria-label="Filter the log">
-            {FILTERS.map(([value, label]) => (
-              <button key={value} aria-pressed={filter === value} onClick={() => server.setFilter(value)}>{label}</button>
-            ))}
-          </div>
         </div>
-        {filter === "all" ? (
-          log === null ? loading
-          : log.length === 0 ? <p className="empty">{EMPTY.all}</p>
-          : <Entries entries={log} api={api} server={server} />
-        ) : (
-          recent === null ? loading
-          : recent.length === 0 ? <p className="empty">{EMPTY[filter]}</p>
-          : <ul className="list">
-              {recent.map((card) => (
-                <li key={card.id}>
-                  <Row card={card} note={notes[card.id]} now={now} onDismiss={() => void server.dismiss(card)} />
-                </li>
-              ))}
-            </ul>
-        )}
+        {log === null ? <p className="empty">{server.error ? "Not loaded." : "Loading the log."}</p>
+          : log.length === 0 ? <p className="empty">Nothing is written yet.</p>
+          : <Entries entries={log} server={server} />}
         {server.hasMore && (
           <button className="more" onClick={() => void more()} disabled={loadingMore}>{loadingMore ? "Loading" : "Load older entries"}</button>
         )}
@@ -85,7 +59,7 @@ export function Log({ api, server, now }: { api: Api; server: ServerState; now: 
 }
 
 /** The log itself, newest first, with a heading for each day. */
-export function Entries({ entries, api, server }: { entries: LogEntry[]; api: Api; server: ServerState }) {
+export function Entries({ entries, server }: { entries: LogEntry[]; server: ServerState }) {
   const days: { name: string; entries: LogEntry[] }[] = [];
   for (const entry of entries) {
     const name = day(entry.at);
@@ -96,15 +70,14 @@ export function Entries({ entries, api, server }: { entries: LogEntry[]; api: Ap
     <div key={name} className="day">
       <h3>{name}</h3>
       <ol>
-        {entries.map((entry) => <li key={entry.id}><Entry entry={entry} api={api} server={server} /></li>)}
+        {entries.map((entry) => <li key={entry.id}><Entry entry={entry} server={server} /></li>)}
       </ol>
     </div>
   ));
 }
 
-function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: ServerState }) {
-  const [open, setOpen] = useState(false);
-  const { card, photo_id } = entry;
+function Entry({ entry, server }: { entry: LogEntry; server: ServerState }) {
+  const { card } = entry;
   const { words, said, remark } = logLine(entry);
   const problem = card && entry.what === "arrived" && !isQuestion(card) ? server.notes[card.id]?.problem : undefined;
   return (
@@ -113,19 +86,12 @@ function Entry({ entry, api, server }: { entry: LogEntry; api: Api; server: Serv
       <div>
         <p>
           {words}{said && <> <span className="quoted" dir="auto">{said}</span></>}
-          {entry.drill && <> <span className="drill">simulated</span></>}
         </p>
         {remark && <p className="remark">{remark}</p>}
         {card && entry.what === "arrived" && !isQuestion(card) && isOpen(card) && (
           <button className="quiet" onClick={() => void server.dismiss(card)} aria-label={`Dismiss ${card.text}`}>Dismiss</button>
         )}
         {card?.body && <FullText body={card.body} />}
-        {photo_id && (
-          <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-            <summary>See the photo</summary>
-            {open && <PhotoView api={api} id={photo_id} onDeleted={() => void server.refresh()} />}
-          </details>
-        )}
         {problem && <p role="alert" className="problem">{problem}</p>}
       </div>
     </div>
@@ -198,22 +164,5 @@ function Question({ card, note, now, server }: { card: Card; note?: Note; now: n
       <p aria-live="polite" className="outcome">{!open && `${outcome(card)}${note?.sending ? " (sending)" : ""}`}</p>
       {note?.problem && <p role="alert" className="problem">{note.problem}</p>}
     </article>
-  );
-}
-
-function Row({ card, note, now, onDismiss }: { card: Card; note?: Note; now: number; onDismiss: () => void }) {
-  return (
-    <div className={card.status === "dropped" || card.status === "dismissed" || card.status === "expired" ? "row spent" : "row"}>
-      <p className="row-text" dir="auto">{card.text}</p>
-      <p className="row-status">
-        {card.status === "answered" ? outcome(card) : statusLabel(card)}
-        {!isQuestion(card) && isOpen(card) && (
-          <button className="quiet" onClick={onDismiss} aria-label={`Dismiss ${card.text}`}>Dismiss</button>
-        )}
-      </p>
-      <Facts card={card} now={now}><span>{gateReason(card)}</span></Facts>
-      {card.body && <FullText body={card.body} />}
-      {note?.problem && <p role="alert" className="problem">{note.problem}</p>}
-    </div>
   );
 }

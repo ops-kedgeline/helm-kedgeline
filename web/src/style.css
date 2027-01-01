@@ -42,7 +42,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, h3, p, ul, ol, figure, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 h1 { font: 400 34px/1.1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
 h2 { font: 400 22px/1.2 var(--display); }
@@ -50,14 +50,13 @@ h3 { font-size: 18px; font-weight: 550; }
 ::selection { background: color-mix(in srgb, var(--sea) 26%, transparent); }
 
 /* The open book. The cover has its own ink: gold on leather, in day and night */
-.book { display: grid; grid-template-columns: 216px minmax(0, 1fr); width: min(100%, 1180px); min-height: 100vh; margin-inline: auto; box-shadow: 0 0 60px rgb(0 0 0 / 0.7); }
-.cover, .home, .wheel-bar { --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); color: var(--ink); }
+.book { display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(100%, 1280px); min-height: 100vh; margin-inline: auto; box-shadow: 0 0 60px rgb(0 0 0 / 0.7); }
+.cover, .phone .deck, .wheel-bar { --ink: #e6d6b0; --soft: #b7a47d; --raised: transparent; --edge: #82693f; --line: #4d3a22; --bad: #e5937d; --sea: #93c2b9; --paper: var(--leather); color: var(--ink); }
 .cover { position: relative; padding: 30px 22px 26px; background: var(--leather); }
 .cover { outline: 2px dashed var(--line); outline-offset: -10px; }
 .cover > * { position: relative; }
-.page { position: relative; isolation: isolate; background: var(--paper); box-shadow: inset 0 0 90px var(--toning); }
-.page { padding: 34px clamp(20px, 4.5vw, 56px) 40px; }
-.page::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/grain.svg"); opacity: 0.08; pointer-events: none; }
+main { position: relative; isolation: isolate; background: var(--paper); box-shadow: inset 0 0 90px var(--toning); padding-inline: clamp(20px, 4vw, 52px); }
+main::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/grain.svg"); opacity: 0.08; pointer-events: none; }
 section { margin-bottom: 36px; }
 section > h2 { margin-bottom: 4px; }
 
@@ -66,10 +65,9 @@ h1:focus-visible { outline: none; }
 
 /* Pictures hold only the ink, so they print in the colour of the text. The ships are from
    Gleason's Pictorial Drawing-Room Companion, 1851, in the public domain, as in Brief */
-.wheel, .packet-ship, .rowing-boat { background: currentColor; mask: var(--cut) center / contain no-repeat; }
+.wheel, .packet-ship { background: currentColor; mask: var(--cut) center / contain no-repeat; }
 .wheel { --cut: url("/wheel.svg"); width: 76px; height: 76px; }
 .packet-ship { --cut: url("/engravings/packet-ship.webp"); aspect-ratio: 820 / 558; width: min(100%, 300px); margin-inline: auto; }
-.rowing-boat { --cut: url("/engravings/rowing-boat.webp"); aspect-ratio: 540 / 300; width: 220px; margin: 28px auto 4px; }
 
 /* Cover */
 .masthead { display: grid; justify-items: center; gap: 12px; margin-bottom: 22px; color: inherit; text-decoration: none; }
@@ -81,50 +79,41 @@ nav { display: grid; border-block: 1px solid var(--line); padding-block: 12px; }
 nav a { padding: 7px 10px; border-left: 3px solid transparent; color: var(--ink); text-decoration: none; }
 nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 nav a[aria-current] { border-color: var(--ink); font-weight: 650; }
-.power { display: grid; gap: 6px; justify-items: start; padding-block: 12px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.power button { min-height: 32px; padding-block: 3px; }
-footer { display: grid; justify-items: start; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
-footer span { overflow-wrap: anywhere; }
-footer button.quiet { margin-left: -8px; font-size: 14px; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+footer button.quiet { padding-inline: 0; font-size: 14px; }
 
-/* Page */
+/* What the glasses can do. A filled circle is on */
+.switches { padding-block: 12px; margin: 0; }
+.switches h2 { padding-left: 13px; font: italic 17px/1.2 var(--display); color: var(--soft); }
+.switches button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 38px; padding: 4px 8px 4px 13px; border: 0; }
+.switches button:hover:not(:disabled) { box-shadow: none; text-decoration: underline; text-underline-offset: 4px; }
+.switches button:disabled { opacity: 1; }
+.switches button[aria-checked="false"] { color: var(--soft); }
+.switches span { display: flex; align-items: center; gap: 8px; width: 48px; font-size: 14px; color: var(--soft); }
+.switches span::before { content: ""; width: 13px; height: 13px; border: 2px solid var(--edge); border-radius: 50%; }
+.switches [aria-checked="true"] span::before { background: var(--sea); border-color: var(--sea); }
+
+/* The sign-in page */
 .motto { margin: 4px 0 26px; font: italic 18px/1.35 var(--display); color: var(--soft); }
 
 /* Controls */
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--sea); border-color: var(--sea); box-shadow: none; }
-button.danger { border-color: var(--bad); color: var(--bad); }
 button.quiet { border-color: transparent; background: none; color: var(--soft); padding-inline: 8px; text-decoration: underline; text-underline-offset: 3px; }
 button.quiet:hover:not(:disabled) { color: var(--ink); border-color: transparent; box-shadow: none; }
-input:not([type="checkbox"], [type="radio"]), select, textarea { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); }
-textarea { display: block; resize: vertical; }
+input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 0; background: var(--raised); }
 ::placeholder { color: var(--soft); opacity: 1; }
-input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 .field { display: grid; gap: 4px; align-content: start; font-size: 14px; color: var(--soft); min-width: 0; }
 .field > * { font-size: 16px; color: var(--ink); }
-.short { max-width: 200px; }
-.short input { width: 100px; }
-.check { display: flex; gap: 8px; align-items: center; min-height: 36px; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-block: 8px 12px; }
-
-.segments { display: inline-flex; border: 1px solid var(--edge); border-radius: 0; }
-fieldset.segments { min-width: 0; display: flex; width: fit-content; }
-fieldset.segments:has(legend:not(.hidden)) { margin-top: 24px; position: relative; }
-fieldset.segments legend:not(.hidden) { position: absolute; bottom: calc(100% + 4px); left: -1px; padding: 0; font-size: 14px; color: var(--soft); }
-.segments button, .segments label { border: 0; background: none; min-height: 34px; padding: 5px 14px; color: var(--soft); cursor: pointer; }
-.segments button[aria-pressed="true"], .segments label:has(:checked) { background: var(--ink); color: var(--paper); }
-.segments input { position: absolute; opacity: 0; pointer-events: none; }
-.segments label:has(:focus-visible) { outline: 2px solid var(--sea); outline-offset: 2px; }
 
 /* Shared text */
 .hint, .empty, .facts { color: var(--soft); font-size: 14px; }
 .hint { max-width: 68ch; }
 .empty { padding-block: 12px; font-size: 16px; }
-.rowing-boat + .empty { max-width: 58ch; margin-inline: auto; text-align: center; text-wrap: pretty; }
 .problem { color: var(--bad); }
 .banner { margin-bottom: 16px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -154,7 +143,6 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .quoted::before { content: "“"; }
 .quoted::after { content: "”"; }
 .remark { font: italic 16px/1.35 var(--display); color: var(--soft); }
-.drill { padding: 0 6px 1px; border: 1px solid var(--edge); font-size: 13px; color: var(--soft); }
 .entry.on, .entry.off, .entry.gate { color: var(--soft); }
 .more { margin-top: 14px; }
 .facts { display: flex; flex-wrap: wrap; gap: 0 14px; font-variant-numeric: tabular-nums; }
@@ -170,51 +158,24 @@ section > h2 + .list { border-top: 1px solid var(--line); margin-top: 8px; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; padding-block: 8px; }
 .row > :not(.row-text, .row-status) { grid-column: 1 / -1; }
 .row-status { font-size: 14px; color: var(--soft); text-align: right; }
-.row-status button { min-height: 28px; padding-block: 2px; margin-right: -8px; }
-.spent .row-text { color: var(--soft); }
 summary { width: fit-content; font-size: 14px; color: var(--soft); cursor: pointer; padding-block: 4px; }
 
-/* Config: each switch is a bolt that slides across */
-.switches { border-top: 1px solid var(--ink); margin-top: 18px; max-width: 680px; }
-.switches label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; align-items: center; padding-block: 14px; cursor: pointer; }
-.switches label > span { display: grid; gap: 2px; font-size: 15px; color: var(--soft); }
-.switches strong { font: 400 20px/1.25 var(--display); color: var(--ink); }
-.switches input { appearance: none; width: 52px; height: 28px; border: 1px solid var(--edge); background: linear-gradient(var(--edge), var(--edge)) 3px center / 20px 20px no-repeat var(--raised); cursor: pointer; transition: background-position 120ms; }
-.switches input:checked { border-color: var(--ink); background: linear-gradient(var(--paper), var(--paper)) 27px center / 20px 20px no-repeat var(--ink); }
-.switches input:disabled { cursor: default; }
-@media (prefers-reduced-motion: reduce) { .switches input { transition: none; } }
-
-/* Glasses, and what is written for them */
-.studio { display: grid; gap: 28px; margin-bottom: 32px; }
-.studio form { display: grid; gap: 14px; align-content: start; justify-items: start; min-width: 0; }
-.studio .field, .options { width: 100%; }
-.options { display: grid; gap: 8px; justify-items: start; }
-.options legend { font-size: 14px; color: var(--soft); padding: 0 0 4px; }
-.options > button.quiet { margin-left: -8px; }
-.options div { display: flex; gap: 8px; }
-.options input:not([type="checkbox"]) { width: 200px; }
-.studio .field + .hint { margin-top: -10px; }
-.stage { display: grid; gap: 14px; justify-items: center; align-content: start; order: -1; min-width: 0; }
-.preview { width: 100%; max-width: 576px; padding: 9px; }
-figure.photo { width: fit-content; max-width: 100%; margin-top: 10px; }
-figure.photo canvas { display: block; max-width: 100%; border: 1px solid var(--edge); }
-figure.photo figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: auto; }
-figure.photo figcaption span { overflow-wrap: anywhere; }
+/* The glasses' display, its buttons and the text bar */
+.glasses { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 10px; margin: 0; }
+.preview, .glasses > p { grid-column: 1 / -1; }
+.preview { padding: 9px; }
 .preview svg { display: block; width: 100%; box-shadow: 0 0 0 2px #1b1712, 0 0 0 8px #a5834a, 0 0 0 9px #1b1712; }
-figcaption { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
-
-/* Simulator */
-.practice { display: grid; gap: 16px; justify-items: center; align-content: start; max-width: 576px; margin-inline: auto; }
-.practice .hint { min-height: 24px; text-align: center; text-wrap: balance; }
-.practice form { width: 100%; padding-inline: 9px; }
-.practice .actions { margin-top: 0; justify-content: center; }
-
-/* What may light up */
-.save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 24px; }
-#limits ~ .short { margin-top: 12px; }
-
-/* Webhooks */
-form > .primary { margin-top: 12px; }
+.buttons, .say { display: flex; gap: 10px; }
+.buttons { margin-left: 2px; }
+.say { margin-right: 2px; }
+.glasses button, .say input { min-height: 44px; }
+.glasses .hint { min-height: 21px; text-align: center; text-wrap: balance; }
+.glasses .problem { text-align: center; }
+.glasses .power { grid-column: 1 / -1; justify-self: center; }
+.deck { display: grid; align-content: center; gap: 12px; width: min(100%, 2 * (100vh - 150px)); max-width: 880px; min-height: 100vh; margin-inline: auto; }
+.with-page .deck { align-content: start; width: min(100%, 80vh); max-width: 640px; min-height: 0; padding-block: 20px 0; }
+.page { padding: 12px 20px 40px; }
+.page h1 { margin-bottom: 12px; }
 
 /* Sign in: the same book, opened at its first page */
 .sign-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -223,59 +184,86 @@ form > .primary { margin-top: 12px; }
 .sign-in .cover .name { font-size: 60px; }
 .sign-in .cover .under { font-size: 21px; }
 .sign-in .packet-ship { width: min(86%, 360px); margin-top: 14px; color: var(--soft); }
-.sign-in .page { display: grid; align-content: center; justify-items: start; }
+.sign-in .page { background: var(--paper); box-shadow: inset 0 0 90px var(--toning); padding: 34px clamp(20px, 4.5vw, 56px) 40px; display: grid; align-content: center; justify-items: start; }
 .sign-in form { display: grid; gap: 16px; width: min(100%, 380px); }
 .sign-in form > .primary { min-height: 44px; margin-top: 4px; }
 .sign-in input { min-height: 42px; }
 .sign-in .page > button.quiet { margin: 14px 0 0 -8px; }
 
-/* A low window has no room for the ship */
-@media (max-height: 640px) {
-  .sign-in .packet-ship { display: none; }
+/* A low window has no room for the pictures */
+@media (max-height: 700px) {
+  .sign-in .packet-ship, .masthead .wheel { display: none; }
 }
 /* The cover stays in view while the page scrolls */
 @media (min-width: 801px) {
   .book { background: var(--leather); }
-  .cover { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .cover { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; overflow-y: auto; }
+  /* The display stays in view, and the page next to it scrolls by itself */
+  .with-page main { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+  .with-page .page { overflow-y: auto; scrollbar-gutter: stable both-edges; padding-inline: max(20px, 50% - 360px); }
 }
-@media (min-width: 760px) {
-  .wide { grid-column: span 3; }
-}
-@media (min-width: 900px) {
-  .stage { order: 0; }
-  .studio.glasses { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; }
-}
-/* A phone: the page, or at home only the glasses. The ship's wheel at the bottom opens the cover,
-   which is the menu. app.tsx decides what counts as a phone */
+/* A phone: the glasses, and the ship's wheel. It opens the menu, and is the way back from everywhere.
+   app.tsx decides what counts as a phone, and which way it is held */
 :root:has(.phone) { background: var(--leather); }
-.phone { --top: env(safe-area-inset-top); --bar: calc(76px + env(safe-area-inset-bottom)); display: block; min-height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); background: var(--leather); box-shadow: none; }
-.phone::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height: var(--top); background: var(--leather); }
-.phone .page { min-height: 100dvh; padding-block: calc(24px + var(--top)) calc(28px + var(--bar)); }
-.home { display: grid; place-content: center; justify-items: center; gap: 18px; min-height: 100dvh; padding: calc(12px + var(--top)) 16px var(--bar); text-align: center; }
-.home section, .home .studio { margin: 0; }
-.home .problem, .home .empty { max-width: 300px; margin: 18px auto 0; }
-.home .preview { width: min(100vw - 32px, 2 * (100dvh - 130px)); max-width: none; } /* turn the phone on its side for larger letters */
-.home .power { justify-items: center; padding: 0; }
-.wheel-bar { position: fixed; inset: auto 0 0; z-index: 3; display: grid; justify-items: center; align-content: start; height: var(--bar); padding-top: 6px; background: var(--leather); border-top: 1px solid var(--line); }
-.open .wheel-bar, .wheel-bar:has(~ .home) { border-color: transparent; }
-.phone:not(.open) .wheel-bar:has(~ .home) { background: none; }
+.phone { --top: env(safe-area-inset-top); --bar: calc(76px + env(safe-area-inset-bottom)); display: block; min-height: 100dvh; background: var(--leather); box-shadow: none; }
+.phone main { padding: 0; background: none; box-shadow: none; }
+.phone main::before { display: none; }
+.phone .deck { width: auto; max-width: none; min-height: 100dvh; margin: 0; padding: calc(12px + var(--top)) 16px var(--bar); background: var(--leather); }
+.phone .glasses { grid-template-columns: minmax(0, 1fr); }
+.phone .preview { padding-inline: 2px; }
+.phone .buttons, .phone .say { margin: 0; }
+.phone .buttons button { flex: 1; padding-inline: 0; }
+.phone.with-page .deck { position: sticky; top: 0; z-index: 1; min-height: 0; padding-bottom: 0; border-bottom: 1px solid var(--line); }
+.phone .page { min-height: 60dvh; padding: 20px 20px calc(28px + var(--bar)); background: var(--paper); box-shadow: inset 0 0 90px var(--toning); }
+.wheel-bar { position: fixed; inset: auto 0 0; z-index: 3; display: grid; justify-items: center; align-content: start; height: var(--bar); padding-top: 6px; }
+.with-page .wheel-bar { background: var(--leather); border-top: 1px solid var(--line); }
 .wheel-bar button { padding: 4px; border: 0; background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .wheel-bar button:hover:not(:disabled) { box-shadow: none; }
 .wheel-bar .wheel { display: block; width: 56px; height: 56px; transition: rotate 800ms cubic-bezier(0.3, 1.25, 0.5, 1); }
-.open .wheel-bar .wheel { rotate: 360deg; }
-.phone .cover { position: fixed; inset: 0; z-index: 2; height: auto; overflow-y: auto; display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(100%, 280px); padding: calc(20px + var(--top)) 22px var(--bar); outline: none; visibility: hidden; clip-path: circle(0 at 50% calc(100% - 40px)); transition: clip-path 450ms ease-in-out, visibility 450ms; }
-.phone.open .cover { visibility: visible; clip-path: circle(150% at 50% calc(100% - 40px)); }
+.at-menu .wheel-bar .wheel { rotate: 360deg; }
+.with-page .wheel-bar .wheel { rotate: 720deg; }
+.phone .cover { --from: 50% calc(100% - 40px); position: fixed; inset: 0; z-index: 2; overflow-y: auto; display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(100%, 300px); padding: calc(20px + var(--top)) 22px var(--bar); outline: none; visibility: hidden; clip-path: circle(0 at var(--from)); transition: clip-path 450ms ease-in-out, visibility 450ms; }
+.phone.at-menu .cover { visibility: visible; clip-path: circle(150% at var(--from)); }
 .phone .masthead .wheel { display: none; }
 .phone nav a { padding-block: 11px; font-size: 18px; }
-@media (max-height: 500px) {
-  .phone .cover { grid-template-columns: min(100%, 480px); }
-  .phone .masthead { margin-bottom: 12px; }
-  .phone nav { grid-template-columns: repeat(3, 1fr); }
-}
+.phone .switches button { min-height: 44px; font-size: 18px; }
+.phone footer button.quiet { min-height: 44px; }
+
+/* On its side the display fills the width, next to one narrow column with the buttons and the wheel. The camera takes
+   room on one side, and the column goes to the other */
+.sideways { --column: 76px; --camera: max(env(safe-area-inset-left), 10px); }
+.sideways .deck { position: fixed; inset: 0 var(--column) 0 var(--camera); min-height: 0; padding: 0; }
+.sideways .glasses { gap: 0; }
+.sideways .preview { padding: 0; width: min(100%, 2 * 100dvh); margin-inline: auto; }
+.sideways .preview svg { box-shadow: none; }
+.sideways .buttons { position: fixed; inset: 0 0 auto auto; flex-direction: column; gap: 6px; width: var(--column); height: calc(100dvh - 68px); padding: 20px 10px 0 6px; }
+.sideways .buttons button { min-height: 0; font-size: 15px; }
+.sideways .glasses > p { position: fixed; inset: auto var(--column) 0 var(--camera); min-height: 0; padding: 4px 8px calc(4px + env(safe-area-inset-bottom) / 2); background: var(--leather); }
+.sideways .glasses > p:empty { display: none; }
+.sideways .glasses .say { position: fixed; inset: auto var(--column) 0 var(--camera); z-index: 1; padding: 10px 8px calc(10px + env(safe-area-inset-bottom) / 2); background: var(--leather); border-top: 1px solid var(--edge); }
+.sideways .wheel-bar { inset: auto 0 0 auto; width: var(--column); height: 68px; padding-top: 4px; border: 0; }
+.sideways .wheel-bar .wheel { width: 44px; height: 44px; }
+.sideways.with-page .deck { position: fixed; top: 0; right: calc(50% + 10px); align-content: center; border: 0; }
+.sideways.with-page .glasses > p, .sideways.with-page .glasses .say { right: 50%; }
+.sideways .page { min-height: 100dvh; margin: 0 var(--column) 0 50%; padding-bottom: 28px; }
+.sideways .cover { --from: calc(100% - 38px) calc(100% - 38px); grid-template-columns: minmax(0, 220px) minmax(0, 300px); gap: 0 44px; padding: 14px var(--column) 14px var(--camera); }
+.sideways .masthead { margin-bottom: 8px; }
+.sideways .switches { grid-area: 1 / 2 / span 3; }
+.sideways footer { border: 0; padding: 0; }
+.sideways .switches button { min-height: 42px; }
+.turned-right { --camera: max(env(safe-area-inset-right), 10px); }
+.turned-right .deck { inset: 0 var(--camera) 0 var(--column); }
+.turned-right .buttons { inset: 0 auto auto 0; padding-inline: 10px 6px; }
+.turned-right .glasses > p, .turned-right .glasses .say { inset: auto var(--camera) 0 var(--column); }
+.turned-right .wheel-bar { inset: auto auto 0 0; }
+.turned-right.with-page .deck { right: calc(50% + 10px); }
+.turned-right.with-page .glasses > p, .turned-right.with-page .glasses .say { right: 50%; }
+.turned-right .page { margin-right: var(--camera); }
+.turned-right .cover { --from: 38px calc(100% - 38px); padding-inline: var(--column) var(--camera); }
 @media (prefers-reduced-motion: reduce) { .phone .cover, .wheel-bar .wheel { transition: none; } }
 
 @media (max-width: 800px) {
-  .page { padding-block: 24px 32px; }
+  .sign-in .page { padding-block: 24px 32px; }
   .sign-in { display: grid; grid-template-columns: none; grid-template-rows: auto 1fr; }
   .sign-in .cover { grid-template-columns: none; gap: 12px; padding-block: 34px 30px; }
   .sign-in .cover .wheel { width: 64px; height: 64px; }

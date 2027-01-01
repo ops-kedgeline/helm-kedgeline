@@ -139,14 +139,16 @@ test("each token opens only its own routes", async () => {
     (await t.app.request(path, { headers: token ? { authorization: `Bearer ${token}` } : {} })).status;
   assert.equal(await status("/healthz"), 200);
   assert.deepEqual(await (await t.app.request("/healthz")).json(), { ok: true, checked: "health" });
-  for (const path of ["/v1/cards", "/v1/gate", "/v1/hooks", "/v1/status"]) {
+  for (const path of ["/v1/cards", "/v1/log", "/v1/deepseek", "/v1/status"]) {
     assert.equal(await status(path, API), 200, path);
     for (const wrong of [DEVICE, "nope", undefined]) assert.equal(await status(path, wrong), 401, path);
   }
-  assert.equal(await status("/v1/device/next", DEVICE), 204);
-  for (const wrong of [API, "nope", undefined]) assert.equal(await status("/v1/device/next", wrong), 401);
-  assert.equal(await status("/v1/device/nothing", API), 401);
-  assert.equal(await status("/v1/device/nothing", DEVICE), 404);
+  for (const right of [DEVICE, API]) {
+    assert.equal(await status("/v1/device/next", right), 204, "the glasses, and the web app that shows their display");
+    assert.equal(await status("/v1/device/nothing", right), 404);
+  }
+  for (const wrong of ["nope", undefined]) assert.equal(await status("/v1/device/next", wrong), 401);
+  for (const gone of ["/v1/gate", "/v1/hooks", "/v1/photos/latest", "/v1/info-bar", "/v1/helper", "/v1/active", "/v1/drill/next", "/hooks/a/b"]) assert.equal(await status(gone, API), 404, gone);
 });
 
 test("only the web app's origin gets CORS headers, on errors too", async () => {
@@ -160,69 +162,25 @@ test("only the web app's origin gets CORS headers, on errors too", async () => {
   assert.deepEqual(await allowed("https://evil.example"), [401, null]);
 });
 
-test("webhooks: secrets, templates and fallbacks", async () => {
-  const t = await setup();
-  const create = async (fields: object) => (await t.api("POST", "/v1/hooks", fields)).body;
-  const send = async (path: string, body: string) => {
-    const response = await t.app.request(path, { method: "POST", body });
-    return { status: response.status, body: (await response.json()) as { id: string; status: string } };
-  };
-  const textOf = async (path: string, payload: unknown) =>
-    (await t.read((await send(path, JSON.stringify(payload))).body.id)).text;
-
-  const hook = await create({ name: "github", template: "{{repository.name}}: {{ action }}{{no.such}}" });
-  assert.match(hook.path, new RegExp(`^/hooks/${hook.id}/[\\w-]{43}$`));
-  assert.equal(await textOf(hook.path, { action: "opened", repository: { name: "sloop" } }), "sloop: opened");
-  assert.equal(await textOf(hook.path, { repository: "gone" }), ":");
-
-  const plain = await create({ name: "ci" });
-  assert.equal(await textOf(plain.path, { title: "T", message: "M" }), "M");
-  assert.equal(await textOf(plain.path, { text: "", subject: "S" }), "S");
-  for (const odd of [{ a: 1 }, [1], null, "hi", 3]) assert.equal(await textOf(plain.path, odd), "ci: new event");
-  const proto = await create({ name: "p", template: "{{constructor.name}}{{__proto__}}" });
-  assert.equal(await textOf(proto.path, {}), "p: new event");
-
-  const sent = await send(plain.path, '{"text": "hi", "options": ["a", "b"], "urgency": "high"}');
-  assert.deepEqual([sent.status, sent.body.status], [202, "held"]);
-  const card = await t.read(sent.body.id);
-  assert.deepEqual([card.module, card.options, card.source, card.urgency], ["webhooks", [], "ci", "normal"]);
-
-  const secret = plain.path.split("/")[3];
-  for (const path of [`/hooks/${plain.id}/wrong`, `/hooks/${hook.id}/${secret}`, `/hooks/nope/${secret}`])
-    assert.equal((await send(path, "{}")).status, 404);
-  assert.equal((await send(plain.path, "not json")).status, 400);
-  assert.equal((await send(plain.path, JSON.stringify("x".repeat(256 * 1024)))).status, 413);
-
-  const listed = (await t.api("GET", "/v1/hooks")).body;
-  assert.equal(listed.hooks.length, 3);
-  assert.deepEqual(Object.keys(listed.hooks[0]).sort(), ["created_at", "id", "last_used_at", "name", "template"]);
-  assert.ok(!JSON.stringify(listed).includes(secret));
-  assert.ok(!JSON.stringify((await t.db.query("select * from hooks")).rows).includes(secret));
-
-  assert.equal((await t.api("DELETE", `/v1/hooks/${plain.id}`)).status, 204);
-  assert.equal((await t.api("DELETE", `/v1/hooks/${plain.id}`)).status, 404);
-  assert.equal((await send(plain.path, "{}")).status, 404);
-});
-
 test("work that fails halfway leaves nothing behind", async () => {
   const { db } = await setup();
-  const add = "insert into hooks (id, name, secret_hash, created_at) values ($1, 'x', 'y', '2026-01-15T12:00:00.000Z')";
+  const add = "insert into todos (id, text, created_at) values ($1, 'x', '2026-01-15T12:00:00.000Z')";
   await assert.rejects(db.transaction(async (sql) => {
     await sql.query(add, ["half"]);
     await sql.query("select nothing from nowhere");
   }));
-  assert.equal(await db.transaction(async (sql) => (await sql.query("select 1 from hooks")).rows.length), 0);
+  assert.equal(await db.transaction(async (sql) => (await sql.query("select 1 from todos")).rows.length), 0);
 });
 
-test("trouble in the database gives a plain error, and the log keeps no secret", async (t) => {
+test("trouble in the database gives a plain error, and the log keeps neither address nor key", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const broken = async () => { throw new Error("the database is away"); };
   const app = createApp({ db: { query: broken, transaction: broken, close: broken } as unknown as Db, config: { apiToken: API, deviceToken: DEVICE, webOrigins: [WEB] }, clock: () => new Date() });
-  const response = await app.request(`/hooks/${crypto.randomUUID()}/a-very-secret-part`, { method: "POST", body: "{}" });
+  const response = await app.request("/v1/status?words=secret", { headers: { authorization: `Bearer ${API}` } });
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: "Something went wrong on the server." });
   const logged = log.mock.calls.flatMap((call) => call.arguments).join(" ");
   assert.match(logged, /the database is away/);
-  assert.doesNotMatch(logged, /secret/);
+  assert.ok(!/secret/.test(logged) && !logged.includes(API));
   assert.equal((await app.request("/nowhere")).status, 404);
 });

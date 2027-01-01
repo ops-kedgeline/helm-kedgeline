@@ -6,17 +6,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type LogEntry, PHOTO_MAX_BYTES, PHOTOS_KEPT } from "../../shared/contract.ts";
+import type { LogEntry } from "../../shared/contract.ts";
 import { openDatabase } from "../src/db.ts";
 import { readLog } from "../src/log.ts";
 import { Turns } from "../src/turns.ts";
 import { HOUR, MINUTE, SECOND, setup } from "./helper.ts";
 
-const jpeg = (size = 10) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(size - 3, 7)]).toString("base64");
 type T = Awaited<ReturnType<typeof setup>>;
 const read = async (t: T, query = ""): Promise<LogEntry[]> => (await t.api("GET", `/v1/log${query}`)).body.entries;
 /** Oldest first, without what differs per run. */
-const told = async (t: T) => (await read(t)).reverse().map(({ what, note, drill, card }) => [what, card?.text ?? null, note, drill]);
+const told = async (t: T) => (await read(t)).reverse().map(({ what, note, card }) => [what, card?.text ?? null, note]);
 
 test("writes down the life of a card and a question", async () => {
   const t = await setup();
@@ -37,20 +36,17 @@ test("writes down the life of a card and a question", async () => {
   await t.glance();
   t.pass(SECOND);
   await t.glance();
-  t.pass(SECOND);
-  await t.gate({ max_now_per_hour: 3 });
   assert.deepEqual(await told(t), [
-    ["arrived", "Build done", "held: not urgent", false],
-    ["repeated", "Build done", null, false],
-    ["arrived", "Ship it?", "now: a question", false],
-    ["shown", "Ship it?", null, false],
-    ["timeout", "Ship it?", null, false],
-    ["later", "Ship it?", null, false],
-    ["looked", "Ship it?", null, false],
-    ["answered", "Ship it?", "No", false],
-    ["looked", "Build done", null, false],
-    ["looked", null, null, false],
-    ["gate", null, null, false],
+    ["arrived", "Build done", "held: not urgent"],
+    ["repeated", "Build done", null],
+    ["arrived", "Ship it?", "now: a question"],
+    ["shown", "Ship it?", null],
+    ["timeout", "Ship it?", null],
+    ["later", "Ship it?", null],
+    ["looked", "Ship it?", null],
+    ["answered", "Ship it?", "No"],
+    ["looked", "Build done", null],
+    ["looked", null, null],
   ]);
 });
 
@@ -99,76 +95,22 @@ test("pages through the log, also where lines share a moment", async () => {
   assert.equal((await t.device("GET", "/v1/log")).status, 401);
 });
 
-test("a drill does what the glasses do, and is marked as one", async () => {
-  const t = await setup();
-  assert.equal((await t.api("GET", "/v1/drill/next")).status, 204);
-  const ask = await t.ask();
-  assert.equal((await t.api("GET", "/v1/drill/next")).body.card.id, ask.id);
-  const event = (fields: object) => t.api("POST", "/v1/drill/events", { event_id: randomUUID(), ...fields });
-  assert.deepEqual((await event({ type: "delivered", card_id: ask.id, battery: 15 })).body, { applied: true });
-  assert.equal((await t.api("GET", "/v1/status")).body.device.battery, 15);
-  assert.equal((await t.api("POST", "/v1/drill/glance", { event_id: randomUUID() })).body.card.id, ask.id);
-  await event({ type: "answer", card_id: ask.id, option: 0 });
-  assert.deepEqual([(await t.read(ask.id)).status, (await t.read(ask.id)).answered_via], ["answered", "glasses"]);
-  assert.deepEqual((await told(t)).map(([what, , , drill]) => [what, drill]), [
-    ["arrived", false], ["shown", true], ["looked", true], ["answered", true],
-  ]);
-  for (const path of ["next", "events", "glance"]) assert.equal((await t.device(path === "next" ? "GET" : "POST", `/v1/drill/${path}`, path === "next" ? undefined : {})).status, 401);
-});
-
-test("keeps photos for the agents, the newest few, and deletes them on request", async () => {
-  const t = await setup();
-  assert.deepEqual((await t.api("GET", "/v1/photos/latest")).body, { error: "There are no photos." });
-  const first = (await t.api("POST", "/v1/photos", { image: jpeg(), note: " What is this? " })).body;
-  assert.deepEqual(Object.keys(first), ["id", "note", "created_at"]);
-  const { body } = await t.api("GET", "/v1/photos/latest");
-  assert.deepEqual(body, { ...first, note: "What is this?", image: jpeg() });
-  assert.deepEqual((await t.api("GET", `/v1/photos/${first.id}`)).body, body);
-
-  let newest = first;
-  for (let i = 0; i < PHOTOS_KEPT; i++) newest = (await t.api("POST", "/v1/photos", { image: jpeg(20) })).body;
-  assert.equal((await t.api("GET", `/v1/photos/${first.id}`)).status, 404);
-  assert.equal((await t.api("DELETE", `/v1/photos/${newest.id}`)).status, 204);
-  assert.equal((await t.api("DELETE", `/v1/photos/${newest.id}`)).status, 404);
-  assert.notEqual((await t.api("GET", "/v1/photos/latest")).body.id, newest.id);
-  const entries = await read(t);
-  assert.equal(entries.length, PHOTOS_KEPT + 1);
-  assert.deepEqual([entries[0].photo_id, entries.at(-1)!.photo_id, entries.at(-1)!.note], [null, null, "What is this?"]);
-  assert.ok(entries[1].photo_id);
-});
-
-test("refuses what is not a small JPEG", async () => {
-  const t = await setup();
-  const send = async (image: unknown) => (await t.api("POST", "/v1/photos", { image })).status;
-  assert.equal(await send(jpeg(PHOTO_MAX_BYTES)), 201);
-  assert.equal(await send(jpeg(PHOTO_MAX_BYTES + 1)), 422);
-  assert.equal(await send(Buffer.from("<svg onload=alert(1)>").toString("base64")), 422);
-  assert.equal(await send("not base64!"), 422);
-  assert.equal(await send(""), 422);
-  assert.equal((await t.device("GET", "/v1/photos/latest")).status, 401);
-});
-
-test("the server notes when it comes on and goes off, and why", async () => {
+test("the server notes when it comes on and goes off", async () => {
   const dir = mkdtempSync(join(tmpdir(), "helm-log-"));
-  const run = async (idle: string, signal?: "SIGTERM") => {
-    const child = spawn(process.execPath, ["src/index.ts"], {
-      cwd: new URL("..", import.meta.url),
-      env: { ...process.env, HELM_DEV: "1", PORT: String(20_000 + Math.floor(Math.random() * 20_000)), HELM_DATA_DIR: join(dir, "db"), HELM_IDLE_OFF_MIN: idle, BACKUP_URL: "" },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const ended = once(child, "exit");
-    let out = "";
-    child.stdout.on("data", (chunk) => (out += chunk));
-    while (!out.includes("Helm server on port")) await once(child.stdout, "data");
-    if (signal) setTimeout(() => child.kill(signal), 300);
-    assert.deepEqual(await ended, [0, null]);
-  };
-  await run("0.02");
-  await run("", "SIGTERM");
+  const child = spawn(process.execPath, ["src/index.ts"], {
+    cwd: new URL("..", import.meta.url),
+    env: { ...process.env, HELM_DEV: "1", PORT: String(20_000 + Math.floor(Math.random() * 20_000)), HELM_DATA_DIR: join(dir, "db"), BACKUP_URL: "" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const ended = once(child, "exit");
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  while (!out.includes("Helm server on port")) await once(child.stdout, "data");
+  setTimeout(() => child.kill("SIGTERM"), 300);
+  assert.deepEqual(await ended, [0, null]);
   const db = openDatabase(join(dir, "db", "helm.db"));
-  assert.deepEqual((await readLog(new Turns(db, () => new Date()), { limit: 10 })).reverse().map((entry) => [entry.what, entry.note]), [
-    ["on", null], ["off", "not used for 0.02 minutes"], ["on", null], ["off", null],
-  ]);
+  const entries = await readLog(new Turns(db, () => new Date()), { limit: 10 });
+  assert.deepEqual(entries.map(({ what, note }) => [what, note]), [["off", null], ["on", null]]);
   await db.close();
   rmSync(dir, { recursive: true });
 });

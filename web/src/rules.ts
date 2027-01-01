@@ -1,6 +1,6 @@
 // The glasses' own rules: what is on the screen, and what Next, Choose, Speak and Back do.
-// Which press or tap of the real glasses does which of them is left out here.
-import { type Bar, type DeviceEvent, type InfoBarData, type ModuleId, NEXT_CARD, REMOTE_MOVES, type Move, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
+// How the real glasses' touch areas do them is not decided yet.
+import { type Bar, type DeviceEvent, type InfoBarData, type ModuleId, NEXT_CARD, REMOTE_MOVES, type RemotePress, type ScreenCard, barParts, isQuestion } from "../../shared/contract.ts";
 import type { Page } from "./render.ts";
 
 export const CARD_S = 4;
@@ -43,6 +43,8 @@ export interface Step {
   said?: { card_id?: string; page?: number; module?: ModuleId }; // send what was said, about this
   open?: ModuleId; // chosen in the menu
 }
+
+export type Button = "next" | "choose" | "speak" | "back";
 
 export const DARK: Screen = { on: "nothing" };
 /** This page of it. The last one of a question has the options. */
@@ -106,7 +108,7 @@ function putOff(card: ScreenCard, look: Look): Step {
 }
 
 /** `talk`: whether Speak listens, for when the info bar could not be had. Choose does what Speak does, but never speaks out of nowhere. */
-export function press(screen: Screen, kind: Exclude<Move, "none"> | "choose", talk = true): Step {
+export function press(screen: Screen, kind: Button, talk = true): Step {
   if (kind === "choose") {
     if (screen.on === "nothing") return { screen: DARK, look: [] };
     if (screen.on === "bar") return { screen: screen.look.infoBar.menu.length ? { on: "menu", look: screen.look, option: 0 } : { ...screen, byItself: undefined } };
@@ -151,7 +153,7 @@ function pick({ look, option }: Extract<Screen, { on: "menu" }>): Step {
 const LATER_ON = "The answers come at the end of the question. Next for the rest of it.";
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** A press of a remote, which does what the buttons do. Gives the reason when it does nothing. */
+/** A press of the watch, or words typed into the text bar. They do what the buttons do. Gives the reason when it does nothing. */
 export function remote(screen: Screen, { move, text = "" }: Omit<RemotePress, "id">, talk = true): Step | string {
   if (!REMOTE_MOVES.includes(move)) return "This page is older than the button you pressed. Reload it."; // not a guess: it could put a question off
   if (move === "next" || move === "back") return press(screen, move, talk);

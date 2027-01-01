@@ -15,7 +15,7 @@ test("an agent hears each response once, oldest first, with the card and its con
   t.pass(SECOND);
   const ask = await t.ask({ source: "ci", context: ["a", 1] });
   await choose(t, ask.id, 1);
-  assert.equal((await t.api("POST", "/v1/drill/events", { type: "said", text: "Helm, what is next today?", event_id: randomUUID() })).status, 200);
+  assert.equal((await t.say("Helm, what is next today?")).status, 200);
 
   const first = await t.heard("ci");
   assert.deepEqual({ ...first, id: "" }, {
@@ -29,9 +29,9 @@ test("an agent hears each response once, oldest first, with the card and its con
   assert.equal(await t.heard("ci"), null);
 
   const { entries } = (await t.api("GET", "/v1/log")).body;
-  assert.deepEqual(entries.filter((e: any) => e.what === "said").map((e: any) => [e.note, e.card?.id ?? null, e.drill]), [
-    ["what is next today?", null, true],
-    ["Try it again", card.id, false],
+  assert.deepEqual(entries.filter((e: any) => e.what === "said").map((e: any) => [e.note, e.card?.id ?? null]), [
+    ["what is next today?", null],
+    ["Try it again", card.id],
   ]);
 });
 

@@ -1,13 +1,11 @@
 // The lock that everything about cards goes through, and the one row of settings that it holds.
-import type { GateSettings, Feature, Features, InfoBarSettings } from "../../shared/contract.ts";
-import { FEATURES } from "../../shared/contract.ts";
+import { type Feature, FEATURES, type Features, TIME_STYLE, type TimeStyle } from "../../shared/contract.ts";
 import { QUESTION } from "./cards.ts";
 import { Changes } from "./changes.ts";
 import type { Db, Sql } from "./db.ts";
 
 export interface State {
-  gate: GateSettings;
-  info_bar: InfoBarSettings | null; // null = as in the contract's INFO_BAR_DEFAULT
+  info_bar: Partial<TimeStyle> | null; // what the glasses last said, if ever
   features: Partial<Features> | null;
   last_seen_at: Date | null;
   battery: number | null;
@@ -21,6 +19,9 @@ export interface Turn {
 }
 const GONE = `expires_at <= $1 and (status in ('queued', 'held') or (${QUESTION} and status = 'delivered'))`;
 type Work<T> = (turn: Turn) => Promise<T>;
+
+/** How the wearer reads the time. */
+export const timeStyle = ({ info_bar }: Pick<State, "info_bar">): TimeStyle => ({ ...TIME_STYLE, ...info_bar });
 
 /** What was switched, or else its default. A switch that no longer exists is left out. */
 export const switches = ({ features }: Pick<State, "features">): Features =>
@@ -51,14 +52,14 @@ export class Turns {
 
   /**
    * Every use of cards is a transaction, and those happen one at a time:
-   * no two answers, repeats or gate counts can race. Expired cards are closed on the way in.
+   * no two answers, repeats or counts can race. Expired cards are closed on the way in.
    */
   locked<T>(work: Work<T>): Promise<T> {
     return this.db.transaction(async (sql) => {
-      const { rows } = await sql.query<State>("select gate, info_bar, features, last_seen_at, battery from state where id = 1");
+      const { rows } = await sql.query<State>("select info_bar, features, last_seen_at, battery from state where id = 1");
       const now = this.clock();
       await sql.query(
-        `insert into log (at, what, card_id, drill) select expires_at, 'expired', id, false from cards where ${GONE}`,
+        `insert into log (at, what, card_id) select expires_at, 'expired', id from cards where ${GONE}`,
         [now.toISOString()],
       );
       await sql.query(`update cards set status = 'expired' where ${GONE}`, [now.toISOString()]);

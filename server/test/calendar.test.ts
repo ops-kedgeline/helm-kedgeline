@@ -173,7 +173,7 @@ test("agenda: whatever is in it, every page fits the glasses and no event is los
 /** The app with a pretend iCloud. */
 async function withCalendar(events?: () => string | Response) {
   const icloud = pretend(events);
-  const t = await setup(undefined, undefined, { icloud: LOGIN, fetch: icloud.fetch });
+  const t = await setup(undefined, { icloud: LOGIN, fetch: icloud.fetch });
   const today = async (text = "today", fields = {}) => (await t.say(text, fields)).body.card;
   return { ...t, asked: icloud.asked, today };
 }

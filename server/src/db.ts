@@ -11,7 +11,7 @@ export interface Db extends Sql {
   transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>;
   /** Goes up with every row that is written. */
   changes(): Promise<number>;
-  /** The database as the bytes of a file, for the backup. Without the photos: those stay on this server. */
+  /** The database as the bytes of a file, for the backup. */
   snapshot(): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -46,14 +46,6 @@ const SCHEMA = `
   create index if not exists cards_open on cards (status) where status in ('queued', 'held', 'delivered');
   create index if not exists cards_created on cards (created_at);
   create index if not exists cards_dedupe on cards (source, dedupe_key) where dedupe_key is not null;
-  create table if not exists hooks (
-    id text primary key,
-    name text not null,
-    template text,
-    secret_hash text not null,
-    created_at text not null,
-    last_used_at text
-  );
   -- Events already handled, so that retries do nothing. Glances keep their result.
   create table if not exists device_events (
     type text not null,
@@ -68,19 +60,10 @@ const SCHEMA = `
     at text not null,
     what text not null,
     card_id text,
-    photo_id text,
-    note text,
-    drill integer not null
+    note text
   );
   create index if not exists log_at on log (at desc, seq desc);
-  create table if not exists photos (
-    seq integer primary key autoincrement,
-    id text not null unique,
-    image blob not null,
-    note text,
-    created_at text not null
-  );
-  -- What the wearer chose and said. source = the agent it is for; null = whoever listens
+  -- What the wearer chose and said. source = the agent it is for; null = whoever asks first
   create table if not exists responses (
     seq integer primary key autoincrement,
     id text not null unique,
@@ -98,7 +81,7 @@ const SCHEMA = `
     text text not null,
     created_at text not null
   );
-  -- What Helm's own agent used, one row for each day in UTC
+  -- What DeepSeek used, one row for each day in UTC
   create table if not exists usage (
     day text primary key,
     calls integer not null,
@@ -106,24 +89,26 @@ const SCHEMA = `
     cached integer not null,
     output integer not null
   );
-  -- One row. info_bar: null = as in the contract. features: only those that were ever switched
+  -- One row. info_bar: how the wearer reads the time. features: only those that were ever switched
   create table if not exists state (
     id integer primary key check (id = 1),
-    gate text not null,
     info_bar text,
     features text,
     last_seen_at text,
     battery integer
   );
-  insert into state (id, gate) values (1, '{"rules": [], "quiet": null, "max_now_per_hour": 12}') on conflict (id) do nothing;
+  insert into state (id) values (1) on conflict (id) do nothing;
 `;
+
+/** What versions before 2027 had besides. All of it was empty or unused. */
+const OLD = "drop table if exists photos; drop table if exists hooks";
 
 const date = (value: unknown) => new Date(value as string);
 const json = (value: unknown) => JSON.parse(value as string);
 const READ: Record<string, (value: unknown) => unknown> = {
-  at: date, created_at: date, delivered_at: date, answered_at: date, expires_at: date, last_used_at: date, last_seen_at: date, read_at: date,
-  pages: json, options: json, context: json, result: json, gate: json, info_bar: json, features: json,
-  confirm: Boolean, lit: Boolean, drill: Boolean,
+  at: date, created_at: date, delivered_at: date, answered_at: date, expires_at: date, last_seen_at: date, read_at: date,
+  pages: json, options: json, context: json, result: json, info_bar: json, features: json,
+  confirm: Boolean, lit: Boolean,
 };
 
 /** Opens the file, or makes it. ":memory:" keeps nothing. */
@@ -132,7 +117,12 @@ export function openDatabase(path: string): Db {
   const db = new DatabaseSync(path);
   // "full" = what was answered is on the disk, even if the power fails right after.
   db.exec("pragma journal_mode = wal; pragma synchronous = full");
+  db.exec(OLD);
+  for (const [table, column] of [["log", "drill"], ["log", "photo_id"], ["state", "gate"]]) {
+    if (db.prepare("select 1 from pragma_table_info(?) where name = ?").get(table, column)) db.exec(`alter table ${table} drop column ${column}`);
+  }
   db.exec(SCHEMA);
+  db.exec("update cards set module = 'agents' where module in ('webhooks', 'helper')");
 
   const prepared = new Map<string, StatementSync>();
   function run<T>(text: string, params: unknown[] = []): { rows: T[] } {
@@ -174,9 +164,6 @@ export function openDatabase(path: string): Db {
         const copy = join(folder, "helm.db");
         try {
           db.prepare("vacuum into ?").run(copy);
-          const slim = new DatabaseSync(copy);
-          slim.exec("delete from photos; vacuum"); // vacuum, or their bytes would still be in the file
-          slim.close();
           return readFileSync(copy);
         } finally {
           rmSync(folder, { recursive: true });

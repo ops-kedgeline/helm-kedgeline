@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { CARD_LINES, CARD_PAGES, OPTION_MAX, fit, pagesOf, wrap, type Card, type Photo, type Response, type Status, type Todo } from "../../shared/contract.ts";
+import { CARD_LINES, CARD_PAGES, OPTION_MAX, fit, pagesOf, wrap, type Card, type Response, type Status, type Todo } from "../../shared/contract.ts";
 
 export const TOKEN = "test-token-3f9a";
 
@@ -18,7 +18,6 @@ export async function startFakeApi() {
     polling: 0, // long polls held right now
     nextStatus: "queued" as Status, // what the gate decides
     gateReason: "asks go now",
-    photo: null as Photo | null,
     responses: [] as Response[],
     todos: null as Todo[] | null, // null = switched off
     /** Break the next requests that match: reply with a status, or 0 to drop the connection after doing the work. */
@@ -81,7 +80,6 @@ export async function startFakeApi() {
       api.todos = [...api.todos.filter((todo) => !remove.includes(todo.id)), ...add.map((text: string) => ({ id: `todo-${text}`, text, created_at }))];
       return [200, { todos: api.todos }];
     }
-    if (url.pathname === "/v1/photos/latest") return api.photo ? [200, api.photo] : [404, { error: "There are no photos." }];
     const card = cards.get(url.pathname.replace("/v1/cards/", ""));
     if (!card) return [404, { error: "No such card." }];
     const wait = Number(url.searchParams.get("wait") ?? 0);

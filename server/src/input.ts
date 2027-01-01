@@ -2,7 +2,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CARD_PAGES, type Controls, FEATURES, INPUTS, MOVES, controlsProblem, type Feature, OPTION_MAX, PHOTO_MAX_BYTES, MODULES, REMOTE_MOVES, TODO_MAX, WORDS_MAX, pagesOf } from "../../shared/contract.ts";
+import { CARD_PAGES, FEATURES, type Feature, OPTION_MAX, MODULES, REMOTE_MOVES, TODO_MAX, WORDS_MAX, pagesOf } from "../../shared/contract.ts";
 import { tidy } from "./text.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -54,39 +54,6 @@ export const TodoChange = z.object({
 
 export const Answer = z.object({ option: z.int().min(0) });
 
-const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as "22:00"');
-
-const timezone = z.string().refine(isTimezone, "must be a name such as Europe/London");
-
-// Strict, because a misspelt condition would otherwise make a rule match every card.
-export const Gate = z.strictObject({
-  rules: z
-    .array(
-      z.strictObject({
-        source: name.optional(),
-        urgency: urgency.optional(),
-        contains: z.string().min(1).max(200).optional(),
-        action: z.enum(["now", "hold", "drop"]),
-      }),
-    )
-    .max(200),
-  quiet: z
-    .strictObject({ start: clock, end: clock, timezone })
-    .refine((quiet) => quiet.start !== quiet.end, "must start and end at different times")
-    .nullable(),
-  max_now_per_hour: z.int().min(0).max(1000),
-});
-
-const controls = z
-  .strictObject(Object.fromEntries(INPUTS.map((input) => [input, z.enum(MOVES)])) as Record<keyof Controls, z.ZodEnum<{ [M in (typeof MOVES)[number]]: M }>>)
-  .superRefine((chosen, context) => {
-    const problem = controlsProblem(chosen);
-    if (problem) context.addIssue({ code: "custom", message: problem });
-  });
-export const InfoBarInput = z
-  .strictObject({ time: z.boolean(), hours24: z.boolean(), battery: z.boolean(), waiting: z.boolean(), chime: z.boolean(), timezone, controls })
-  .refine((show) => show.time || show.battery || show.waiting, "must show at least one thing");
-
 const features = Object.keys(FEATURES) as [Feature, ...Feature[]];
 export const Switch = z.strictObject({ feature: z.enum(features), on: z.boolean() });
 
@@ -98,8 +65,6 @@ function isTimezone(timeZone: string): boolean {
     return false;
   }
 }
-
-export const NewHook = z.object({ name, template: z.string().trim().min(1).max(1000).nullish() });
 
 const battery = z.int().min(0).max(100);
 export const Event = z.discriminatedUnion("type", [
@@ -113,15 +78,10 @@ export const Event = z.discriminatedUnion("type", [
 ]);
 
 export const GlanceRequest = z.object({ event_id: key, seen: z.array(z.string().max(100)).max(100).default([]) });
-export const InfoBarRequest = z.object({ battery: battery.optional() });
-
-export const NewPhoto = z.object({
-  image: z
-    .base64()
-    .transform((text) => Buffer.from(text, "base64"))
-    .refine((bytes) => bytes.length <= PHOTO_MAX_BYTES, `must be at most ${PHOTO_MAX_BYTES / 1000} KB`)
-    .refine((bytes) => bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), "must be a JPEG"),
-  note: z.string().trim().max(500).nullish(),
+export const InfoBarRequest = z.object({
+  battery: battery.optional(),
+  timezone: z.string().refine(isTimezone, "must be a name such as Europe/London").optional(),
+  hours24: z.boolean().optional(),
 });
 
 const wait = z.coerce.number().int().min(0).max(25).default(0);
@@ -132,7 +92,7 @@ export const RemoteMove = z.enum(REMOTE_MOVES);
 export const Words = z.object({ text: z.string().transform((text) => text.trim().slice(0, WORDS_MAX)) });
 export const ResponseQuery = z.object({ wait, source: name });
 export const ListQuery = z.object({
-  status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired", "dropped"]).optional(),
+  status: z.enum(["queued", "held", "delivered", "answered", "dismissed", "expired"]).optional(),
   questions: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.uuid().optional(),

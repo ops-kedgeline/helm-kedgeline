@@ -4,8 +4,7 @@ import { type RemotePress, wrap } from "../../shared/contract.ts";
 import { MockServer } from "../mock/api.ts";
 import { Api } from "../src/api.ts";
 import { App } from "../src/app.tsx";
-import { untilHalfHour } from "../src/practice.ts";
-import { POLL_MS } from "../src/server-state.ts";
+import { untilHalfHour } from "../src/rules.ts";
 
 configure({ asyncUtilTimeout: 5_000 }); // one second is too short on GitHub's machines
 
@@ -17,12 +16,12 @@ const later = async (ms: number) => {
 const lens = () => within(screen.getByRole("region", { name: "Glasses" }));
 const shows = () => lens().getByRole("img").getAttribute("aria-label")!;
 /** The same without the info bar, and who sent it, when, and which of how many it is. */
-const below = () => shows().replace(/\d\d:\d\d[^/]*\/ /, "").replace(/ \/ (test|simulator) \/ \d\d:\d\d( \/ \d\/\d)?/, "");
+const below = () => shows().replace(/\d+:\d\d[^/]*\/ /, "").replace(/ \/ test \/ \d+:\d\d( \/ \d\/\d)?/, "");
 const tap = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
   await later(100);
 };
-const BAR_ONLY = /^Glasses show: \d\d:\d\d(, \d+ waiting)?( \/ wheel)?$/;
+const BAR_ONLY = /^Glasses show: \d+:\d\d(, \d+ waiting)?( \/ wheel)?$/;
 /** Opens this in the menu. */
 const pick = async (name: string) => {
   while (!shows().includes("/ > ")) await tap("Choose");
@@ -35,17 +34,18 @@ const ask = async (name: string, text: string) => {
   say(text);
   await tap("Choose");
 };
-const say = (text: string) => fireEvent.change(lens().getByRole("textbox"), { target: { value: text } });
+const field = () => lens().getByRole<HTMLInputElement>("textbox", { name: "Say something" });
+const say = (text: string) => fireEvent.change(field(), { target: { value: text } });
 /** As from an agent. */
 const arrive = async (card: Parameters<MockServer["add"]>[0]) => {
   mock.add(card);
   await later(100);
 };
 const toConfirm = { text: "Delete the old\nbackups?", options: ["Delete", "Keep"], confirm: true, status: "queued" } as const;
-const written = () => mock.log.map((entry) => entry.what + (entry.drill ? " (drill)" : ""));
+const written = () => mock.log.map((entry) => entry.what);
 
 function open() {
-  location.hash = "#/simulator";
+  location.hash = "";
   localStorage.setItem("helm.connection", JSON.stringify({ url: "https://helm.example", token: "secret-token" }));
   return render(<App />);
 }
@@ -58,13 +58,13 @@ async function wear() {
 
 // The screen loads when it is first opened, which needs a clock that runs by itself.
 beforeAll(async () => {
-  vi.stubGlobal("fetch", new MockServer({ token: "secret-token", empty: true }).fetch);
+  vi.stubGlobal("fetch", new MockServer("secret-token").fetch);
   open();
   await screen.findByRole("button", { name: "Next" });
   cleanup();
 });
 beforeEach(() => {
-  mock = new MockServer({ token: "secret-token", empty: true });
+  mock = new MockServer("secret-token");
   vi.stubGlobal("fetch", mock.fetch);
 });
 afterEach(() => {
@@ -82,7 +82,7 @@ const ASK = wrap("Build 42 passed all 318 tests. It changes the log and the bill
 const storm = () => arrive({ text: STORM.replaceAll(" / ", "\n"), status: "queued" });
 const shipIt = () => arrive({ text: ASK.replaceAll(" / ", "\n"), options: ["Ship it", "Wait", "Ask later"], status: "queued" });
 
-it("receives a question on the practice glasses and answers it", async () => {
+it("receives a question on the glasses and answers it", async () => {
   await wear();
   await shipIt();
   await later(500);
@@ -96,7 +96,7 @@ it("receives a question on the practice glasses and answers it", async () => {
   await later(1_000);
   expect(shows()).toBe("Glasses are dark"); // ten seconds after the last press
   expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 1, answered_via: "glasses" });
-  expect(written()).toEqual(["arrived", "shown (drill)", "answered (drill)"]);
+  expect(written()).toEqual(["arrived", "shown", "answered"]);
 });
 
 it("asks once more when the question wants it", async () => {
@@ -120,7 +120,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d, 1 waiting \/ wheel$/); // the bar first
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d, 1 waiting \/ wheel$/); // the bar first
   await tap("Next");
   expect(shows()).toContain("> Ship it");
   await tap("Back");
@@ -128,7 +128,7 @@ it("goes dark by itself, and brings the question back on a press", async () => {
   await tap("Back");
   expect(shows()).toBe("Glasses are dark");
   expect(mock.cards[0].status).toBe("held");
-  expect(written()).toEqual(["arrived", "shown (drill)", "timeout (drill)", "looked (drill)", "shown (drill)", "later (drill)"]);
+  expect(written()).toEqual(["arrived", "shown", "timeout", "looked", "shown", "later"]);
 });
 
 it("goes through what is held, then shows the last card again, and says when there is nothing", async () => {
@@ -147,7 +147,7 @@ it("goes through what is held, then shows the last card again, and says when the
   await tap("Next");
   expect(shows()).toMatch(/, 1 waiting \/ /);
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ /);
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d \/ /);
   expect(mock.cards.map((card) => card.status)).toEqual(["delivered", "delivered"]);
   const shown = shows();
   await tap("Next");
@@ -165,35 +165,85 @@ it("goes through what is held, then shows the last card again, and says when the
   expect(shows()).toBe("Glasses are dark");
 });
 
-it("listens for something new or a reply, and drops what is not meant", async () => {
+it("listens while you type, and sends something new or a reply", async () => {
   await wear();
-  expect(lens().queryByRole("textbox")).toBeNull(); // only while the glasses listen
-  await ask("Agents", "What is next today?");
+  expect(field().value).toBe(""); // always there
+  say("What is");
+  await later(100);
+  expect(shows()).toMatch(/\d \/ What is \/ microphone \/ choose = send$/);
+  await later(8_000);
+  say("Helm, what is next today?"); // every letter starts the time again
+  await later(8_000);
+  await tap("Send");
   expect(lens().getByText("Sent. An answer lights up by itself.")).toBeTruthy();
-  expect(lens().queryByRole("textbox")).toBeNull();
+  expect(field().value).toBe("");
   await storm();
   await later(500);
-  await tap("Choose");
   say("Roll it back");
   await tap("Next"); // nothing to go on to
   expect(shows()).toMatch(/Roll it back \/ microphone \/ choose = send$/);
-  fireEvent.submit(lens().getByRole("textbox")); // Enter does what Choose does
+  fireEvent.submit(field()); // Enter
   await later(100);
-  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["What is next today?", undefined], ["Roll it back", STORM.replaceAll(" / ", "\n")]]);
+  expect(mock.log.filter((entry) => entry.what === "said").map((entry) => [entry.note, entry.card?.text])).toEqual([["what is next today?", undefined], ["Roll it back", STORM.replaceAll(" / ", "\n")]]);
   await later(3_500);
   expect(shows()).toMatch(BAR_ONLY);
   await pick("Agents");
   expect(shows()).toMatch(/\d \/ microphone \/ choose = send$/);
-  expect(document.activeElement).toBe(lens().getByRole("textbox"));
+  expect(document.activeElement).toBe(field());
   say("Oh, never mind");
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
+  expect(field().value).toBe("");
   await pick("Agents");
-  expect(lens().getByRole("textbox")).toHaveProperty("value", "");
   await tap("Choose");
   expect(lens().getByText("Nothing was said, so nothing was sent.")).toBeTruthy();
   expect(shows()).toMatch(BAR_ONLY);
+  await tap("Send");
+  expect(lens().getByText("Type what you would say first.")).toBeTruthy();
   expect(mock.log.filter((entry) => entry.what === "said")).toHaveLength(2);
+});
+
+it("keeps what you typed when the time is up, and sends nothing by itself", async () => {
+  await wear();
+  say("Helm, what is next");
+  await later(30_500);
+  expect(shows()).toBe("Glasses are dark");
+  expect([field().value, mock.log]).toEqual(["Helm, what is next", []]);
+  await tap("Send");
+  expect(mock.log.at(-1)).toMatchObject({ what: "said", note: "what is next" });
+});
+
+it("takes the name of an answer, and says when nothing listens", async () => {
+  mock.features = { ...mock.features, agents: false };
+  await wear();
+  say("Good morning");
+  expect(lens().getByText(/^Nothing is listening\. Switch on Search, To-dos, Calendar or Agents\.$/)).toBeTruthy();
+  await tap("Send");
+  expect(lens().getByText(/^Nothing is listening\./)).toBeTruthy();
+  expect([shows(), mock.log]).toEqual(["Glasses are dark", []]);
+  await shipIt(); // can be answered all the same
+  await later(500);
+  say("perhaps");
+  await tap("Send");
+  expect(lens().getByText("“perhaps” is not one of the answers.")).toBeTruthy();
+  expect(field().value).toBe("perhaps");
+  say("wait");
+  await tap("Send");
+  expect(mock.cards[0]).toMatchObject({ status: "answered", answer: 1, answered_via: "glasses" });
+  expect(field().value).toBe("");
+});
+
+it("on a phone on its side, brings up the text bar only when you press Say", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  await wear();
+  expect(lens().queryByRole("textbox")).toBeNull();
+  await tap("Say");
+  expect(document.activeElement).toBe(field());
+  say("Helm, what is next?");
+  await tap("Send");
+  expect(mock.log.at(-1)).toMatchObject({ what: "said", note: "what is next?" });
+  await later(100);
+  expect(lens().queryByRole("textbox")).toBeNull();
 });
 
 it("brings up the to-do list, goes round it, and speaks about an item", async () => {
@@ -219,7 +269,7 @@ it("brings up the to-do list, goes round it, and speaks about an item", async ()
   expect(shows()).toMatch(/1\/2$/);
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
-  expect(mock.log.filter((entry) => entry.drill).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["command", "todo"]]);
+  expect(mock.log.slice(0, 3).map((entry) => [entry.what, entry.note])).toEqual([["command", "todo"], ["said", "What was on it yesterday?"], ["arrived", "held: not urgent"]]);
 });
 
 it("shows the calendar", async () => {
@@ -234,19 +284,15 @@ it("shows the calendar", async () => {
   expect(shows()).toMatch(BAR_ONLY);
 });
 
-it("has just Next, Choose and Back, whatever the real glasses are set to", async () => {
-  mock.features = { ...mock.features, taps: true };
-  mock.infoBar = { ...mock.infoBar, controls: { press: "back", hold: "next", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "back" } };
+it("has just Next, Choose and Back, and the text bar", async () => {
   await wear();
-  const names = within(lens().getByRole("group", { name: "Controls" })).getAllByRole("button").map((button) => button.textContent);
-  expect(names).toEqual(["Next", "Choose", "Back"]);
+  expect(lens().getAllByRole("button").map((button) => button.textContent)).toEqual(["Next", "Choose", "Back", "Send"]);
   await tap("Back"); // there is nothing to leave
   expect(shows()).toBe("Glasses are dark");
   await tap("Next");
   expect(shows()).toMatch(BAR_ONLY);
   await tap("Back");
   expect(shows()).toBe("Glasses are dark");
-  expect(lens().getAllByRole("button")).toHaveLength(3);
 });
 
 it("says what was switched off since the menu came up", async () => {
@@ -272,25 +318,24 @@ it("says what was switched off since the menu came up", async () => {
   expect(lens().getByRole("alert").textContent).toMatch(/Everything that listens is switched off/);
   await later(20_000);
   await tap("Next");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d$/); // nothing is on, so no wheel
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d$/); // nothing is on, so no wheel
 });
 
 it("shows a quick answer, with the bar still up", async () => {
-  mock.features = { ...mock.features, helper: true };
+  mock.features = { ...mock.features, todo: true };
   await wear();
-  await ask("Agents", "hello");
-  expect(shows()).toMatch(BAR_ONLY);
-  await later(10_000);
-  expect(shows()).toBe("Glasses are dark"); // there is no key for Helm's own agent
-  mock.helper.ready = true;
-  await ask("Agents", "hello");
+  await pick("To-do list");
+  await tap("Choose");
+  say("Oil the wheel");
+  await tap("Choose");
   await later(500);
-  expect(shows()).toMatch(/\d \/ Aye, captain\. \/ Helm \/ \d\d:\d\d$/);
+  expect(shows()).toMatch(/\d \/ Done: Oil the wheel \/ To-do list \/ \d+:\d\d$/);
   await tap("Choose");
   say("Thanks");
-  mock.failNext = { match: "/drill/events", status: 500 };
+  mock.failNext = { match: "/device/events", status: 500 };
   await tap("Choose");
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
+  expect(field().value).toBe("Thanks"); // to send it again
 });
 
 it("is always on, but receives nothing on a hidden page", async () => {
@@ -312,7 +357,7 @@ describe("the watch remote", () => {
     for (let i = 0; i < times; i++) mock.presses.push({ id: ++last, move, text });
     for (let i = 0; i < 10; i++) await later(30); // the page is drawn in between
   };
-  const asked = () => mock.requests.filter((request) => request === "GET /v1/drill/remote").length;
+  const asked = () => mock.requests.filter((request) => request === "GET /v1/device/remote").length;
   beforeEach(() => {
     last = 0;
     mock.features = { ...mock.features, remote: true };
@@ -321,7 +366,7 @@ describe("the watch remote", () => {
   it("presses Next, in the dark and on what is lit", async () => {
     await wear();
     await watch();
-    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+    expect(shows()).toMatch(/^Glasses show: \d+:\d\d/);
     await arrive({ text: "Ship it?", options: ["Yes", "No"], status: "queued" });
     await later(500);
     expect(below()).toBe("Glasses show: Ship it? / > Yes / No"); // it came while the bar was lit
@@ -415,7 +460,7 @@ describe("the watch remote", () => {
     expect(lens().getByRole("status").textContent).toBe("The watch's press came just after the glasses went dark, so it did nothing.");
     await later(2_500);
     await watch();
-    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+    expect(shows()).toMatch(/^Glasses show: \d+:\d\d/);
   });
 
   it("is not asked for while it is switched off", async () => {
@@ -424,32 +469,33 @@ describe("the watch remote", () => {
     await later(11_000);
     expect(asked()).toBe(0);
     mock.features = { ...mock.features, remote: true };
-    await later(POLL_MS + 500);
+    act(() => void document.dispatchEvent(new Event("visibilitychange"))); // coming back to the page
+    await later(500);
     expect(asked()).toBeGreaterThan(0);
   });
 
   it("says when it cannot be heard, and goes on by itself", async () => {
     await wear();
-    mock.failNext = { match: "/drill/remote", status: 500 };
+    mock.failNext = { match: "/device/remote", status: 500 };
     await later(11_000);
-    expect(lens().getByRole("alert").textContent).toBe("The remote is not heard. Made to fail. Trying again.");
+    expect(lens().getByRole("alert").textContent).toBe("The watch is not heard. Made to fail. Trying again.");
     await later(5_500);
     await watch();
-    expect(shows()).toMatch(/^Glasses show: \d\d:\d\d/);
+    expect(shows()).toMatch(/^Glasses show: \d+:\d\d/);
     expect(lens().queryByRole("alert")).toBeNull();
   });
 });
 
 it("says when the server cannot be reached, and goes on by itself", async () => {
   await wear();
-  mock.failNext = { match: "/drill/next", status: 0 };
+  mock.failNext = { match: "/device/next", status: 0 };
   await later(11_000);
   expect(lens().getByRole("alert").textContent).toBe("The server did not answer. Trying again.");
   await later(6_000);
   await shipIt();
   await later(500);
   expect(lens().queryByRole("alert")).toBeNull();
-  mock.failNext = { match: "/drill/events", status: 500 };
+  mock.failNext = { match: "/device/events", status: 500 };
   await tap("Choose");
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
 });
@@ -463,10 +509,10 @@ it("lights the info bar by itself at every full and half hour, unless that is of
   await later(2_000);
   expect(shows()).toBe("Glasses are dark");
   await later(1_500);
-  expect(shows()).toMatch(/^Glasses show: \d\d:[03]0$/);
+  expect(shows()).toMatch(/^Glasses show: \d+:[03]0$/);
   await later(5_000);
   expect(shows()).toBe("Glasses are dark");
-  mock.infoBar = { ...mock.infoBar, chime: false };
+  mock.features = { ...mock.features, clock: false };
   almost();
   await tap("Next");
   await tap("Back");
@@ -482,7 +528,7 @@ it("says when the info bar could not be shown", async () => {
   vi.setSystemTime(Date.now() + untilHalfHour(new Date()) - 2_000);
   await tap("Next");
   await tap("Back");
-  mock.failNext = { match: "/drill/info-bar", status: 500 };
+  mock.failNext = { match: "/device/info-bar", status: 500 };
   await later(3_000);
   expect(lens().getByText(/^The info bar could not be shown\./)).toBeTruthy();
   expect(shows()).toBe("Glasses are dark");
@@ -517,9 +563,9 @@ it("shows what an answer brings up, also a note, which has no id to report", asy
   await wear();
   await shipIt();
   await later(500);
-  const real = Api.prototype.drillEvent;
+  const real = Api.prototype.event;
   const sent: string[] = [];
-  vi.spyOn(Api.prototype, "drillEvent").mockImplementation(async function (this: Api, event) {
+  vi.spyOn(Api.prototype, "event").mockImplementation(async function (this: Api, event) {
     sent.push(event.type);
     const reply = await real.call(this, event);
     return event.type === "answer" ? { ...reply, card: { id: null, pages: ["Shipped"], side: [], options: [], confirm: false, loops: false } } : reply;
@@ -535,7 +581,7 @@ it("opens the menu at the wheel, and shows what is chosen there", async () => {
   mock.todos = [{ id: "a", text: "Oil the wheel", created_at: "" }];
   await wear();
   await tap("Choose");
-  expect(shows()).toMatch(/^Glasses show: \d\d:\d\d \/ wheel$/);
+  expect(shows()).toMatch(/^Glasses show: \d+:\d\d \/ wheel$/);
   await tap("Choose");
   expect(shows()).toMatch(/\d \/ wheel \/ > Web search \/ To-do list \/ Agents$/);
   await tap("Next");
@@ -543,7 +589,7 @@ it("opens the menu at the wheel, and shows what is chosen there", async () => {
   expect(shows()).toMatch(/\d \/ - Oil the wheel \/ To-do list/);
   await tap("Back");
   expect(shows()).toMatch(BAR_ONLY);
-  mock.failNext = { match: "/drill/events", status: 500 };
+  mock.failNext = { match: "/device/events", status: 500 };
   await tap("Choose");
   await tap("Next");
   await tap("Choose");
@@ -553,7 +599,7 @@ it("opens the menu at the wheel, and shows what is chosen there", async () => {
 it("searches the web, and asks on with a reply", async () => {
   mock.features = { ...mock.features, search: true };
   await wear();
-  mock.failNext = { match: "/drill/events", status: 500 };
+  mock.failNext = { match: "/device/events", status: 500 };
   await ask("Web search", "When is high water?");
   expect(lens().getByRole("alert").textContent).toBe("That did not reach the server. Made to fail.");
   await later(10_000);

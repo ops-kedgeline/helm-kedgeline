@@ -1,5 +1,5 @@
-// Vercel Function: turns the server's Fly.io machine on and off.
-// It runs on Vercel because the server can't turn itself on, and the Fly.io token must never reach the browser.
+// Vercel Function: starts the server's Fly.io machine again, or at all.
+// It runs on Vercel because a server that hangs can't help itself, and the Fly.io token must never reach the browser.
 import type { PowerState } from "../../shared/contract.ts";
 import { refusal, reply } from "../lib/access.ts";
 
@@ -45,18 +45,13 @@ export default {
       if (request.method === "GET") return reply(200, { state: await state(), server });
       if (request.method !== "POST") return reply(405, { error: "Use GET or POST." });
 
-      const { on } = ((await request.json().catch(() => null)) ?? {}) as { on?: unknown };
-      if (typeof on !== "boolean") return reply(400, { error: "Send {\"on\": true} or {\"on\": false}." });
       const all = await machines();
       if (all.length === 0) return reply(409, { error: "The server has not been deployed to Fly.io yet.", server });
-      const running = all.filter((m) => ["started", "starting"].includes(m.state));
       // Never start a second machine: waiting requests are woken from memory.
-      const change = on ? (running.length ? [] : all.slice(0, 1)) : running;
-      for (const { id } of change) {
-        await fly("POST", `/${id}/${on ? "start" : "stop"}`);
-        // Too slow is not a failure: the state below tells how far it got.
-        await fly("GET", `/${id}/wait?state=${on ? "started" : "stopped"}&timeout=20`).catch(() => null);
-      }
+      const { id, state: now } = all.find((m) => ["started", "starting"].includes(m.state)) ?? all[0];
+      if (now !== "starting") await fly("POST", `/${id}/${now === "started" ? "restart" : "start"}`);
+      // Too slow is not a failure: the state below tells how far it got.
+      await fly("GET", `/${id}/wait?state=started&timeout=20`).catch(() => null);
       return reply(200, { state: await state(), server });
     } catch (error) {
       console.error("Power switch:", error instanceof Error ? error.message : error);

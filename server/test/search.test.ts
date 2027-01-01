@@ -1,9 +1,9 @@
 // The web search, with a made-up Tavily and DeepSeek.
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
-import { type Feature, HELPER_TOKENS_A_DAY, type ScreenCard } from "../../shared/contract.ts";
+import { type Feature, LIT_PER_HOUR, type ScreenCard, TOKENS_A_DAY } from "../../shared/contract.ts";
 import { createSearch } from "../src/search.ts";
-import { setup as start } from "./helper.ts";
+import { KEY, setup as start } from "./helper.ts";
 
 const TAVILY = "tvly-secret";
 const errors = mock.method(console, "error", () => {});
@@ -27,7 +27,7 @@ function outside(tavily: Answer = found(), deepseek: Answer = wrote("At 23:40.")
 }
 /** The server with the search switched on, and the next card that lights up. */
 async function setup(web = outside()) {
-  const t = await start("2026-01-15T21:05:00Z", undefined, { tavilyKey: TAVILY, fetch: web.fetch });
+  const t = await start("2026-01-15T21:05:00Z", { tavilyKey: TAVILY, deepseekKey: KEY, fetch: web.fetch });
   assert.equal((await t.flip("search", true)).status, 200);
   const lit = async (): Promise<ScreenCard | undefined> => {
     for (let i = 0; i < 50; i++) {
@@ -56,9 +56,9 @@ test("one small request to each, with each key only in its own header", async ()
   assert.equal(web.requests[2].body.query.length, 400);
 });
 
-test("a question without the wake word lights up an answer, with its sources, whatever the gate says", async () => {
+test("a question without the wake word lights up an answer, with its sources, however many cards came before", async () => {
   const t = await setup();
-  await t.gate({ quiet: { from: "00:00", to: "23:59", timezone: "UTC" }, max_now_per_hour: 1 });
+  await t.litAlready(LIT_PER_HOUR);
   assert.deepEqual((await t.say("When is high water?")).body, { applied: true });
   const card = (await t.lit())!;
   assert.deepEqual([card.pages, card.side[0]], [["At 23:40."], "Web search"]);
@@ -67,7 +67,7 @@ test("a question without the wake word lights up an answer, with its sources, wh
   assert.equal(t.web.seen().now, "Thursday 2026-01-15 21:05");
   assert.deepEqual((await t.log()).slice(1, 3), [["arrived", "now: the wearer asked for it"], ["searched", "When is high water?"]]);
   assert.equal(await t.heard(), null, "agents hear nothing of it");
-  assert.equal((await t.api("GET", "/v1/status")).body.now_last_hour, 0, "it doesn't use up the hour's cards");
+  assert.equal((await t.api("GET", "/v1/status")).body.now_last_hour, LIT_PER_HOUR, "it doesn't use up the hour's cards");
 });
 
 test("a reply asks again, with what came before", async () => {
@@ -153,9 +153,9 @@ test("says on the glasses why there is no answer, and never what a service wrote
   assert.deepEqual((await t.lit())!.pages, ["Better."], "one failure does not stop the next");
 });
 
-test("stops for the day at the limit it shares with Helm's own agent", async () => {
+test("stops for the day at the limit it shares with the to-do list", async () => {
   const t = await setup();
-  await t.db.query("insert into usage (day, calls, input, cached, output) values ('2026-01-15', 1, $1, 0, 0)", [HELPER_TOKENS_A_DAY - 1]);
+  await t.db.query("insert into usage (day, calls, input, cached, output) values ('2026-01-15', 1, $1, 0, 0)", [TOKENS_A_DAY - 1]);
   await t.say("one more");
   assert.deepEqual((await t.lit())!.pages, ["At 23:40."]);
   await t.say("too many");

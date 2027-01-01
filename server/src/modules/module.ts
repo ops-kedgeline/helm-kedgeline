@@ -3,7 +3,7 @@
 import type { Card, ModuleId, Urgency } from "../../../shared/contract.ts";
 import type { Turn } from "../turns.ts";
 
-/** A card before the gate has seen it. */
+/** A card before it is published. */
 export interface Draft {
   source: string;
   text: string;
@@ -16,7 +16,7 @@ export interface Draft {
   ttl_s?: number | null;
   dedupe_key?: string | null;
   idempotency_key?: string | null;
-  asked_for?: boolean; // by the wearer, just now: it lights up whatever the gate says, and doesn't count for its limit
+  asked_for?: boolean; // by the wearer, just now: it lights up, and doesn't count for the limit
 }
 
 /** What the wearer did with one of the module's cards: chose an option, or spoke. */

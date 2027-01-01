@@ -8,7 +8,7 @@ import { API, DEVICE, SECOND, setup } from "./helper.ts";
 type T = Awaited<ReturnType<typeof setup>>;
 const NEXT = "/v1/remote/next";
 const press = (t: T) => t.remote("POST", NEXT);
-const heard = async (t: T, after = 0, wait = 0): Promise<RemotePress | null> => (await t.api("GET", `/v1/drill/remote?after=${after}&wait=${wait}`)).body.press;
+const heard = async (t: T, after = 0, wait = 0): Promise<RemotePress | null> => (await t.api("GET", `/v1/device/remote?after=${after}&wait=${wait}`)).body.press;
 const on = async () => {
   const t = await setup();
   await t.flip("remote", true);
@@ -83,7 +83,7 @@ test("refuses a button that is not there, and speak without words", async () => 
 
 test("its key opens nothing else, and no other key opens it", async () => {
   const t = await on();
-  for (const [method, path] of [["GET", "/v1/status"], ["GET", "/v1/cards"], ["POST", "/v1/cards"], ["GET", "/v1/drill/remote"], ["PUT", "/v1/features"], ["GET", "/v1/device/next"], ["GET", NEXT]])
+  for (const [method, path] of [["GET", "/v1/status"], ["GET", "/v1/cards"], ["POST", "/v1/cards"], ["GET", "/v1/device/remote"], ["PUT", "/v1/features"], ["GET", "/v1/device/next"], ["GET", NEXT]])
     assert.equal((await t.remote(method, path, method === "GET" ? undefined : {})).status, 401, `${method} ${path}`);
   for (const other of [t.api, t.device]) assert.equal((await other("POST", NEXT)).status, 401);
   assert.equal((await t.app.request(NEXT, { method: "POST" })).status, 401);

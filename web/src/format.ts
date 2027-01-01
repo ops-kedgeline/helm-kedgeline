@@ -1,4 +1,4 @@
-import { type Card, type Feature, type Input, type LogEntry, isQuestion } from "../../shared/contract.ts";
+import { type Card, type Feature, type LogEntry, isQuestion } from "../../shared/contract.ts";
 
 /** "just now", "4 min", "3 h", "2 days" */
 export function span(ms: number): string {
@@ -29,20 +29,6 @@ export function isOpen(card: Card): boolean {
   return card.status === "queued" || card.status === "held" || (isQuestion(card) && card.status === "delivered");
 }
 
-const LABELS: Record<Card["status"], string> = {
-  queued: "On its way",
-  held: "Held",
-  delivered: "Shown",
-  answered: "Answered",
-  dismissed: "Dismissed",
-  expired: "Expired",
-  dropped: "Dropped",
-};
-
-export function statusLabel(card: Card): string {
-  return LABELS[card.status];
-}
-
 /** The gate's reason without a first word that the status already says. */
 export function gateReason(card: Card): string {
   const [word, ...rest] = card.gate_reason.split(": ");
@@ -57,8 +43,7 @@ export function outcome(card: Card): string {
     return card.answered_via === "glasses" ? `Answered on the glasses: ${choice}` : `You answered: ${choice}`;
   }
   if (card.status === "expired") return "Expired without an answer";
-  if (card.status === "dismissed") return "Dismissed without an answer";
-  return statusLabel(card);
+  return card.status === "delivered" ? "Shown on the glasses" : "Dismissed without an answer";
 }
 
 export function clockTime(iso: string): string {
@@ -69,11 +54,9 @@ export function day(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
+export const FEATURE_NAMES: Record<Feature, string> = { search: "Search", todo: "To-dos", calendar: "Calendar", clock: "Clock", remote: "Watch", agents: "Agents" };
+
 /** A line of the log: words, then what was said, then a remark in the margin. */
-export const FEATURE_NAMES: Record<Feature, string> = { agents: "Agents", webhooks: "Webhooks", todo: "To-do list", calendar: "Calendar", search: "Web search", helper: "Helm's own agent", taps: "Taps on the frame", remote: "Watch remote" };
-
-export const INPUT_NAMES: Record<Input, string> = { press: "Press", hold: "Hold", double_press: "Press twice", tap: "Tap", double_tap: "Tap twice", triple_tap: "Tap three times" };
-
 export interface Line {
   words: string;
   said: string | null;
@@ -135,9 +118,9 @@ export function logLine({ what, card, note }: LogEntry): Line {
   }
 }
 
-/** What the gate did with a card, from a reason such as "held: quiet hours". */
+/** What the gate did with a card, from a reason such as "held: not urgent". */
 function arrival(note: string | null): string | null {
-  const [, word, why] = /^(now|held|dropped): (.*)$/s.exec(note ?? "") ?? [];
+  const [, word, why] = /^(now|held): (.*)$/s.exec(note ?? "") ?? [];
   if (!word) return note;
   if (word === "now") return why === "a question" ? "Sent to the glasses" : `Sent to the glasses: ${why}`;
   return `${capital(word)}: ${why}`;

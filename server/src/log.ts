@@ -9,34 +9,29 @@ import type { Turns } from "./turns.ts";
 interface NewEntry {
   what: LogEntry["what"];
   card?: Pick<Card, "id">;
-  photo?: string;
   note?: string | null;
-  drill?: boolean;
 }
 interface LogRow {
   id: string;
   at: Date;
   what: LogEntry["what"];
   card_id: string | null;
-  photo_id: string | null;
   note: string | null;
-  drill: boolean;
 }
 
-export async function writeLog(sql: Sql, at: Date, { what, card, photo, note, drill }: NewEntry): Promise<void> {
-  await sql.query("insert into log (at, what, card_id, photo_id, note, drill) values ($1, $2, $3, $4, $5, $6)", [
-    at.toISOString(), what, card?.id ?? null, photo ?? null, note ?? null, drill ?? false,
+export async function writeLog(sql: Sql, at: Date, { what, card, note }: NewEntry): Promise<void> {
+  await sql.query("insert into log (at, what, card_id, note) values ($1, $2, $3, $4)", [
+    at.toISOString(), what, card?.id ?? null, note ?? null,
   ]);
 }
 
-/** Newest first, with each card as it is now. A photo that is gone has no `photo_id`. */
+/** Newest first, with each card as it is now. */
 export function readLog(turns: Turns, { limit, before }: z.output<typeof LogQuery>): Promise<LogEntry[]> {
   return turns.locked(async ({ sql }) => {
     const { rows: entries } = await sql.query<LogRow>(
-      `select cast(log.seq as text) as id, at, what, card_id, photos.id as photo_id, log.note, drill
-        from log left join photos on photos.id = photo_id
-        where $1 is null or (at, log.seq) < (select at, seq from log where seq = $1)
-        order by at desc, log.seq desc limit $2`,
+      `select cast(seq as text) as id, at, what, card_id, note from log
+        where $1 is null or (at, seq) < (select at, seq from log where seq = $1)
+        order by at desc, seq desc limit $2`,
       [before ?? null, limit],
     );
     const ids = [...new Set(entries.map((entry) => entry.card_id))];

@@ -1,15 +1,9 @@
 // The row at the top of the glasses: time, battery, and how many cards wait. It is no card, and no module.
-import { canTalk, type Controls, INFO_BAR_DEFAULT, INPUTS, type InfoBarData, type InfoBarSettings, isTap, menuOf, offsetMinutes } from "../../shared/contract.ts";
+import type { z } from "zod";
+import { canTalk, type InfoBarData, menuOf, offsetMinutes } from "../../shared/contract.ts";
 import { QUESTION } from "./cards.ts";
-import { writeLog } from "./log.ts";
-import { type State, type Turns, switches } from "./turns.ts";
-
-/** What each press and tap does now: taps nothing, unless they are switched on. */
-export const controlsNow = (state: Pick<State, "info_bar" | "features">): Controls => {
-  const { controls } = { ...INFO_BAR_DEFAULT, ...state.info_bar };
-  if (switches(state).taps) return controls;
-  return Object.fromEntries(INPUTS.map((input) => [input, isTap(input) ? "none" : controls[input]])) as Controls;
-};
+import type { InfoBarRequest } from "./input.ts";
+import { type Turns, timeStyle } from "./turns.ts";
 
 export class InfoBar {
   #turns: Turns;
@@ -18,31 +12,19 @@ export class InfoBar {
     this.#turns = turns;
   }
 
-  async settings(): Promise<InfoBarSettings> {
-    const { rows } = await this.#turns.db.query<State>("select info_bar from state where id = 1");
-    return { ...INFO_BAR_DEFAULT, ...rows[0].info_bar }; // a newer setting may be missing
-  }
-
-  save(settings: InfoBarSettings): Promise<InfoBarSettings> {
-    return this.#turns.locked(async ({ sql, now }) => {
-      await sql.query("update state set info_bar = $1 where id = 1", [JSON.stringify(settings)]);
-      await writeLog(sql, now, { what: "info-bar" });
-      return settings;
-    });
-  }
-
-  /** For glasses that are lit. It only counts what waits: that stays waiting, and nothing is logged. */
-  now(reported?: number): Promise<InfoBarData> {
+  /** For glasses that are lit. It only counts what waits: that stays waiting, and nothing is logged.
+   *  What they say of themselves is kept, for everything else that shows a time. */
+  now({ battery: reported, ...style }: z.output<typeof InfoBarRequest>): Promise<InfoBarData> {
     return this.#turns.locked(async ({ sql, now, state, on }) => {
       const battery = reported ?? state.battery;
-      await sql.query("update state set last_seen_at = $1, battery = $2 where id = 1", [now.toISOString(), battery]);
+      const { timezone, hours24 } = { ...timeStyle(state), ...style };
+      await sql.query("update state set last_seen_at = $1, battery = $2, info_bar = $3 where id = 1", [now.toISOString(), battery, JSON.stringify({ timezone, hours24 })]);
       const { rows } = await sql.query<{ questions: number; cards: number }>(
         `select count(*) filter (where ${QUESTION}) as questions,
           count(*) filter (where not ${QUESTION}) as cards
          from cards where status = 'held' or (${QUESTION} and status = 'delivered')`,
       );
-      const show = { ...INFO_BAR_DEFAULT, ...state.info_bar };
-      return { show, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(show.timezone, now), ...rows[0], battery, talk: canTalk(on), menu: menuOf(on), controls: controlsNow(state) };
+      return { hours24, utc: Math.floor(now.getTime() / 1000), offset_min: offsetMinutes(timezone, now), ...rows[0], battery, talk: canTalk(on), menu: menuOf(on), clock: on.clock };
     });
   }
 }

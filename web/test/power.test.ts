@@ -31,7 +31,7 @@ beforeEach(() => {
     calls.push(`${init.method} ${id} ${action}${url.search}`);
     const machine = machines.find((m) => m.id === id)!;
     if (action === "start") machine.state = "started";
-    if (action === "stop") machine.state = "stopped";
+    if (action === "restart") expect(machine.state).toBe("started");
     return Response.json({ ok: true });
   });
 });
@@ -41,47 +41,42 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function ask(on?: unknown, token = "api-secret") {
-  const answer = await power.fetch(new Request("https://helm.example/api/power", {
-    method: on === undefined ? "GET" : "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: on === undefined ? undefined : JSON.stringify({ on }),
-  }));
+async function ask(method = "GET", token = "api-secret") {
+  const answer = await power.fetch(new Request("https://helm.example/api/power", { method, headers: { Authorization: `Bearer ${token}` } }));
   const text = await answer.text();
   expect(text).not.toContain("fly-secret");
   return { status: answer.status, ...JSON.parse(text) };
 }
+const pressed = () => calls.filter((c) => c.startsWith("POST"));
 
-it("turns the server on and off", async () => {
+it("starts a server that is off, and starts one that runs again", async () => {
   expect(await ask()).toEqual({ status: 200, state: "off", server: "https://helm-test.fly.dev" });
-  expect(await ask(true)).toMatchObject({ status: 200, state: "on" });
-  expect(await ask(false)).toMatchObject({ status: 200, state: "off" });
-  expect(calls.filter((c) => c.startsWith("POST"))).toEqual(["POST m1 start", "POST m1 stop"]);
+  expect(await ask("POST")).toMatchObject({ status: 200, state: "on" });
+  expect(await ask("POST")).toMatchObject({ status: 200, state: "on" });
+  expect(pressed()).toEqual(["POST m1 start", "POST m1 restart"]);
 });
 
 it("is only on once the server answers", async () => {
   healthy = false;
-  expect(await ask(true)).toMatchObject({ state: "starting" });
+  expect(await ask("POST")).toMatchObject({ state: "starting" });
   healthy = true;
   expect(await ask()).toMatchObject({ state: "on" });
 });
 
-it("never starts a second machine, and stops them all", async () => {
+it("touches one machine only: the one that runs, if there is one", async () => {
   machines = [{ id: "m1", state: "stopped" }, { id: "m2", state: "started" }];
-  await ask(true);
-  expect(calls).toEqual([]);
+  await ask("POST");
   machines = [{ id: "m1", state: "stopped" }, { id: "m2", state: "stopped" }];
-  await ask(true);
-  expect(calls.filter((c) => c.startsWith("POST"))).toEqual(["POST m1 start"]);
-  machines[1].state = "started";
-  expect(await ask(false)).toMatchObject({ state: "off" });
+  await ask("POST");
+  expect(pressed()).toEqual(["POST m2 restart", "POST m1 start"]);
+  machines = [{ id: "m1", state: "starting" }];
+  await ask("POST");
+  expect(pressed()).toHaveLength(2); // it is on its way already
 });
 
-it("refuses a wrong token and unclear requests without touching the machine", async () => {
-  expect((await ask(true, "wrong")).status).toBe(401);
-  expect((await ask(true, "")).status).toBe(401);
-  expect((await ask("yes")).status).toBe(400);
-  expect((await ask(null)).status).toBe(400);
+it("refuses a wrong token without touching the machine", async () => {
+  expect((await ask("POST", "wrong")).status).toBe(401);
+  expect((await ask("POST", "")).status).toBe(401);
   expect(calls).toEqual([]);
 });
 
@@ -92,7 +87,7 @@ it("does nothing until it is set up", async () => {
 
 it("says so when Fly.io fails or nothing is deployed", async () => {
   machines = [];
-  expect((await ask(true)).status).toBe(409);
+  expect((await ask("POST")).status).toBe(409);
   flyStatus = 401;
   expect(await ask()).toMatchObject({ status: 502, error: "Fly.io answered with an error (401)." });
 });
@@ -116,5 +111,5 @@ it("is still starting when the server refuses the connection, and copes with a s
     if (input.includes("/wait?")) return new Response(null, { status: 408 });
     return real(input, init);
   });
-  expect(await ask(true)).toMatchObject({ status: 200, state: "starting" });
+  expect(await ask("POST")).toMatchObject({ status: 200, state: "starting" });
 });

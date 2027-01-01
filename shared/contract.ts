@@ -35,18 +35,17 @@ export type Status =
   | "delivered" // shown on the glasses
   | "answered" // questions only
   | "dismissed" // closed by the user without an answer
-  | "expired" // passed expires_at with no answer
-  | "dropped"; // the gate threw it away; kept in history
+  | "expired"; // passed expires_at with no answer
 
 /** Whoever puts cards on the screen. Each has a class in server/src/modules/ and a switch in FEATURES. */
-export const MODULES = ["agents", "webhooks", "todo", "calendar", "search", "helper"] as const;
+export const MODULES = ["agents", "todo", "calendar", "search"] as const;
 export type ModuleId = (typeof MODULES)[number];
 
 /** What a module publishes. With options it is a question, and stays open until it is answered. */
 export interface Card {
   id: string;
   module: ModuleId; // gets the wearer's response
-  source: string; // who is behind it: "github", "deploy-agent", ...
+  source: string; // who is behind it: "deploy-agent", ...
   text: string; // ASCII, already fits
   pages: string[] | null; // when the module lays out its own, such as a list. The wearer can go round them
   body: string | null; // full text, for the web app only
@@ -85,7 +84,7 @@ export function pagesOf({ text, pages, options }: Pick<Card, "text" | "pages" | 
   const lines = wrap(text, textWidth(options));
   return Array.from({ length: Math.max(1, Math.ceil(lines.length / PAGE_LINES)) }, (_, i) => lines.slice(i * PAGE_LINES, (i + 1) * PAGE_LINES).join("\n"));
 }
-export function toScreen(card: Card, show: Pick<InfoBarSettings, "timezone" | "hours24">): ScreenCard {
+export function toScreen(card: Card, show: TimeStyle): ScreenCard {
   const { id, context, options, confirm } = card;
   const loops = card.pages !== null;
   const at = new Date(card.created_at);
@@ -101,30 +100,13 @@ export interface Response {
   option: string | null; // chosen
   text: string | null; // spoken
   card: Pick<Card, "id" | "module" | "source" | "text" | "body"> | null; // null = something new
-  context: unknown; // the card's. For the to-do list TodoContext, for the calendar CalendarContext
+  context: unknown; // the card's. For the calendar CalendarContext
 }
 export const WORDS_MAX = 500; // characters in one go
 
-export interface Rule {
-  source?: string; // exact match, case ignored
-  urgency?: Urgency;
-  contains?: string; // in text or body, case ignored
-  action: "now" | "hold" | "drop";
-}
+/** So many cards may light up by themselves in an hour. The rest waits. */
+export const LIT_PER_HOUR = 12;
 
-export interface GateSettings {
-  rules: Rule[]; // first match wins
-  quiet: { start: string; end: string; timezone: string } | null; // "22:00", "07:00", IANA name
-  max_now_per_hour: number;
-}
-
-/** What the wearer can do with a hand, in the order the glasses get them: the button, then taps on the frame. */
-export const INPUTS = ["press", "hold", "double_press", "tap", "double_tap", "triple_tap"] as const;
-export type Input = (typeof INPUTS)[number];
-/** What one of them does. The glasses get its place in this list.
- *  next = on to the next one, option or page; speak = talk, or choose an answer; back = out. */
-export const MOVES = ["none", "next", "speak", "back"] as const;
-export type Move = (typeof MOVES)[number];
 /** What a remote, such as a watch, can press. choose = Speak on a question, and nothing elsewhere. listen = light the
  *  microphone, because the remote is about to take down words. speak = here they are. */
 export const REMOTE_MOVES = ["next", "back", "choose", "listen", "speak"] as const;
@@ -133,32 +115,17 @@ export interface RemotePress {
   move: (typeof REMOTE_MOVES)[number];
   text?: string; // with speak, always. On a question it names the answer
 }
-export type Controls = Record<Input, Move>;
-export const CONTROLS_DEFAULT: Controls = { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "next", triple_tap: "back" };
-/** A knock counts as a tap, so a tap never answers a question. */
-export const isTap = (input: Input) => input.endsWith("tap");
 
-/** Why the glasses could not be used like this, or null. */
-export function controlsProblem(controls: Controls): string | null {
-  if (!INPUTS.some((input) => !isTap(input) && controls[input] === "speak")) return "The button needs a way to speak and choose. Taps can't answer questions.";
-  if (!INPUTS.some((input) => !isTap(input) && controls[input] === "next")) return "The button needs a way to go to the next one.";
-  return null;
-}
-
-/** The info bar: up whenever the glasses are lit, and all that a press in the dark shows. At least one row is on. */
-export interface InfoBarSettings {
-  time: boolean;
-  hours24: boolean;
-  battery: boolean;
-  waiting: boolean; // how many questions and cards wait
-  chime: boolean; // it lights up by itself at every full and half hour
+/** How the wearer reads the time. Whoever shows the glasses' display says so, from the device it is on. */
+export interface TimeStyle {
   timezone: string; // IANA name
-  controls: Controls; // as chosen, also while taps are switched off
+  hours24: boolean;
 }
-export const INFO_BAR_DEFAULT: InfoBarSettings = { time: true, hours24: true, battery: true, waiting: true, chime: true, timezone: "UTC", controls: CONTROLS_DEFAULT };
+export const TIME_STYLE: TimeStyle = { timezone: "UTC", hours24: true };
 
-/** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off. */
-export const FEATURES = { agents: true, webhooks: true, todo: false, calendar: false, search: false, helper: false, taps: false, remote: false };
+/** What can be switched on and off, and how it starts. A new feature gets a line here, and starts off.
+ *  clock: the info bar lights up by itself at every full and half hour. remote: a watch. */
+export const FEATURES = { search: false, todo: false, calendar: false, agents: true, clock: true, remote: false };
 export type Feature = keyof typeof FEATURES;
 export type Features = Record<Feature, boolean>;
 
@@ -179,7 +146,7 @@ export const menuOf = (on: Features): MenuItem[] => MENU.filter(({ id }) => on[i
 
 /** What the glasses need to draw the info bar by themselves. */
 export interface InfoBarData {
-  show: InfoBarSettings;
+  hours24: boolean;
   utc: number; // seconds since 1970
   offset_min: number; // from UTC to the wearer's time, right now
   questions: number; // open ones a further press can bring up
@@ -187,7 +154,7 @@ export interface InfoBarData {
   battery: number | null; // as last reported; the glasses use their own reading
   talk: boolean; // speaking is possible, see canTalk
   menu: MenuItem[]; // none = no wheel
-  controls: Controls; // what counts now: taps do nothing while they are switched off
+  clock: boolean; // it may light up by itself
 }
 
 export type DeviceEvent = { event_id: string } & (
@@ -210,11 +177,6 @@ export interface Todo {
   id: string;
   text: string; // ASCII, no line breaks, at most TODO_MAX long
   created_at: string;
-}
-/** What comes with a response from the to-do list. */
-export interface TodoContext {
-  todos: Pick<Todo, "id" | "text">[]; // the list when the wearer spoke
-  on: string[]; // the ids on the page they were at
 }
 
 /** Something in the wearer's calendar. */
@@ -284,16 +246,16 @@ export interface SearchContext {
   answered: string;
 }
 
-/** Helm's own agent, and what it and the web search have used. Counts are as DeepSeek reports them. */
-export interface Helper {
+/** What the web search and the changes to the to-do list have used. Counts are as DeepSeek reports them. */
+export interface DeepSeekUse {
   ready: boolean; // the server has a key for it
-  on: boolean; // the agent or the web search
+  on: boolean; // one of the two is
   limit: number; // tokens a day (UTC); after that it stops until the next
   today: { calls: number; tokens: number };
   month: { calls: number; input: number; cached: number; output: number }; // `input` includes `cached`
   balance: string | null; // such as "4.98 USD"; null = DeepSeek didn't say
 }
-export const HELPER_TOKENS_A_DAY = 50_000;
+export const TOKENS_A_DAY = 50_000;
 
 /** One line in the captain's log. The server writes it and never changes it. */
 export interface LogEntry {
@@ -314,30 +276,14 @@ export interface LogEntry {
     | "todo" // the list changed; note = "added: ..." or "done: ..."
     | "dismissed"
     | "expired"
-    | "photo" // note = what the wearer wrote with it
-    | "gate" // the gate's settings were changed
-    | "info-bar" // the info bar's settings were changed
+    | "photo" | "gate" | "info-bar" // from older versions, and no longer written
     | "feature" // one was switched; note = its name and "on" or "off"
     | "backup" // the regular copy of the database failed
     | "on" // the server started
     | "off"; // the server stopped; note = why, if it did so by itself
   note: string | null;
-  drill: boolean; // simulated from the web app
   card: Card | null; // as it is now; its body only when it arrived
-  photo_id: string | null; // null once the photo is gone
 }
-
-/** A photo for the agents: a JPEG no larger than the ones the glasses' camera takes. */
-export interface Photo {
-  id: string;
-  note: string | null;
-  created_at: string;
-  image: string; // base64
-}
-export const PHOTO_WIDTH = 640;
-export const PHOTO_HEIGHT = 480;
-export const PHOTO_MAX_BYTES = 150_000;
-export const PHOTOS_KEPT = 20; // older ones are deleted
 
 /** What /api/power on the web app's own address answers. "on" means the server answers too. */
 export type PowerState = "on" | "off" | "starting" | "stopping";
@@ -442,18 +388,16 @@ export const inWords = ({ time, battery, waiting }: Bar): string =>
   [time, battery && `battery ${battery}%`, waiting && `${waiting} waiting`].filter(Boolean).join(", ");
 
 /** The time on the wearer's clock, for their time in seconds. */
-function clock({ hours24 }: Pick<InfoBarSettings, "hours24">, local: number): string {
+function clock({ hours24 }: Pick<TimeStyle, "hours24">, local: number): string {
   const at = new Date(local * 1000);
   const hour = hours24 ? String(at.getUTCHours()).padStart(2, "0") : at.getUTCHours() % 12 || 12;
   return `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-/** Nothing waiting shows nothing, unless the bar would be empty. */
-export function barParts({ show, utc, offset_min, questions, cards, battery: percent }: InfoBarData): Bar {
-  const time = show.time ? clock(show, utc + offset_min * 60) : "";
-  const battery = show.battery && percent !== null ? `${percent}` : "";
+/** Nothing waiting shows nothing. */
+export function barParts({ hours24, utc, offset_min, questions, cards, battery }: InfoBarData): Bar {
   const n = questions + cards;
-  return { time, battery, waiting: show.waiting && (n > 0 || !(time || battery)) ? (n > 9 ? "9+" : `${n}`) : "" };
+  return { time: clock({ hours24 }, utc + offset_min * 60), battery: battery === null ? "" : `${battery}`, waiting: n > 9 ? "9+" : n ? `${n}` : "" };
 }
 
 /** Minutes to add to UTC in this time zone at this moment, summer time included. */

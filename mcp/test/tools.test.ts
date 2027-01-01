@@ -1,4 +1,4 @@
-// The seven tools, driven by a real MCP client over stdio and over HTTP.
+// The six tools, driven by a real MCP client over stdio and over HTTP.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -38,9 +38,9 @@ for (const kind of ["stdio", "http"] as const) {
     const ask = (args: Record<string, unknown> = {}, options = {}) =>
       call("ask_user", { question: "Deploy v2.3 to production?", options: ["Deploy", "Wait"], source: "tester", wait_s: 5, ...args }, options);
 
-    test("offers exactly the seven tools", async () => {
+    test("offers exactly the six tools", async () => {
       const { tools } = await client.listTools();
-      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "latest_photo", "next_message", "show_card", "todo_list"]);
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), ["ask_user", "check_answer", "glasses_status", "next_message", "show_card", "todo_list"]);
     });
 
     test("next_message gives what was said or chosen, and what it was about", async () => {
@@ -64,15 +64,6 @@ for (const kind of ["stdio", "http"] as const) {
       assert.deepEqual([chosen.data.text, chosen.data.option], [null, "Retry"]);
     });
 
-    test("next_message gives the to-do list that was said in, and the items on the page", async () => {
-      const context = { todos: [{ id: "a", text: "Buy milk" }, { id: "b", text: "Call Ann" }], on: ["b"] };
-      const card = { id: "t", module: "todo" as const, source: "To-do list", text: "To-do list", body: null };
-      api.responses.push({ id: "m", text: "This is done", option: null, created_at: new Date().toISOString(), card, context });
-      const { text, data } = await call("next_message", { wait_s: 0 });
-      assert.match(text, /ago, in the to-do list: "This is done"/);
-      assert.deepEqual(data.context, context);
-    });
-
     test("todo_list reads and changes the list, and says when it is switched off", async () => {
       api.todos = null;
       const off = await call("todo_list");
@@ -86,26 +77,7 @@ for (const kind of ["stdio", "http"] as const) {
       assert.equal((await call("todo_list", { add: "Milk" })).isError, true);
     });
 
-    test("latest_photo gives the picture, its age and the note, and says when there is none", async () => {
-      const none = await call("latest_photo");
-      assert.deepEqual([none.isError, none.text], [true, "The wearer has not sent a photo."]);
-
-      const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
-      api.photo = { id: "p1", note: "What is this?", created_at, image: "/9j/AA==" };
-      const { text, data } = await call("latest_photo");
-      assert.match(text, /^Sent 5 minutes ago, with the note "What is this\?"\./);
-      assert.deepEqual(data, { id: "p1", note: "What is this?", taken_at: created_at });
-      const { content } = (await client.callTool({ name: "latest_photo", arguments: {} })) as CallToolResult;
-      assert.deepEqual(content[1], { type: "image", data: "/9j/AA==", mimeType: "image/jpeg" });
-
-      api.photo = { ...api.photo, note: null };
-      assert.match((await call("latest_photo")).text, /without a note/);
-      api.failures.push({ match: "GET /v1/photos", status: 500 });
-      assert.match((await call("latest_photo")).text, /The database is away/);
-      api.photo = null;
-    });
-
-    test("show_card reports queued, held, dropped, cut and merged", async () => {
+    test("show_card reports queued, held, cut and merged", async () => {
       const queued = await call("show_card", { text: "Deploy done", dedupe_key: "deploy" });
       assert.match(queued.text, /on its way/);
       assert.equal(queued.data.cut, false);
@@ -116,20 +88,14 @@ for (const kind of ["stdio", "http"] as const) {
       assert.equal(merged.data.id, queued.data.id);
 
       api.nextStatus = "held";
-      api.gateReason = "held: quiet hours";
+      api.gateReason = "held: not urgent";
       const held = await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(26) });
       assert.equal(held.isError, false);
-      assert.match(held.text, /held until .*quiet hours.*normal/);
+      assert.match(held.text, /held until .*not urgent/);
       assert.match(held.text, /too long for 27 lines/);
       assert.equal(held.data.cut, true);
 
       assert.equal((await call("show_card", { text: "one two three four five six seven eight nine ten ".repeat(18) })).data.cut, false, "it has pages");
-
-      api.nextStatus = "dropped";
-      api.gateReason = "dropped: rule 1";
-      const dropped = await call("show_card", { text: "Noise" });
-      assert.equal(dropped.isError, false);
-      assert.match(dropped.text, /will not be shown/);
       api.nextStatus = "queued";
     });
 
@@ -265,7 +231,7 @@ for (const kind of ["stdio", "http"] as const) {
       const { data } = await ask({ wait_s: 0 });
       for (const [change, expected] of [
         [{ status: "queued" }, /on its way to the glasses/],
-        [{ status: "held", gate_reason: "held: quiet hours" }, /held until the wearer next looks \(quiet hours\)/],
+        [{ status: "held", gate_reason: "held: not urgent" }, /held until the wearer next looks \(not urgent\)/],
         [{ status: "delivered" }, /was shown on the glasses/],
       ] as const) {
         api.close(data.id, change);

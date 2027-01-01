@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { type Bar, INFO_BAR_DEFAULT, type InfoBarData, LINE_H, OPTION_MAX, SCREEN_H, SCREEN_W, SIDE_W, barParts, clip, fit, inWords, listItem, pagesOf, widthOf } from "../../shared/contract.ts";
+import { type Bar, type InfoBarData, LINE_H, OPTION_MAX, SCREEN_H, SCREEN_W, SIDE_W, barParts, clip, fit, inWords, listItem, pagesOf, widthOf } from "../../shared/contract.ts";
 import { Preview } from "../src/preview.tsx";
 import { BOXES_MAX, type Page, PICTURES_MAX, draw } from "../src/render.ts";
 
-const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 3, battery: 85, talk: true, menu: [], controls: INFO_BAR_DEFAULT.controls };
+const infoBar: InfoBarData = { hours24: true, utc: 1798148490, offset_min: 0, questions: 1, cards: 3, battery: 85, talk: true, menu: [], clock: true };
 const BAR: Bar = { time: "21:41", battery: "85", waiting: "4" };
 const STORM = "Storm warning for tonight. The harbour master asks every crew to take the sails down before eight, double the mooring lines and tie up all loose rope on deck. High water is at 23:40.";
 const ASK = "Build 42 passed all 318 tests. It changes the log and the billing page, and takes about 2 minutes. Ship it?";
@@ -29,13 +29,12 @@ const WIDEST: Page[] = [
 ];
 afterEach(cleanup);
 
-it("writes the bar: what is on, the wearer's clock, and at most 9+", () => {
-  const bar = (fields: Partial<InfoBarData>, show = {}) => barParts({ ...infoBar, ...fields, show: { ...INFO_BAR_DEFAULT, ...show } });
+it("writes the bar: the wearer's clock, the battery, and at most 9+", () => {
+  const bar = (fields: Partial<InfoBarData>) => barParts({ ...infoBar, ...fields });
   expect(bar({})).toEqual(BAR);
-  expect(bar({ offset_min: 150 }, { hours24: false })).toEqual({ ...BAR, time: "12:11" });
+  expect(bar({ offset_min: 150, hours24: false })).toEqual({ ...BAR, time: "12:11" });
   expect(bar({ battery: null, questions: 9 })).toEqual({ time: "21:41", battery: "", waiting: "9+" });
   expect(bar({ questions: 0, cards: 0 })).toEqual({ ...BAR, waiting: "" });
-  expect(bar({ questions: 0, cards: 0 }, { time: false, battery: false })).toEqual({ time: "", battery: "", waiting: "0" }); // never empty
   expect(inWords(BAR)).toBe("21:41, battery 85%, 4 waiting");
   expect(inWords({ ...BAR, time: "", waiting: "" })).toBe("battery 85%");
 });

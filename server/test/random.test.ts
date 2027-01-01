@@ -4,10 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
-import { type Card, isQuestion } from "../../shared/contract.ts";
+import { type Card, isQuestion, LIT_PER_HOUR } from "../../shared/contract.ts";
 import { HOUR, MINUTE, SECOND, setup } from "./helper.ts";
 
-const CAP = 3;
 const urgency = fc.constantFrom("low", "normal", "high");
 const source = fc.constantFrom("github", "deploy", "chat");
 const pick = fc.nat({ max: 30 }); // which earlier card or event, counted from the newest
@@ -24,14 +23,6 @@ const step = fc.oneof(
   { weight: 2, arbitrary: fc.record({ do: fc.constant("web answer"), pick, option: fc.nat({ max: 1 }) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("dismiss"), pick }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant("wait"), ms: fc.constantFrom(SECOND, 6 * SECOND, 16 * MINUTE, HOUR) }) },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      do: fc.constant("gate"),
-      rules: fc.array(fc.record({ source: maybe(source), action: fc.constantFrom("now", "hold", "drop") }), { maxLength: 2 }),
-      quiet: fc.constantFrom(null, { start: "13:00", end: "15:00", timezone: "UTC" }),
-    }),
-  },
 ) as fc.Arbitrary<any>;
 
 const open = (card: Card) => card.status === "queued" || card.status === "held" || (isQuestion(card) && card.status === "delivered");
@@ -39,12 +30,12 @@ const seen = { answers: 0, looks: 0, refusedByCap: 0, repeats: 0 };
 
 async function play(steps: any[]) {
   const t = await setup();
-  await t.gate({ max_now_per_hour: CAP });
+  await t.litAlready(LIT_PER_HOUR - 3);
   let now = 0;
   let before = new Map<string, Card>();
   const events: any[] = [];
   const glances: { id: string; reply: unknown }[] = [];
-  const letThrough: number[] = []; // when the gate sent a card that counts toward the cap
+  const letThrough: number[] = Array(LIT_PER_HOUR - 3).fill(0); // when the gate sent a card that counts toward the cap
   const cards = () => [...before.values()];
   const chosen = (n: number) => cards()[n % before.size];
 
@@ -56,7 +47,6 @@ async function play(steps: any[]) {
     if (what === "card") created = await t.card(fields);
     else if (what === "ask") created = await t.ask(fields);
     else if (what === "wait") t.pass(s.ms), (now += s.ms);
-    else if (what === "gate") await t.gate({ rules: s.rules, quiet: s.quiet, max_now_per_hour: CAP });
     else if (what === "show") {
       const card = await t.next();
       const queued = (await t.api("GET", "/v1/cards?status=queued&limit=100")).body.cards as Card[];
@@ -101,7 +91,6 @@ async function play(steps: any[]) {
     for (const id of before.keys()) assert.ok(after.has(id), "cards are never deleted");
     for (const card of after.values()) {
       const old = before.get(card.id);
-      if (isQuestion(card)) assert.notEqual(card.status, "dropped", "questions are never dropped");
       if (card.status === "answered") assert.ok(card.options[card.answer!] !== undefined && card.answered_via);
       else assert.equal(card.answer, null, "an answer needs the status answered");
       if (card.status === "answered" && old?.status !== "answered") {
@@ -120,7 +109,7 @@ async function play(steps: any[]) {
     if (created && !before.has(created.id)) {
       const urgentAsk = isQuestion(created) && created.urgency === "high";
       const recent = letThrough.filter((at) => at > now - HOUR).length;
-      if (created.status === "queued" && !urgentAsk) assert.ok(recent < CAP, "more cards an hour than the cap allows");
+      if (created.status === "queued" && !urgentAsk) assert.ok(recent < LIT_PER_HOUR, "more cards an hour than the cap allows");
       if (created.gate_reason.startsWith("held: already")) seen.refusedByCap++;
       if (created.status === "queued") letThrough.push(now);
     }

@@ -1,9 +1,9 @@
 // The calendar. It opens on "today" with what is left of today, and then tomorrow. Helm only reads it.
-import { type CalendarContext, type CalendarEvent, INFO_BAR_DEFAULT, type ListPage, listItem, listPages, offsetMinutes } from "../../../shared/contract.ts";
+import { type CalendarContext, type CalendarEvent, type ListPage, listItem, listPages, offsetMinutes } from "../../../shared/contract.ts";
 import { CalendarFailure, type Login, createICloud } from "../icloud.ts";
 import type { Responses } from "../responses.ts";
 import { tidy } from "../text.ts";
-import type { State, Turn, Turns } from "../turns.ts";
+import { type State, type Turn, type Turns, timeStyle } from "../turns.ts";
 import type { Draft, Module, Reaction } from "./module.ts";
 
 const DAY_MS = 86_400_000;
@@ -40,7 +40,7 @@ export class CalendarModule implements Module {
       if (!this.#turns.on(rows[0]).calendar || (this.#kept && now - this.#kept.at < FRESH_MS)) return;
       this.#kept = undefined;
       // A day more on both sides, because an event that lasts all day has no time zone
-      const events = await this.#read(new Date(now - DAY_MS), new Date(now + 3 * DAY_MS), timezoneOf(rows[0]));
+      const events = await this.#read(new Date(now - DAY_MS), new Date(now + 3 * DAY_MS), timeStyle(rows[0]).timezone);
       this.#kept = { at: now, events };
     } catch (error) {
       this.#problem = error instanceof CalendarFailure ? error.message : "The calendar can't be read";
@@ -50,8 +50,8 @@ export class CalendarModule implements Module {
 
   async open({ state, now }: Turn): Promise<Draft> {
     if (!this.#kept) return { source: "Calendar", text: this.#problem };
-    const { hours24 } = { ...INFO_BAR_DEFAULT, ...state.info_bar };
-    const { pages, body, events } = agenda(this.#kept.events, now, timezoneOf(state), hours24);
+    const { timezone, hours24 } = timeStyle(state);
+    const { pages, body, events } = agenda(this.#kept.events, now, timezone, hours24);
     return {
       source: "Calendar", text: "Calendar", body, pages: pages.map(({ text }) => text),
       context: pages.map(({ ids }) => ids.map((id) => events[Number(id)])),
@@ -64,8 +64,6 @@ export class CalendarModule implements Module {
     await this.#responses.add(turn, { option, text, card, context, source: null });
   }
 }
-
-const timezoneOf = ({ info_bar }: Pick<State, "info_bar">) => info_bar?.timezone ?? INFO_BAR_DEFAULT.timezone;
 
 /** What is left of today, then tomorrow, for the glasses and in full. The ids on a page are places in `events`. */
 export function agenda(all: CalendarEvent[], now: Date, timezone: string, hours24: boolean): { pages: ListPage[]; body: string | null; events: CalendarEvent[] } {

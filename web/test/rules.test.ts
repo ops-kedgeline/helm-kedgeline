@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { CONTROLS_DEFAULT, NEXT_CARD, INFO_BAR_DEFAULT, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
-import { ASK_S, CARD_S, READ, DARK, arrived, choices, type Look, type Screen, TALK_S, BAR_S, barOn, keep, light, open, pageOn, past, press, remote, rest, secondsLit, shown, timeUp, untilHalfHour } from "../src/practice.ts";
+import { NEXT_CARD, type InfoBarData, type ScreenCard, barParts } from "../../shared/contract.ts";
+import { ASK_S, CARD_S, READ, DARK, arrived, choices, type Look, type Screen, TALK_S, BAR_S, barOn, keep, light, open, pageOn, past, press, remote, rest, secondsLit, shown, timeUp, untilHalfHour } from "../src/rules.ts";
 
 const card = (fields: Partial<ScreenCard> = {}): ScreenCard => ({ id: "c", pages: ["Ship it?"], side: [], options: ["Yes", "No"], confirm: false, loops: false, ...fields });
 
-const infoBar: InfoBarData = { show: INFO_BAR_DEFAULT, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, menu: [], controls: CONTROLS_DEFAULT };
+const infoBar: InfoBarData = { hours24: true, utc: 1798148490, offset_min: 0, questions: 1, cards: 2, battery: 85, talk: true, menu: [], clock: true };
 
 /** Out of a card or question that was brought up: the bar stays, and what waits is counted anew. */
 const toBar = (look: Look, seen = look.seen) => ({ screen: { on: "bar", look }, look: seen });

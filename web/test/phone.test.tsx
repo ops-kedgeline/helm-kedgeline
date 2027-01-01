@@ -7,7 +7,7 @@ configure({ asyncUtilTimeout: 5_000 }); // one second is too short on GitHub's m
 
 const URL_ = "https://helm.example";
 let mock: MockServer;
-let phone: boolean;
+let shape: { phone: boolean; sideways: boolean; angle: number };
 let turned: Set<() => void>;
 
 function open(hash = "", token = "secret-token") {
@@ -15,34 +15,42 @@ function open(hash = "", token = "secret-token") {
   localStorage.setItem("helm.connection", JSON.stringify({ url: URL_, token }));
   return render(<App />);
 }
-const wheel = () => screen.getByRole("button", { name: "Menu" });
+/** Turns the phone, or makes the window wider. */
+function turn(to: Partial<typeof shape>) {
+  Object.assign(shape, to);
+  act(() => turned.forEach((changed) => changed()));
+}
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const book = () => document.querySelector(".book")!.className.split(" ").slice(1).filter(Boolean);
 const cover = () => screen.getByRole("banner", { hidden: true });
-const isOpen = () => wheel().getAttribute("aria-expanded") === "true" && !cover().hasAttribute("inert");
+const isOpen = () => !cover().hasAttribute("inert");
 const lens = () => within(screen.getByRole("region", { name: "Glasses" }));
 const shows = (text: string) => waitFor(() => expect(lens().getByRole("img").getAttribute("aria-label")).toContain(text), { timeout: 5_000 });
-const link = (name: string) => within(cover()).getByRole("link", { name });
 
-/** happy-dom follows a link to another part of the page later than a browser does. */
+/** happy-dom changes the address later than a browser does. */
+async function menu() {
+  press("Menu");
+  await waitFor(() => expect(isOpen()).toBe(true));
+}
 async function go(name: string) {
-  fireEvent.click(link(name));
+  const { hash } = within(cover()).getByRole<HTMLAnchorElement>("link", { name });
   await act(async () => {
-    location.hash = link(name).getAttribute("href")!;
+    location.hash = hash;
     dispatchEvent(new Event("hashchange"));
   });
 }
 
 beforeEach(() => {
-  mock = new MockServer({ token: "secret-token", empty: true });
+  mock = new MockServer("secret-token");
   vi.stubGlobal("fetch", mock.fetch);
-  phone = true;
+  shape = { phone: true, sideways: false, angle: 0 };
   turned = new Set();
-  vi.stubGlobal("matchMedia", () => ({
-    get matches() {
-      return phone;
-    },
+  const listen = {
     addEventListener: (_: string, changed: () => void) => turned.add(changed),
     removeEventListener: (_: string, changed: () => void) => turned.delete(changed),
-  }));
+  };
+  vi.stubGlobal("matchMedia", (query: string) => ({ ...listen, matches: query.includes("orientation") ? shape.sideways : shape.phone }));
+  Object.defineProperty(window.screen, "orientation", { configurable: true, value: { ...listen, get angle() { return shape.angle; } } });
 });
 afterEach(() => {
   cleanup();
@@ -52,16 +60,16 @@ afterEach(() => {
   location.hash = "";
 });
 
-it("starts with the glasses and nothing else, and they are on", async () => {
+it("starts with the glasses, their buttons and the text bar, and they are on", async () => {
   mock.features.remote = true;
   open();
   expect(await screen.findByRole("region", { name: "Glasses" })).toBeTruthy();
   const main = within(screen.getByRole("main"));
-  expect(main.queryAllByRole("button")).toEqual([]);
+  expect(main.getAllByRole("button").map((button) => button.textContent)).toEqual(["Next", "Choose", "Back", "Send"]);
   expect(main.queryAllByRole("link")).toEqual([]);
-  expect(main.getByRole("heading").className).toBe("hidden");
+  expect(main.queryByRole("heading")).toBeNull();
   expect(document.title).toBe("Helm");
-  expect(isOpen()).toBe(false);
+  expect([isOpen(), book()]).toEqual([false, ["phone"]]);
 
   mock.add({ text: "Ship it?", options: ["Ship it", "Wait"], status: "queued" });
   await shows("> Ship it / Wait");
@@ -70,46 +78,62 @@ it("starts with the glasses and nothing else, and they are on", async () => {
   expect(mock.requests.some((request) => request.includes("/v1/log"))).toBe(false); // nothing here shows it
 });
 
-it("opens the menu with the wheel, and closes it with the wheel, Escape or a choice", async () => {
+it("opens the menu with the wheel, which then goes one step back at a time", async () => {
   open();
   await screen.findByRole("region", { name: "Glasses" });
-  fireEvent.click(wheel());
-  expect(isOpen()).toBe(true);
+  await menu();
   expect(screen.getByRole("main", { hidden: true }).hasAttribute("inert")).toBe(true);
-  expect(within(cover()).getAllByRole("link").map((a) => a.textContent)).toEqual(["HelmThe Captain's Log", "Home", "Glasses", "Simulator", "Config", "Billing", "Log"]);
-  expect(link("Home").getAttribute("aria-current")).toBe("page");
-  fireEvent.click(wheel());
-  expect(isOpen()).toBe(false);
+  expect(within(cover()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Log", "Billing"]);
+  expect(await within(cover()).findAllByRole("switch")).toHaveLength(6);
+  expect(within(cover()).getByRole("button", { name: "Sign out" })).toBeTruthy();
 
-  fireEvent.click(wheel());
-  fireEvent.keyDown(wheel(), { key: "Escape" });
-  expect(isOpen()).toBe(false);
+  await go("Billing");
+  expect(await screen.findByRole("heading", { name: "Billing" })).toBeTruthy();
+  expect([isOpen(), book()]).toEqual([false, ["phone", "with-page"]]);
+  expect(lens().getByRole("button", { name: "Next" })).toBeTruthy(); // the glasses stay
+  press("Back to the menu");
+  expect([isOpen(), location.hash]).toEqual([true, "#/menu"]);
+  expect(screen.queryByRole("heading", { name: "Billing" })).toBeNull();
+  press("Back to the glasses");
+  expect([isOpen(), location.hash]).toEqual([false, "#/"]);
+});
 
-  fireEvent.click(wheel());
-  fireEvent.click(link("Home")); // already there, so the address does not change
+it("closes the menu with Escape too, and does nothing with it elsewhere", async () => {
+  open("#/menu");
+  await waitFor(() => expect(isOpen()).toBe(true));
+  fireEvent.keyDown(cover(), { key: "Tab" });
+  expect(isOpen()).toBe(true);
+  fireEvent.keyDown(cover(), { key: "Escape" });
+  expect([isOpen(), location.hash]).toEqual([false, "#/"]);
+  fireEvent.keyDown(lens().getByRole("textbox"), { key: "Escape" });
   expect(isOpen()).toBe(false);
+});
 
-  fireEvent.click(wheel());
-  await go("Config");
-  expect(await screen.findByRole("heading", { name: "Config" })).toBeTruthy();
-  expect(isOpen()).toBe(false);
-  expect(screen.queryByRole("region", { name: "Glasses" })).toBeNull();
-  await go("Home");
-  expect(await screen.findByRole("region", { name: "Glasses" })).toBeTruthy();
+it("gives the display the whole width on its side, with the buttons away from the camera", async () => {
+  open();
+  await screen.findByRole("region", { name: "Glasses" });
+  const buttons = () => lens().getAllByRole("button").map((button) => button.textContent);
+  turn({ sideways: true, angle: 90 });
+  expect(book()).toEqual(["phone", "sideways"]);
+  expect(buttons()).toEqual(["Next", "Choose", "Back", "Say"]);
+  expect(lens().queryByRole("textbox")).toBeNull();
+  turn({ angle: 270 });
+  expect(book()).toEqual(["phone", "sideways", "turned-right"]);
+  turn({ sideways: false, angle: 0 });
+  expect(book()).toEqual(["phone"]);
+  expect(buttons()).toEqual(["Next", "Choose", "Back", "Send"]);
 });
 
 it("becomes the ordinary page when there is room for it", async () => {
-  open();
+  open("#/menu");
   await screen.findByRole("region", { name: "Glasses" });
-  phone = false;
-  act(() => turned.forEach((changed) => changed()));
-  expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
-  expect(cover().hasAttribute("inert")).toBe(false);
+  turn({ phone: false });
+  expect(screen.queryByRole("button", { name: /^Menu|^Back to/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Glasses" }).getAttribute("aria-current")).toBe("page");
+  expect([isOpen(), screen.getByRole("main").hasAttribute("inert"), book()]).toEqual([true, false, []]);
 });
 
-it("says at home when the server is lost", async () => {
+it("says when the server is lost", async () => {
   vi.stubGlobal("fetch", async () => {
     throw new TypeError("Failed to fetch");
   });
@@ -117,12 +141,12 @@ it("says at home when the server is lost", async () => {
   expect(await within(await screen.findByRole("main")).findByText(/Trying again\.$/)).toBeTruthy();
 });
 
-it("says at home when the token is refused", async () => {
+it("says when the token is refused", async () => {
   open("", "old-token");
   expect(await within(screen.getByRole("main")).findByText("The server refused the token. Sign out, then sign in again.")).toBeTruthy();
 });
 
-it("can turn the server on from home", async () => {
+it("can turn the server on", async () => {
   vi.stubGlobal("fetch", async (input: string | URL) => {
     if (new URL(String(input)).pathname === "/api/power") return Response.json({ state: "off", server: URL_ });
     throw new TypeError("Failed to fetch");

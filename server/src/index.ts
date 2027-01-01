@@ -6,7 +6,6 @@ import { createApp } from "./app.ts";
 import { Backup, postgres, restore } from "./backup.ts";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
-import { offWhenUnused } from "./idle.ts";
 import { writeLog } from "./log.ts";
 import { readFeatures } from "./turns.ts";
 
@@ -19,14 +18,7 @@ try {
   if (vault && (await restore(vault, file))) console.log("There was no database here, so the newest backup was brought back");
   const db = openDatabase(file);
   const backup = vault && new Backup(db, vault);
-  const minutes = config.idleOffMinutes;
-  const idle = minutes
-    ? offWhenUnused(minutes, () => {
-        console.log(`Turning off: the web app was not used for ${minutes} minutes`);
-        void stop(`not used for ${minutes} minutes`); // ends with code 0, which Fly.io does not restart
-      })
-    : undefined;
-  const app = createApp({ db, config, clock: () => new Date(), idle });
+  const app = createApp({ db, config, clock: () => new Date() });
 
   // The agent tools use the same HTTP API as everyone else. The handler checks the token itself.
   const client = createHelmClient({ baseUrl: `http://127.0.0.1:${config.port}`, token: config.apiToken });
@@ -39,10 +31,10 @@ try {
   );
 
   let stopping = false;
-  const stop = async (why?: string) => {
+  const stop = async () => {
     if (stopping) return;
     stopping = true;
-    await writeLog(db, new Date(), { what: "off", note: why }).catch(() => {});
+    await writeLog(db, new Date(), { what: "off" }).catch(() => {});
     // What is new since the last copy goes into the backup too, but one that can't be reached must not keep the server on.
     const copied = backup?.copy().catch((error) => console.error("The last backup failed:", messageOf(error)));
     await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 10_000))]);

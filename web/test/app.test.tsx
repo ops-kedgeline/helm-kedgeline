@@ -1,13 +1,9 @@
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONTROLS_DEFAULT } from "../../shared/contract.ts";
 import { MockServer } from "../mock/api.ts";
-import { REPORT_MS } from "../src/activity.tsx";
 import { App } from "../src/app.tsx";
 import { serverUrl } from "../src/connection.ts";
-import { mergeRecent } from "../src/log-state.ts";
-import * as pictures from "../src/photo.ts";
 import { POLL_MS } from "../src/server-state.ts";
 
 configure({ asyncUtilTimeout: 5_000 }); // one second is too short on GitHub's machines
@@ -16,8 +12,8 @@ const URL_ = "https://helm.example";
 let mock: MockServer;
 let user: ReturnType<typeof userEvent.setup>;
 
-function open(screenName = "log") {
-  location.hash = `#/${screenName}`;
+function open(page = "log") {
+  location.hash = `#/${page}`;
   localStorage.setItem("helm.connection", JSON.stringify({ url: URL_, token: "secret-token" }));
   return render(<App />);
 }
@@ -31,7 +27,7 @@ function setHidden(hidden: boolean) {
 }
 
 beforeEach(() => {
-  mock = new MockServer({ token: "secret-token", empty: true });
+  mock = new MockServer("secret-token");
   vi.stubGlobal("fetch", mock.fetch);
   user = userEvent.setup();
   localStorage.clear();
@@ -59,7 +55,7 @@ describe("connection", () => {
     await user.clear(screen.getByLabelText("API token"));
     await user.type(screen.getByLabelText("API token"), "secret-token");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy(); // the first thing you see
+    expect(await screen.findByRole("region", { name: "Glasses" })).toBeTruthy(); // the first thing you see
     expect(localStorage.getItem("helm.connection")).toContain("secret-token");
     for (const [url] of fetch.mock.calls) expect(String(url)).not.toContain("secret-token");
 
@@ -102,7 +98,7 @@ describe("connection", () => {
 
     answer = () => Response.json({ token: "secret-token", server: URL_ });
     await submit();
-    expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+    expect(await screen.findByText(/^The server is off\./)).toBeTruthy();
     expect(JSON.parse(sent.at(-1)!)).toEqual({ email: "me@helm.example", password: "sesame" });
     expect(localStorage.getItem("helm.connection")).not.toContain("sesame");
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -131,14 +127,14 @@ describe("connection", () => {
   });
 });
 
-describe("power switch", () => {
+describe("the server's button", () => {
   let state: string;
-  let sent: unknown[];
+  let pressed: number;
 
   /** Vercel's function in front of the mock server, which only answers while it is on. */
   function withSwitch(start: string, server = URL_) {
     state = start;
-    sent = [];
+    pressed = 0;
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       if (new URL(String(input)).pathname !== "/api/power") {
         if (state !== "on" && server === URL_) throw new TypeError("Failed to fetch");
@@ -146,30 +142,31 @@ describe("power switch", () => {
       }
       if (new Headers(init?.headers).get("Authorization") !== "Bearer secret-token") return Response.json({ error: "No." }, { status: 401 });
       if (init?.method === "POST") {
-        const { on } = JSON.parse(String(init.body));
-        sent.push(on);
-        state = on ? "starting" : "off";
+        pressed++;
+        state = "starting";
       }
       return Response.json({ state, server });
     });
   }
 
-  it("turns the server on, waits for it, and turns it off", async () => {
+  it("turns the server on, waits for it, and starts it again", async () => {
     mock.add({ text: "Ship it?", options: ["Ship", "Wait"], status: "delivered" });
     withSwitch("off");
     open();
-    await user.click(await screen.findByRole("button", { name: "Turn on" }));
-    expect(await screen.findByText("Server starting")).toBeTruthy();
-    expect(screen.queryByRole("article")).toBeNull();
+    expect(await screen.findByText("The log is on the server, which is off.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(await screen.findByRole("button", { name: "Server starting" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("article", { name: "Ship it?" })).toBeNull();
     state = "on";
-    expect(await screen.findByText("Server on", {}, { timeout: 4_000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Restart server" }, { timeout: 4_000 })).toBeTruthy();
     expect(await question("Ship it?")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Turn off" }));
-    expect(await screen.findByText("Server off")).toBeTruthy();
-    expect(screen.queryByRole("article")).toBeNull();
-    expect(sent).toEqual([true, false]);
+    await user.click(screen.getByRole("button", { name: "Restart server" }));
+    expect(await screen.findByText("The log is on the server, which is starting.")).toBeTruthy();
+    state = "on";
+    expect(await question("Ship it?")).toBeTruthy();
+    expect(pressed).toBe(2);
   });
 
   it("lets you in while the server is off, but not with a wrong token", async () => {
@@ -185,108 +182,32 @@ describe("power switch", () => {
     expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
   });
 
-  it("still shows the time while the server is off, and can turn it on from there", async () => {
+  it("shows dark glasses while the server is off, and can turn it on from there", async () => {
     withSwitch("off");
-    open("glasses");
-    expect(await screen.findByText(/^The server is off\./)).toBeTruthy();
-    expect(screen.getByRole("img", { name: /^Glasses show: \d\d:\d\d$/ })).toBeTruthy();
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    open("");
+    const main = within(await screen.findByRole("main"));
+    expect(await main.findByText("The server is off. Until it is on, nothing reaches the glasses.")).toBeTruthy();
+    expect(main.getByRole("img", { name: "Glasses are dark" })).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(main.getByRole("button", { name: "Turn on" }));
     state = "on";
-    expect(await screen.findByRole("checkbox", { name: "Time" }, { timeout: 15_000 })).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "Say something" }, { timeout: 15_000 })).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: "Agents" })).toBeTruthy();
   });
 
-  it("notices when the server turned itself off", async () => {
+  it("notices when the server went off", async () => {
     withSwitch("on");
     open();
-    expect(await screen.findByText("Server on")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Restart server" })).toBeTruthy();
     expect(await screen.findByText("No open questions.")).toBeTruthy();
     state = "off";
     setHidden(true);
     setHidden(false);
-    expect(await screen.findByRole("button", { name: "Turn on" })).toBeTruthy();
+    expect(await screen.findByText("The log is on the server, which is off.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("reports what you do, on every screen, but not a page that is only open", async () => {
-    vi.useFakeTimers();
-    const reports = () => count("POST /v1/active");
-    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-    open();
-    await later(120_000);
-    expect(count("GET /v1/status")).toBeGreaterThan(5); // it does refresh
-    expect(reports()).toBe(1); // opening it
-
-    fireEvent.keyDown(document.body);
-    fireEvent.pointerDown(document.body);
-    fireEvent.wheel(document.body);
-    expect(reports()).toBe(2);
-    await later(120_000);
-    expect(reports()).toBe(3); // the last of them, once
-
-    location.hash = "#/config";
-    await later(REPORT_MS);
-    fireEvent.pointerDown(document.body);
-    expect(reports()).toBe(4);
-    await later(120_000);
-    act(() => setHidden(true));
-    await later(REPORT_MS);
-    expect(reports()).toBe(4);
-    act(() => setHidden(false));
-    expect(reports()).toBe(5);
-  });
-
-  it("counts down to the turn-off, starts again when you do something, and shows when it is off", async () => {
-    vi.useFakeTimers();
-    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-    const timer = () => screen.getByRole("timer").textContent;
-    withSwitch("on");
-    mock.offInS = 300;
-    open("billing"); // nothing refreshes here, so the page counts by itself
-    await later(1_000);
-    expect(timer()).toBe("Turns off in 4:59 if unused");
-    await later(100_000);
-    expect(timer()).toBe("Turns off in 3:19 if unused");
-    fireEvent.pointerDown(document.body);
-    await later(1_000);
-    expect(timer()).toMatch(/4:59|5:00/);
-
-    // Used on another device: the page asks at the end, and goes on with what the server says.
-    mock.offInS = 200;
-    await later(304_000);
-    await later(1_000); // React applies the reply between the two
-    expect(timer()).toMatch(/Turns off in 3:/);
-
-    state = "off";
-    await later(215_000);
-    expect(screen.queryByRole("timer")).toBeNull();
-    expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
-  });
-
-  it("shows no countdown when the server stays on", async () => {
-    withSwitch("on");
-    open();
-    expect(await screen.findByText("No open questions.")).toBeTruthy();
-    expect(await screen.findByText("Server on")).toBeTruthy();
-    expect(screen.queryByRole("timer")).toBeNull();
-  });
-
-  it("finds out that the server is off when you do something", async () => {
-    vi.useFakeTimers();
-    const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-    withSwitch("on");
-    open("billing");
-    await later(REPORT_MS);
-    expect(screen.getByText("Server on")).toBeTruthy();
-    state = "off";
-    await later(REPORT_MS);
-    expect(screen.getByText("Server on")).toBeTruthy(); // nothing asked yet
-    fireEvent.pointerDown(document.body);
-    await later(100);
-    expect(screen.getByRole("button", { name: "Turn on" })).toBeTruthy();
-  });
-
-  it("hides the switch when it belongs to another server", async () => {
+  it("hides the button when it belongs to another server", async () => {
     withSwitch("off", "https://other.example");
     open();
     expect(await screen.findByText("No open questions.")).toBeTruthy();
@@ -310,11 +231,11 @@ describe("log", () => {
   });
 
   it("asks for a second click when the question wants one", async () => {
-    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
+    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "held" });
     open();
     const ask = await question("Delete it?");
     await user.click(within(ask).getByRole("button", { name: "Delete" }));
-    expect(card.status).toBe("queued");
+    expect(card.status).toBe("held");
     expect(within(ask).getByRole("button", { name: "Cancel" })).toBe(document.activeElement);
     await user.click(within(ask).getByRole("button", { name: "Yes, send Delete" }));
     await waitFor(() => expect(card).toMatchObject({ status: "answered", answer: 0 }));
@@ -343,17 +264,6 @@ describe("log", () => {
     expect(within(ask).queryByRole("alert")).toBeNull();
   });
 
-  it("filters to dropped cards, with the gate's reason", async () => {
-    mock.add({ text: "Kept", status: "held", gate_reason: "held: quiet hours" });
-    mock.add({ text: "Thrown away", status: "dropped", gate_reason: "dropped: rule 1" });
-    open();
-    await screen.findByText("Kept");
-    expect(screen.getByText("Held: quiet hours")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Dropped" }));
-    expect(await screen.findByText("rule 1")).toBeTruthy();
-    expect(screen.queryByText("Kept")).toBeNull();
-  });
-
   it("shows untrusted text as text", async () => {
     mock.add({ text: "<img src=x onerror=alert(1)>", body: "<script>alert(1)</script>" });
     const { container } = open();
@@ -376,16 +286,6 @@ describe("log", () => {
     await wait(100);
     expect(count("GET /v1/status")).toBe(first + 2);
   });
-
-  it("keeps older pages when a fresh first page arrives", () => {
-    const at = (n: number) => ({ ...mock.add({ text: `${n}` }), id: `${n}`, created_at: new Date(n).toISOString() });
-    const [a, b, c, d, e] = [5, 4, 3, 2, 1].map(at);
-    const ids = (cards: { id: string }[]) => cards.map((card) => card.id);
-    expect(ids(mergeRecent([b, c, d, e], [a, b], 2))).toEqual(["5", "4", "3", "2", "1"]);
-    expect(ids(mergeRecent([d, e], [a, b], 2))).toEqual(["5", "4"]); // a gap: 3 would be missing
-    const closed = { ...a, status: "dismissed" as const };
-    expect(mergeRecent([closed], [{ ...a, status: "held" }], 50)[0].status).toBe("dismissed");
-  });
 });
 
 it("loads older cards on request", async () => {
@@ -398,106 +298,19 @@ it("loads older cards on request", async () => {
   expect(screen.queryByRole("button", { name: "Load older entries" })).toBeNull();
 });
 
-it("loads older held cards on request", async () => {
-  for (let i = 0; i < 60; i++) mock.add({ text: `card ${i}` }, i);
-  open();
-  await user.click(await screen.findByRole("button", { name: "Held" }));
-  await screen.findByText("card 0");
-  await user.click(await screen.findByRole("button", { name: "Load older entries" }));
-  expect(await screen.findByText("card 59")).toBeTruthy();
-});
-
-it("writes the log by day, with what was said, remarks and drills", async () => {
+it("writes the log by day, with what was said, and remarks", async () => {
   mock.add({ text: "Build done", source: "ci", body: "All 318 checks", status: "held", gate_reason: "held: quiet hours" }, 2 * 24 * 60);
-  mock.write("shown", { card: mock.cards[0], drill: true });
+  mock.write("shown", { card: mock.cards[0] });
   open();
   await screen.findByText("Shown on the glasses");
   const [today, before] = [...document.querySelectorAll<HTMLElement>(".day")];
-  expect(today.textContent).toContain("simulated");
-  expect(before.textContent).not.toContain("simulated");
+  expect(today.textContent).toContain("Shown on the glasses Build done");
   expect(before.textContent).toContain("Held: quiet hours");
   expect(within(before).getByText("All 318 checks")).toBeTruthy();
   expect(within(today).queryByText("All 318 checks")).toBeNull();
   mock.failNext = { match: "/dismiss", status: 500 };
   await user.click(screen.getByRole("button", { name: "Dismiss Build done" }));
   expect((await within(before).findByRole("alert")).textContent).toBe("Not sent. Made to fail.");
-});
-
-describe("glasses", () => {
-  const preview = () => screen.getByRole("img", { name: /^Glasses/ }).getAttribute("aria-label");
-
-  it("shows the choices as the glasses will, and saves them", async () => {
-    mock.add({ text: "Held", status: "held" });
-    mock.device.battery = 64;
-    open("glasses");
-    await screen.findByRole("checkbox", { name: "Time" });
-    expect(preview()).toMatch(/^Glasses show: \d\d:\d\d, battery 64%, 1 waiting$/);
-    await user.click(screen.getByRole("checkbox", { name: "Battery" }));
-    await user.click(screen.getByRole("checkbox", { name: /every full and half hour/ }));
-    await user.selectOptions(screen.getByLabelText("Clock"), "12");
-    await user.selectOptions(screen.getByLabelText("Timezone"), "Asia/Tokyo");
-    const there = new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
-    expect(preview()).toBe(`Glasses show: ${there}, 1 waiting`);
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.infoBar).toEqual({ time: true, hours24: false, battery: false, waiting: true, chime: false, timezone: "Asia/Tokyo", controls: CONTROLS_DEFAULT });
-    expect(mock.log.at(-1)!.what).toBe("info-bar");
-  });
-
-  it("lets every press and tap be chosen, while the button can still do what it must", async () => {
-    mock.features = { ...mock.features, taps: true };
-    open("glasses");
-    await waitFor(() => expect(screen.getByLabelText("Tap")).toHaveProperty("disabled", false));
-    expect(screen.queryByRole("button", { name: "Use the standard controls" })).toBeNull();
-    await user.selectOptions(screen.getByLabelText("Hold"), "Back");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The button needs a way to speak and choose. Taps can't answer questions.");
-    expect(mock.infoBar.controls).toEqual(CONTROLS_DEFAULT);
-    await user.selectOptions(screen.getByLabelText("Press twice"), "Speak");
-    await user.selectOptions(screen.getByLabelText("Tap"), "Speak");
-    await user.selectOptions(screen.getByLabelText("Tap three times"), "Nothing");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.infoBar.controls).toEqual({ press: "next", hold: "back", double_press: "speak", tap: "speak", double_tap: "next", triple_tap: "none" });
-    await user.click(screen.getByRole("button", { name: "Use the standard controls" }));
-    expect(screen.getByLabelText("Hold")).toHaveProperty("value", "speak");
-    expect(screen.getByText("Not saved yet")).toBeTruthy();
-  });
-
-  it("says where to switch taps on, and keeps their choices meanwhile", async () => {
-    open("glasses");
-    expect(await screen.findByLabelText("Tap twice")).toMatchObject({ disabled: true, value: "next" });
-    expect(screen.getByText(/^Taps are off\. Switch them on/).querySelector("a")!.getAttribute("href")).toBe("#/config");
-  });
-
-  it("offers this browser's timezone, and undoes", async () => {
-    mock.infoBar = { ...mock.infoBar, timezone: "Asia/Tokyo" };
-    open("glasses");
-    await user.click(await screen.findByRole("button", { name: "Use that" }));
-    expect(screen.queryByRole("button", { name: "Use that" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Undo changes" }));
-    expect(screen.getByLabelText("Timezone")).toHaveProperty("value", "Asia/Tokyo");
-    expect(screen.queryByText("Not saved yet")).toBeNull();
-  });
-
-  it("wants at least one thing to show, and says when loading or saving fails", async () => {
-    mock.infoBar = { ...mock.infoBar, battery: false, waiting: false };
-    mock.failNext = { match: "/v1/drill/info-bar", status: 500 };
-    open("glasses");
-    expect((await screen.findByRole("alert")).textContent).toContain("The settings could not be loaded. Made to fail.");
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    await user.click(await screen.findByRole("checkbox", { name: "Time" }));
-    expect(preview()).toBe("Glasses are dark");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Choose at least one thing to show.");
-    await user.click(screen.getByRole("checkbox", { name: "Battery" }));
-    mock.failNext = { match: "PUT /v1/info-bar", status: 500 };
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Not saved. Made to fail.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
-    expect(mock.infoBar).toMatchObject({ time: false, battery: true });
-  });
 });
 
 it("shows each provider's bill, also while the server is off", async () => {
@@ -532,14 +345,13 @@ describe("every other control", () => {
 
   it("log: dismisses a question and a card, and shows questions oldest first", async () => {
     const newer = mock.add({ text: "Second?", options: ["Yes", "No"], status: "held" }, 1);
-    mock.add({ text: "First?", options: ["Yes", "No"], status: "queued" }, 9);
-    const card = mock.add({ text: "Build done", status: "held", repeats: 2, urgency: "low", body: "All 318 checks" }, 2);
+    mock.add({ text: "First?", options: ["Yes", "No"], status: "held", repeats: 2, urgency: "low" }, 9);
+    const card = mock.add({ text: "Build done", status: "held", body: "All 318 checks" }, 2);
     open();
     await question("Second?");
-    expect(screen.getAllByRole("article").map((ask) => within(ask).getByRole("heading").textContent)).toEqual(["First?", "Second?"]);
-    await press("Held");
-    expect(await screen.findByText("repeated 2 times")).toBeTruthy();
-    await press("Everything");
+    expect(screen.getAllByRole("article", { name: /\?$/ }).map((ask) => within(ask).getByRole("heading").textContent)).toEqual(["First?", "Second?"]);
+    expect(screen.getByText("repeated 2 times")).toBeTruthy();
+    expect(screen.getByText("low urgency")).toBeTruthy();
     await user.click(within(await question("Second?")).getByRole("button", { name: "Dismiss" }));
     await press("Dismiss Build done");
     await waitFor(() => expect([newer.status, card.status]).toEqual(["dismissed", "dismissed"]));
@@ -547,13 +359,13 @@ describe("every other control", () => {
   });
 
   it("log: can take back a choice before it is sent", async () => {
-    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "queued" });
+    const card = mock.add({ text: "Delete it?", options: ["Delete", "Keep"], confirm: true, status: "held" });
     open();
     await question("Delete it?");
     await press("Delete");
     await press("Cancel");
     expect(screen.getByRole("button", { name: "Keep" })).toBeTruthy();
-    expect(card.status).toBe("queued");
+    expect(card.status).toBe("held");
   });
 
   it("log: explains a choice that came too late or was refused", async () => {
@@ -587,32 +399,28 @@ describe("every other control", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("glasses: shows their state, a lost server, and a refused token", async () => {
-    mock.device = { battery: 15, last_seen_at: new Date(Date.now() - 180_000).toISOString() };
-    open("glasses");
-    const strip = await screen.findByRole("list", { name: "Status" });
-    expect(strip.textContent).toContain("Battery 15%, low");
-    expect(strip.textContent).toContain("Seen 3 min ago");
-
-    const lost = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
-    vi.stubGlobal("fetch", lost);
+  it("says that the server is lost, and that it refused the token", async () => {
+    open();
+    await screen.findByText("No open questions.");
+    vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });
     setHidden(false); // coming back refreshes
     expect(await screen.findByText(/The server did not answer\. Showing what was here at/)).toBeTruthy();
     expect(await screen.findByText("The power switch did not answer.")).toBeTruthy(); // in our words, not the browser's
     vi.stubGlobal("fetch", mock.fetch);
     await press("Try again");
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Showing what was here/)).toBeNull());
 
     mock.failNext = { match: "/v1/status", status: 401 };
     setHidden(false);
-    expect(await alert()).toContain("The server refused the token. Sign out, then");
+    expect(await screen.findByText("The server refused the token. Sign out, then sign in again.")).toBeTruthy();
   });
 
-  it("glasses: draws the preview in green on black", async () => {
-    open("glasses");
-    const picture = await screen.findByRole("img", { name: /^Glasses show: \d\d:\d\d/ });
+  it("draws the glasses in green on black", async () => {
+    open("");
+    await press("Next");
+    const picture = await screen.findByRole("img", { name: /^Glasses show: \d+:\d\d/ });
     const colours = [...picture.querySelectorAll("*")].flatMap((part) => [part.getAttribute("fill"), part.getAttribute("stroke")]);
-    expect(new Set(colours.filter(Boolean))).toEqual(new Set(["#000", "#35b85a"]));
+    expect(new Set(colours.filter(Boolean))).toEqual(new Set(["#000", "#35b85a", "#5dff88"]));
   });
 
   it("billing: says what is wrong, and asks again", async () => {
@@ -639,73 +447,34 @@ describe("every other control", () => {
   });
 });
 
-it("billing: shows what Helm's own agent used, as DeepSeek counts it, and nothing while it isn't set up", async () => {
+it("billing: shows what the web search and the to-do list used, as DeepSeek counts it, and nothing while it isn't set up", async () => {
   vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) =>
     new URL(String(input)).pathname === "/api/billing" ? Promise.resolve(Response.json({ checked_at: "2026-12-23T12:00:00Z", bills: [] })) : mock.fetch(input, init));
+  mock.use.ready = false;
   open("billing");
   await screen.findByText(/^Asked at/);
-  await waitFor(() => expect(count("GET /v1/helper")).toBe(1));
+  await waitFor(() => expect(count("GET /v1/deepseek")).toBe(1));
   const again = () => user.click(screen.getByRole("button", { name: "Ask again" }));
-  mock.failNext = { match: "/v1/helper", status: 0 };
+  mock.failNext = { match: "/v1/deepseek", status: 0 };
   await again();
   expect(screen.queryByRole("region", { name: "DeepSeek" })).toBeNull();
-  mock.helper = { ...mock.helper, ready: true, today: { calls: 2, tokens: 1_200 }, month: { calls: 9, input: 8_000, cached: 6_144, output: 700 }, balance: "4.98 USD" };
+  mock.use = { ...mock.use, ready: true, today: { calls: 2, tokens: 1_200 }, month: { calls: 9, input: 8_000, cached: 6_144, output: 700 }, balance: "4.98 USD" };
   await again();
   const bill = await screen.findByRole("region", { name: "DeepSeek" });
   for (const text of ["4.98 USD left", "Tokens today (UTC)1,200 of 50,000", "Calls this month9", "Tokens sent this month8,000", "Of those, cached6,144", "Tokens received this month700"]) expect(bill.textContent).toContain(text);
   expect(bill.textContent).not.toContain("$");
-  mock.helper.balance = null;
+  mock.use.balance = null;
   await again();
   await screen.findByText("Switched off"); // then DeepSeek is not asked
-  mock.features = { ...mock.features, helper: true };
+  mock.features = { ...mock.features, todo: true };
   await again();
   await screen.findByText("No balance given");
-  mock.failNext = { match: "/v1/helper", status: 500 };
+  mock.failNext = { match: "/v1/deepseek", status: 500 };
   await again();
   expect((await screen.findByRole("alert")).textContent).toBe("DeepSeek could not be read. Made to fail.");
 });
 
-describe("photos in the log", () => {
-  beforeEach(() => {
-    mock.photos = [{ id: "p1", image: "/9j/AA==", note: "What is this?", created_at: new Date().toISOString() }];
-    mock.write("photo", { note: "What is this?", photo_id: "p1" });
-  });
-  async function look() {
-    open("log");
-    const details = (await screen.findByText("See the photo")).closest("details")!;
-    expect(screen.queryByRole("img")).toBeNull(); // not fetched before you look
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
-  }
-
-  it("shows one when you ask for it, and deletes it", async () => {
-    const paint = vi.spyOn(pictures, "paint").mockResolvedValue();
-    await look();
-    await screen.findByRole("img", { name: "Photo: What is this?" });
-    await waitFor(() => expect(paint.mock.lastCall?.[1]).toBe("/9j/AA==")); // drawn a moment after its frame appears
-    mock.failNext = { match: "DELETE", status: 500 };
-    await user.click(screen.getByRole("button", { name: "Delete photo" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Not deleted. Made to fail.");
-    await user.click(screen.getByRole("button", { name: "Delete photo" }));
-    await waitFor(() => expect(screen.queryByText("See the photo")).toBeNull());
-    expect(mock.photos).toEqual([]);
-    expect(screen.getByText("What is this?")).toBeTruthy(); // the line stays
-    vi.restoreAllMocks();
-  });
-
-  it("says when one cannot be loaded or drawn", async () => {
-    vi.spyOn(pictures, "paint").mockRejectedValue(new Error("broken"));
-    await look();
-    expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be drawn.");
-    cleanup();
-    mock.failNext = { match: "GET /v1/photos", status: 500 };
-    await look();
-    expect((await screen.findByRole("alert")).textContent).toBe("The photo could not be loaded. Made to fail.");
-    vi.restoreAllMocks();
-  });
-});
-
-describe("power switch trouble", () => {
+describe("trouble with the server's button", () => {
   let answer: (method: string) => Response | Promise<Response>;
   beforeEach(() => {
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
@@ -750,44 +519,44 @@ describe("power switch trouble", () => {
 });
 
 describe("menu and switches", () => {
-  it("opens every screen, and the glasses for an address from before", async () => {
-    open("studio");
-    expect(await screen.findByRole("heading", { name: "Glasses" })).toBeTruthy();
+  it("opens every page next to the glasses, which stay, and the glasses for an address from before", async () => {
+    open("simulator");
+    await screen.findByRole("region", { name: "Glasses" });
+    expect(document.title).toBe("Helm");
+    await user.type(screen.getByRole("textbox", { name: "Say something" }), "What is");
     const links = within(screen.getByRole("navigation")).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Simulator", "Config", "Billing", "Log"]);
-    for (const link of links) {
+    expect(links.map((link) => link.textContent)).toEqual(["Glasses", "Log", "Billing"]);
+    for (const link of [...links].reverse()) {
       await user.click(link);
       await waitFor(() => expect(link.getAttribute("aria-current")).toBe("page"));
+      const name = link.textContent!;
+      if (name !== "Glasses") expect(await screen.findByRole("heading", { name })).toBe(document.activeElement);
+      expect(document.title).toBe(name === "Glasses" ? "Helm" : `${name} - Helm`);
       await waitFor(() => expect(screen.queryByText("Loading.")).toBeNull());
+      expect(screen.getByRole("textbox", { name: "Say something" })).toHaveProperty("value", "What is");
     }
   });
 
   it("switches at once", async () => {
-    open("config");
-    const todo = await screen.findByRole("switch", { name: "To-do list" });
-    expect(screen.getAllByRole("switch").map((it) => it.getAttribute("aria-label"))).toEqual(["To-do list", "Web search", "Calendar", "Helm's own agent", "Agents", "Watch remote", "Taps on the frame"]);
+    open("");
+    const todo = await screen.findByRole("switch", { name: "To-dos" });
+    expect(screen.getAllByRole("switch").map((it) => it.textContent)).toEqual(["Search Off", "To-dos Off", "Calendar Off", "Clock On", "Watch Off", "Agents On"]);
     await user.click(todo);
-    await waitFor(() => expect(screen.getByRole("switch", { name: "To-do list" })).toHaveProperty("checked", true));
-    expect(mock.features).toEqual({ agents: true, webhooks: true, todo: true, calendar: false, search: false, helper: false, taps: false, remote: false });
+    await waitFor(() => expect(todo.getAttribute("aria-checked")).toBe("true"));
+    expect(mock.features).toEqual({ search: false, todo: true, calendar: false, clock: true, remote: false, agents: true });
     expect(mock.log.at(-1)).toMatchObject({ what: "feature", note: "todo on" });
   });
 
-  it("leaves the switch as it was when that failed", async () => {
-    open("config");
-    const agents = await screen.findByRole("switch", { name: "Agents" });
-    mock.failNext = { match: "PUT /v1/features", status: 500 };
-    await user.click(agents);
-    expect((await screen.findByRole("alert")).textContent).toBe("Agents was not switched. Made to fail.");
-    expect(screen.getByRole("switch", { name: "Agents" })).toHaveProperty("checked", true);
-  });
-
-  it("says why Helm's own agent can't be switched on", async () => {
-    open("config");
-    await user.click(await screen.findByRole("switch", { name: "Helm's own agent" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Helm's own agent was not switched. Helm's own agent needs a DeepSeek key in the server's settings first.");
-    mock.helper.ready = true;
-    await user.click(screen.getByRole("switch", { name: "Helm's own agent" }));
-    await waitFor(() => expect(mock.features.helper).toBe(true));
+  it("leaves a switch as it was when that failed, and says why", async () => {
+    open("");
+    mock.use.ready = false;
+    const search = await screen.findByRole("switch", { name: "Search" });
+    await user.click(search);
+    expect((await screen.findByRole("alert")).textContent).toBe("Search was not switched. The web search needs a Tavily key and a DeepSeek key in the server's settings first.");
+    expect(search.getAttribute("aria-checked")).toBe("false");
+    mock.use.ready = true;
+    await user.click(search);
+    await waitFor(() => expect(mock.features.search).toBe(true));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

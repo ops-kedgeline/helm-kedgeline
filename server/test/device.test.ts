@@ -7,7 +7,7 @@ import { serve } from "@hono/node-server";
 import { Changes } from "../src/changes.ts";
 import { loadConfig } from "../src/config.ts";
 import { API, DEVICE, setup } from "./helper.ts";
-import { FEATURES } from "../../shared/contract.ts";
+import { FEATURES, LIT_PER_HOUR } from "../../shared/contract.ts";
 
 test("an ask from start to answer", async () => {
   const t = await setup();
@@ -38,12 +38,11 @@ test("an ask from start to answer", async () => {
   assert.equal((await t.read(ask.id)).status, "answered");
 });
 
-test("next: asks first, then high, then oldest", async () => {
+test("next: questions first, the urgent ones before others, then the oldest", async () => {
   const t = await setup();
-  await t.gate({ rules: [{ action: "now" }] });
-  await t.card({ text: "4 old" });
-  await t.card({ text: "5 newer" });
-  await t.card({ text: "3 high", urgency: "high" });
+  await t.card({ text: "3 old", urgency: "high" });
+  t.pass(1);
+  await t.card({ text: "4 newer", urgency: "high" });
   await t.ask({ text: "2 ask" });
   await t.ask({ text: "1 high ask", urgency: "high" });
   const order = [];
@@ -51,17 +50,18 @@ test("next: asks first, then high, then oldest", async () => {
     order.push(card.pages[0][0]);
     await t.event({ type: "delivered", card_id: card.id });
   }
-  assert.equal(order.join(""), "12345");
+  assert.equal(order.join(""), "1234");
 });
 
 test("glance: one at a time, open questions first, then held cards by urgency and age", async () => {
   const t = await setup();
-  await t.gate({ rules: [{ urgency: "high", action: "hold" }] });
+  // Only what is beyond the hour's limit waits although it is urgent
+  await t.litAlready(LIT_PER_HOUR);
   const infos = [];
   for (const [text, urgency] of [["old", "normal"], ["urgent", "high"], ["new", "low"]]) infos.push(await t.card({ text, urgency }));
   const asks = [];
   for (const question of ["First?", "Second?"]) {
-    const ask = await t.ask({ text: question });
+    const ask = await t.ask({ text: question, urgency: "high" });
     asks.push(ask.id);
     await t.event({ type: "timeout", card_id: ask.id });
   }
@@ -115,8 +115,6 @@ test("status: battery, last seen and counts", async () => {
     counts: { queued: 0, held: 0, open_asks: 0 },
     now_last_hour: 0,
     features: FEATURES,
-    controls: { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "none", triple_tap: "none" },
-    off_in_s: null,
   });
   const ask = await t.ask();
   await t.ask();
@@ -128,8 +126,6 @@ test("status: battery, last seen and counts", async () => {
     counts: { queued: 1, held: 1, open_asks: 2 },
     now_last_hour: 2,
     features: FEATURES,
-    controls: { press: "next", hold: "speak", double_press: "back", tap: "none", double_tap: "none", triple_tap: "none" },
-    off_in_s: null,
   });
 });
 

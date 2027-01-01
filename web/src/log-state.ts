@@ -7,23 +7,13 @@ function latest(local: Card | undefined, incoming: Card): Card {
   return local && !isOpen(local) && isOpen(incoming) ? local : incoming;
 }
 
-/** Newest first. Keeps older pages already loaded, unless so much has arrived
- *  that there would be a gap between them and the fresh page. */
-export function mergeRecent(previous: Card[], page: Card[], pageSize: number): Card[] {
-  const local = new Map(previous.map((card) => [card.id, card]));
-  const fresh = page.map((card) => latest(local.get(card.id), card));
-  if (page.length < pageSize || !page.some((card) => local.has(card.id))) return fresh;
-  const inPage = new Set(page.map((card) => card.id));
-  const oldest = page[page.length - 1].created_at;
-  return [...fresh, ...previous.filter((card) => !inPage.has(card.id) && card.created_at <= oldest)];
-}
-
 /** Puts a card into the lines about it. Only the line about its arrival has the full text. */
 export function updateLog(log: LogEntry[], card: Card): LogEntry[] {
   return log.map((entry) => (entry.card?.id === card.id ? { ...entry, card: { ...card, body: entry.card.body } } : entry));
 }
 
-/** Newest first, like mergeRecent. A line about an expiry may turn up late, between older ones. */
+/** Newest first. Keeps older pages already loaded, unless so much has arrived that there would be
+ *  a gap between them and the fresh page. A line about an expiry may turn up late, between older ones. */
 export function mergeLog(previous: LogEntry[], page: LogEntry[], pageSize: number): LogEntry[] {
   const local = new Map(previous.map((entry) => [entry.id, entry]));
   const fresh = page.map((entry) => (entry.card ? { ...entry, card: latest(local.get(entry.id)?.card ?? undefined, entry.card) } : entry));

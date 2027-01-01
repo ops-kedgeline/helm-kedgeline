@@ -10,7 +10,7 @@ interface NewResponse {
   text: string | null;
   card: Card | null;
   context: unknown;
-  source: string | null; // the agent it is for; null = Helm's own agent if it is on, or else the first to ask
+  source: string | null; // the agent it is for; null = the first to ask
 }
 type Row = Pick<Response, "id" | "option" | "text" | "context"> & { card_id: string | null; created_at: Date };
 
@@ -36,7 +36,7 @@ export class Responses {
       const response = await this.#turns.locked(async (turn) => {
         if (!turn.on.agents) throw new HTTPException(403, { message: "Agents are switched off in Helm." });
         if (client.aborted) return null; // it would be lost
-        return this.#take(turn, "(source = $2 or (source is null and not $3))", [source, turn.on.helper]);
+        return this.#take(turn, source);
       });
       const left = deadline - performance.now();
       if (response || left <= 0 || client.aborted) return response;
@@ -44,20 +44,15 @@ export class Responses {
     }
   }
 
-  /** The oldest one for Helm's own agent. Those from before `since` stay: a late answer is a surprise, and costs tokens. */
-  forHelper(turn: Turn, since: Date): Promise<Response | null> {
-    return this.#take(turn, "source is null and created_at >= $2", [since.toISOString()]);
-  }
-
   /** An agent that looked up the answer itself needs no second notice. */
   async collected({ sql, now }: Turn, cardId: string): Promise<void> {
     await sql.query("update responses set read_at = $1 where card_id = $2 and option is not null and read_at is null", [now.toISOString(), cardId]);
   }
 
-  async #take({ sql, now }: Turn, which: string, values: unknown[]): Promise<Response | null> {
+  async #take({ sql, now }: Turn, source: string): Promise<Response | null> {
     const { rows } = await sql.query<Row>(
-      `update responses set read_at = $1 where seq = (select min(seq) from responses where read_at is null and ${which}) returning *`,
-      [now.toISOString(), ...values],
+      `update responses set read_at = $1 where seq = (select min(seq) from responses where read_at is null and (source = $2 or source is null)) returning *`,
+      [now.toISOString(), source],
     );
     if (!rows[0]) return null;
     const { id, created_at, option, text, context, card_id } = rows[0];

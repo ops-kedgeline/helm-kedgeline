@@ -52,38 +52,20 @@ test("on the bar: says what is switched off, and holding works while one of the 
   await t.flip("agents", false);
   assert.deepEqual([await talk(), await shown(t, "helm hi")], [true, ["Agents are off"]]);
   assert.deepEqual(await shown(t, "hello"), ['Say "todo"']);
-  const { card } = (await t.say("todo")).body;
-  assert.deepEqual(await shown(t, "hello", { card_id: card.id }), ["Agents are off"]);
+  await t.say("todo");
   await t.flip("todo", false);
   assert.deepEqual([await talk(), (await t.say("todo")).status], [false, 403]);
   await t.flip("agents", true);
   assert.equal(await t.heard(), null, "nothing was kept for later");
-  assert.deepEqual(await told(t), [["unheard", "todo"], ["unheard", "hello"], ["unheard", "helm hi"], ["unheard", "hello"], ["command", "todo"], ["unheard", "hello"]]);
+  assert.deepEqual(await told(t), [["unheard", "todo"], ["unheard", "hello"], ["unheard", "helm hi"], ["unheard", "hello"], ["command", "todo"]]);
 });
 
-test("in the list everything goes to an agent, with the list and the items on that page", async () => {
+test("about a card, no word is a command: it goes to who sent the card", async () => {
   const t = await setup();
   await t.flip("todo", true);
   const card = await t.card();
-  assert.deepEqual((await t.say("todo", { card_id: card.id })).body, { applied: true }, "about a card, no word is a command");
+  assert.deepEqual((await t.say("todo", { card_id: card.id })).body, { applied: true });
   assert.deepEqual([(await t.heard("test"))!.text, await t.heard("test")], ["todo", null]);
-
-  const todos = await t.todos({ add: Array.from({ length: 12 }, (_, i) => `Item ${i}`) });
-  const list = todos.map(({ id, text }) => ({ id, text }));
-  const { id, pages } = (await t.say("todo")).body.card;
-  assert.equal(pages.length, 2);
-  assert.deepEqual((await t.say("Helm, this is done", { card_id: id, page: 1 })).body, { applied: true });
-  const second = await t.heard();
-  assert.deepEqual([second!.text, second!.card!.module, second!.context], ["this is done", "todo", { todos: list, on: list.slice(9).map(({ id }) => id) }]);
-
-  await t.todos({ remove: [list[0].id] });
-  await t.say("and now?", { card_id: id });
-  assert.deepEqual((await t.heard())!.context, { todos: list.slice(1), on: list.slice(1, 9).map(({ id }) => id) }, "an item that is gone is on no page");
-  await t.say("nowhere", { card_id: id, page: 9 });
-  assert.deepEqual(((await t.heard())!.context as any).on, []);
-  await t.flip("todo", false);
-  await t.say("hi", { card_id: id });
-  assert.deepEqual((await t.heard())!.context, { todos: [], on: [] }, "a list that is switched off goes nowhere");
 });
 
 test("a repeated event changes nothing and gets the same reply", async () => {
@@ -106,11 +88,11 @@ test("a repeated event changes nothing and gets the same reply", async () => {
   for (let i = 0; i < 2; i++) assert.equal((await t.say("hi", { event_id: "lost", card_id })).status, 404, "a refused event is not remembered");
 });
 
-test("the simulator gets the same replies, and the log marks them", async () => {
+test("the web app gets the same replies", async () => {
   const t = await setup();
   await t.flip("todo", true);
-  const { body } = await t.api("POST", "/v1/drill/events", { event_id: "d", type: "said", text: "hello" });
+  const { body } = await t.api("POST", "/v1/device/events", { event_id: "d", type: "said", text: "hello" });
   assert.deepEqual(body.card.pages, [HINT]);
   const [entry] = (await t.api("GET", "/v1/log")).body.entries;
-  assert.deepEqual([entry.what, entry.drill], ["unheard", true]);
+  assert.deepEqual([entry.what, entry.note], ["unheard", "hello"]);
 });

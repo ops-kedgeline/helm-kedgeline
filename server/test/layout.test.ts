@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
 import {
-  type Card, INFO_BAR_DEFAULT, OPTION_MAX, PAGE_LINES, SCREEN_W, SIDE_W, type Todo, TODO_MAX, clip, fit, listItem, listPages, pagesOf, sideWidth, textWidth, toAscii, toScreen, todoPages, widthOf, wrap,
+  type Card, OPTION_MAX, PAGE_LINES, SCREEN_W, SIDE_W, TIME_STYLE, type Todo, TODO_MAX, clip, fit, listItem, listPages, pagesOf, sideWidth, textWidth, toAscii, toScreen, todoPages, widthOf, wrap,
 } from "../../shared/contract.ts";
 
 const FULL = textWidth([]);
@@ -81,8 +81,8 @@ test("long text goes on to more pages, and nothing is lost", () => {
 
 test("the right side says who sent a card and when, or what a list is and how long", () => {
   const card = { id: "c", source: "github", text: "Hi", pages: null, options: [], confirm: false, context: null, created_at: "2026-07-15T19:32:00Z" } as unknown as Card;
-  const side = (fields: Partial<Card>, show = {}) => toScreen({ ...card, ...fields }, { ...INFO_BAR_DEFAULT, ...show }).side;
-  assert.deepEqual(toScreen(card, INFO_BAR_DEFAULT), { id: "c", pages: ["Hi"], side: ["github", "19:32"], options: [], confirm: false, loops: false });
+  const side = (fields: Partial<Card>, show = {}) => toScreen({ ...card, ...fields }, { ...TIME_STYLE, ...show }).side;
+  assert.deepEqual(toScreen(card, TIME_STYLE), { id: "c", pages: ["Hi"], side: ["github", "19:32"], options: [], confirm: false, loops: false });
   assert.deepEqual(side({}, { timezone: "Europe/London" }), ["github", "20:32"]);
   assert.deepEqual(side({}, { hours24: false }), ["github", "7:32"]);
   assert.deepEqual(side({ source: "the-deploy-agent-of-caf\u00e9" }), ["the-deploy-..", "19:32"]);

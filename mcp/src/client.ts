@@ -1,5 +1,5 @@
 // A thin client of the Helm HTTP API.
-import type { Card, Photo, Response as Reaction, Todo, Urgency } from "../../shared/contract.ts";
+import type { Card, Response as Reaction, Todo, Urgency } from "../../shared/contract.ts";
 
 /** With options it is a question. */
 export interface NewCard {
@@ -25,8 +25,6 @@ export interface HelmClient {
   /** `wait` (0 to 25 seconds) holds the request until a question is closed. */
   getCard(id: string, wait?: number, signal?: AbortSignal): Promise<Card>;
   getStatus(signal?: AbortSignal): Promise<HelmStatus>;
-  /** The newest photo. 404 when there is none. */
-  getPhoto(signal?: AbortSignal): Promise<Photo>;
   /** What the wearer next chose or said to `source`, waiting up to 25 seconds for it. Each is given out once. */
   nextResponse(source: string, wait: number, signal?: AbortSignal): Promise<{ response: Reaction | null }>;
   /** The to-do list, after this change if there is one. */
@@ -99,7 +97,6 @@ export function createHelmClient(config: { baseUrl: string; token: string }): He
       return call("GET", `/v1/cards/${id}${wait > 0 ? `?wait=${wait}` : ""}`, { wait, signal });
     },
     getStatus: (signal) => call("GET", "/v1/status", { signal }),
-    getPhoto: (signal) => call("GET", "/v1/photos/latest", { signal }),
     nextResponse: (source, wait, signal) => call("GET", `/v1/responses/next?${new URLSearchParams({ source, wait: String(wait) })}`, { wait, signal }),
     todos: (change, signal) => call(change ? "POST" : "GET", "/v1/todos", { body: change, signal }),
   };

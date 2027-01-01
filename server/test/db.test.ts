@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { openDatabase } from "../src/db.ts";
 
@@ -44,5 +45,33 @@ test("what was written is there after opening again, and opening changes nothing
   assert.deepEqual((await again.query("select battery, features from state")).rows, [{ battery: 85, features: { todo: true } }]);
   assert.equal(await again.changes(), 0);
   await again.close();
+  rmSync(dir, { recursive: true });
+});
+
+test("a database from before 2027 opens: its cards and log stay, and what Helm no longer has is gone", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "helm-db-"));
+  const path = join(dir, "helm.db");
+  await openDatabase(path).close();
+  const old = new DatabaseSync(path);
+  old.exec(`
+    alter table log add column drill integer not null default 0;
+    alter table log add column photo_id text;
+    alter table state add column gate text not null default '{}';
+    create table photos (id text primary key);
+    create table hooks (id text primary key);
+    insert into log (at, what, note, drill) values ('${NOW}', 'gate', 'rules', 1);
+    insert into cards (id, module, source, text, options, confirm, lit, urgency, status, gate_reason, created_at)
+      select value, value, 's', 'Hi', '[]', 0, 0, 'normal', 'held', 'held', '${NOW}' from json_each('["agents", "webhooks", "helper", "todo"]');
+  `);
+  old.close();
+  const db = openDatabase(path);
+  assert.deepEqual((await db.query("select id, module from cards order by id")).rows, [
+    { id: "agents", module: "agents" }, { id: "helper", module: "agents" }, { id: "todo", module: "todo" }, { id: "webhooks", module: "agents" },
+  ]);
+  assert.deepEqual((await db.query("select what, note from log")).rows, [{ what: "gate", note: "rules" }]);
+  assert.deepEqual((await db.query("select name from sqlite_master where name in ('photos', 'hooks')")).rows, []);
+  const columns = (await db.query<{ name: string }>("select name from pragma_table_info('log') union all select name from pragma_table_info('state')")).rows.map(({ name }) => name);
+  for (const gone of ["drill", "photo_id", "gate"]) assert.ok(!columns.includes(gone), gone);
+  await db.close();
   rmSync(dir, { recursive: true });
 });

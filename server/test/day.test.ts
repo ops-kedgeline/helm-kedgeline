@@ -26,7 +26,6 @@ const plan = [
 
 test("a day of cards: most wait, few light the glasses", async () => {
   const t = await setup(START);
-  await t.gate({ quiet: { start: "22:00", end: "07:00", timezone: "UTC" } });
   let now = 0;
   let lit = 0;
   const looks: number[] = []; // how many cards each look goes through
@@ -55,6 +54,6 @@ test("a day of cards: most wait, few light the glasses", async () => {
     if (what === "ask") await t.event(wearer === "nothing" ? { type: "timeout", card_id: sent.id } : { type: "answer", card_id: sent.id, option: wearer === "long" ? 0 : 1 });
     lit++;
   }
-  assert.deepEqual([plan.filter((p) => p.do !== "glance").length, lit], [161, 22]);
-  assert.deepEqual(looks, [5, 6, 7, 6, 6, 7, 7, 7, 6, 7, 6, 6, 7, 7, 8, 6, 7, 6, 6, 7, 7]);
+  assert.deepEqual([plan.filter((p) => p.do !== "glance").length, lit], [161, 24]);
+  assert.deepEqual(looks, [5, 6, 7, 6, 6, 7, 7, 7, 6, 7, 6, 6, 7, 7, 8, 6, 7, 6, 6, 7, 6]);
 });

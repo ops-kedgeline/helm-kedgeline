@@ -1,4 +1,4 @@
-// Presses that come from a remote, such as a watch, on their way to the practice glasses.
+// Presses that come from a remote, such as a watch, on their way to the glasses in the web app.
 import { HTTPException } from "hono/http-exception";
 import type { RemotePress } from "../../shared/contract.ts";
 import { Changes } from "./changes.ts";
@@ -12,7 +12,7 @@ export class Remote {
   #changes = new Changes();
   #presses: RemotePress[] = [];
   #last = 0;
-  #asked = -Infinity; // when the practice glasses last asked
+  #asked = -Infinity; // when the glasses last asked
 
   constructor(turns: Turns) {
     this.#turns = turns;
@@ -22,7 +22,7 @@ export class Remote {
     if (!(await this.#turns.locked(async ({ on }) => on.remote))) throw new HTTPException(403, { message: "The watch remote is switched off in Helm." });
     const now = this.#turns.clock().getTime();
     if (!this.#changes.waiting && now - this.#asked > KEEP_MS) {
-      throw new HTTPException(409, { message: "No glasses are listening. Open the Simulator, and keep that page in view." });
+      throw new HTTPException(409, { message: "No glasses are listening. Open Helm, and keep that page in view." });
     }
     // From the clock, so that numbers go on rising after a restart
     this.#last = Math.max(this.#last + 1, now);

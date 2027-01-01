@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Bill, Billing as BillingData, Helper, Usage } from "../../shared/contract.ts";
+import type { Bill, Billing as BillingData, DeepSeekUse, Usage } from "../../shared/contract.ts";
 import { type Api, ApiError, reason } from "./api.ts";
 import type { Connection } from "./connection.ts";
 
@@ -33,8 +33,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 /** Neon calls its plans free_v3 and so on. */
 const planName = (plan: string) => (/^free/i.test(plan) ? "Free plan" : plan);
 
-/** What Helm's own agent used, in the shape of the other bills. */
-function deepseek({ limit, today, month }: Helper): Bill {
+/** What the web search and the to-do list used, in the shape of the other bills. */
+function deepseek({ limit, today, month }: DeepSeekUse): Bill {
   const count = (name: string, amount: number, most: number | null = null): Usage => ({ name, amount, unit: null, limit: most, cents: null });
   return {
     ...NO_BILL,
@@ -53,7 +53,7 @@ const NO_BILL: Bill = {
 
 /** `api`: null while the server is off, which is then not asked. */
 export function Billing({ connection, api }: { connection: Connection; api: Api | null }) {
-  const [helper, setHelper] = useState<Helper | string | null>(null); // or why it could not be read
+  const [use, setUse] = useState<DeepSeekUse | string | null>(null); // or why it could not be read
   const [data, setData] = useState<BillingData | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,25 +68,25 @@ export function Billing({ connection, api }: { connection: Connection; api: Api 
     }
     setBusy(false);
   }, [connection]);
-  const loadHelper = useCallback(async () => {
+  const loadUse = useCallback(async () => {
     // A server that doesn't answer is told of elsewhere
-    setHelper(api && (await api.helper().catch((caught) => (caught instanceof ApiError && caught.status === 0 ? null : reason(caught)))));
+    setUse(api && (await api.deepseek().catch((caught) => (caught instanceof ApiError && caught.status === 0 ? null : reason(caught)))));
   }, [api]);
   useEffect(() => void load(), [load]);
-  useEffect(() => void loadHelper(), [loadHelper]);
+  useEffect(() => void loadUse(), [loadUse]);
 
   return (
     <>
       <p className="hint">Asked live from each provider, for this month so far. Nothing is estimated. Providers can be a few hours behind.</p>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {data?.bills.map((bill) => <Provider key={bill.name} bill={bill} />)}
-      {typeof helper === "string" ? <Provider bill={{ ...NO_BILL, status: "failed", problem: helper }} />
-        : helper?.ready && <Provider bill={deepseek(helper)} total={helper.balance ? `${helper.balance} left` : helper.on ? "No balance given" : "Switched off"} />}
+      {typeof use === "string" ? <Provider bill={{ ...NO_BILL, status: "failed", problem: use }} />
+        : use?.ready && <Provider bill={deepseek(use)} total={use.balance ? `${use.balance} left` : use.on ? "No balance given" : "Switched off"} />}
       {!data && !problem && <p className="empty">Asking the providers.</p>}
       <p className="actions">
         <button disabled={busy} onClick={() => {
           void load();
-          void loadHelper();
+          void loadUse();
         }}>{busy ? "Asking" : "Ask again"}</button>
         {data && <span className="hint">Asked at {new Date(data.checked_at).toLocaleTimeString()}</span>}
       </p>

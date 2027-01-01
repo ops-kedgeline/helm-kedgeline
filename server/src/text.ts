@@ -15,23 +15,3 @@ export function cardText(input: string): { text: string; cut: boolean } {
   if (wrap(text).length <= CARD_LINES) return { text, cut: false };
   return { text: fit(text, CARD_LINES).join("\n"), cut: true };
 }
-
-/** The text of a webhook's card, from its template or the payload's best guess. */
-export function hookText(hook: { name: string; template: string | null }, payload: unknown): string {
-  const text = hook.template
-    ? hook.template.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_, path: string) => plain(lookUp(payload, path)))
-    : ["text", "message", "title", "subject", "summary"]
-        .map((key) => lookUp(payload, key))
-        .find((value) => typeof value === "string" && value.trim() !== "");
-  return typeof text === "string" && text.trim() !== "" ? text : `${hook.name}: new event`;
-}
-
-function lookUp(value: unknown, path: string): unknown {
-  for (const key of path.split(".")) {
-    if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) return undefined;
-    value = (value as Record<string, unknown>)[key];
-  }
-  return value;
-}
-
-const plain = (value: unknown) => (["string", "number", "boolean"].includes(typeof value) ? String(value) : "");

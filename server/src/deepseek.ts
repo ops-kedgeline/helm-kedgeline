@@ -11,6 +11,8 @@ const Completion = z.object({
   choices: z.array(z.object({ finish_reason: z.string().nullable(), message: z.object({ content: z.string().nullable() }) })),
 });
 
+const Balance = z.object({ balance_infos: z.array(z.object({ currency: z.string(), total_balance: z.string() })).min(1) });
+
 /** Its message is safe to log and to show. Those of other errors may quote what the wearer said. */
 export class Failure extends Error {}
 export const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown error");
@@ -48,5 +50,16 @@ export function createDeepSeek({ key, addUsage, fetch }: { key: string; addUsage
     if (choices[0]?.finish_reason !== "stop") throw new Failure("cut off");
     return choices[0].message.content ?? "";
   }
-  return { call, ask };
+
+  /** Such as "4.98 USD", or null if DeepSeek doesn't say. */
+  async function balance(): Promise<string | null> {
+    try {
+      const { balance_infos: all } = Balance.parse(await call("/user/balance"));
+      const { total_balance, currency } = all.find((info) => info.currency === "USD") ?? all[0];
+      return `${total_balance} ${currency}`;
+    } catch {
+      return null;
+    }
+  }
+  return { ask, balance };
 }

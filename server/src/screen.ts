@@ -1,10 +1,10 @@
-// The space in the middle of the glasses. Modules publish cards to it. It asks the gate which may light up,
+// The space in the middle of the glasses. Modules publish cards to it. It decides which may light up (gate.ts),
 // keeps the rest, and brings the wearer's response back to the module that published the card.
-// It knows nothing of to-dos, webhooks or agents.
+// It knows nothing of to-dos or agents.
 import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
-import { type Card, type DeviceEvent, type EventReply, INFO_BAR_DEFAULT, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, menuOf, sayHint, toScreen, wrap } from "../../shared/contract.ts";
+import { type Card, type DeviceEvent, type EventReply, type ModuleId, type ScreenCard, afterWakeWord, canTalk, isQuestion, menuOf, sayHint, toScreen, wrap } from "../../shared/contract.ts";
 import { type CardRow, QUESTION, findCard, isOpen, toCard } from "./cards.ts";
 import type { Sql } from "./db.ts";
 import { decide } from "./gate.ts";
@@ -13,7 +13,7 @@ import { writeLog } from "./log.ts";
 import type { Draft, Module, Reaction } from "./modules/module.ts";
 import type { Responses } from "./responses.ts";
 import { cardText } from "./text.ts";
-import type { Turn, Turns } from "./turns.ts";
+import { type Turn, type Turns, timeStyle } from "./turns.ts";
 
 const MINUTE = 60_000;
 const DEDUPE_MS = 10 * MINUTE;
@@ -36,7 +36,7 @@ export class Screen {
 
   // From the modules ------------------------------------------------------------
 
-  /** Puts a card on the glasses, or keeps it for later: the gate decides. */
+  /** Puts a card on the glasses, or keeps it for later. */
   publish(module: ModuleId, draft: Draft): Promise<{ card: Card; created: boolean }> {
     return this.#turns.changing((turn) => this.put(turn, module, draft));
   }
@@ -62,9 +62,7 @@ export class Screen {
         return { card: toCard(rows[0]), created: false };
       }
     }
-    const searchable = [draft.text, text, body ?? ""].join("\n"); // before cutting as well, so that rules can match all of it
-    const urgency = draft.urgency ?? "normal";
-    const verdict = draft.asked_for ? ASKED : decide({ source: draft.source, urgency, question: Boolean(draft.options?.length), searchable }, turn.state.gate, now, await countLit(sql, now));
+    const verdict = draft.asked_for ? ASKED : decide({ question: Boolean(draft.options?.length), urgency: draft.urgency ?? "normal" }, await countLit(sql, now));
     const card = await insert(turn, module, { ...draft, text, body }, verdict, verdict.status === "queued" && !draft.asked_for);
     await writeLog(sql, now, { what: "arrived", card, note: verdict.gate_reason });
     return { card, created: true };
@@ -94,7 +92,7 @@ export class Screen {
 
   /** The wearer went on to what waits: open questions they have not just `seen`, oldest first, then held
    *  cards, high urgency first, then newest. A card is used up by it, a question only by its answer. */
-  glance({ event_id, seen }: { event_id: string; seen: string[] }, drill = false): Promise<{ card: ScreenCard | null }> {
+  glance({ event_id, seen }: { event_id: string; seen: string[] }): Promise<{ card: ScreenCard | null }> {
     return this.#turns.changing(async (turn) => {
       const { sql, now } = turn;
       if (!(await isNewEvent(sql, now, "glance", event_id))) return firstReply(sql, "glance", event_id);
@@ -111,13 +109,13 @@ export class Screen {
       }
       const reply = { card: card && laidOut(turn, card) };
       await keepReply(sql, "glance", event_id, reply);
-      await writeLog(sql, now, { what: "looked", card: card ?? undefined, drill });
+      await writeLog(sql, now, { what: "looked", card: card ?? undefined });
       return reply;
     });
   }
 
-  /** What happened on the glasses. `drill`: the web app plays them. */
-  async event(event: DeviceEvent, drill = false): Promise<EventReply> {
+  /** What happened on the glasses. */
+  async event(event: DeviceEvent): Promise<EventReply> {
     if (event.type === "open") await this.#modules.get(event.module)!.prepare?.();
     if (event.type === "said" && !event.card_id && !event.module) await this.#opened(event.text)?.prepare?.();
     return this.#turns.changing(async (turn): Promise<EventReply> => {
@@ -131,7 +129,7 @@ export class Screen {
       if (event.type === "status") return { applied: true };
 
       if (event.type === "open" || event.type === "said" || event.type === "answer") {
-        const card = event.type === "open" ? await this.#chosen(turn, event.module, drill) : event.type === "said" ? await this.#heard(turn, event, drill) : await this.#answered(turn, event.card_id, event.option, "glasses", drill);
+        const card = event.type === "open" ? await this.#chosen(turn, event.module) : event.type === "said" ? await this.#heard(turn, event) : await this.#answered(turn, event.card_id, event.option, "glasses");
         if (card === false) return { applied: false };
         const reply = { applied: true, ...(card && { card }) };
         await keepReply(sql, "event", event.event_id, reply);
@@ -147,7 +145,7 @@ export class Screen {
         const why = event.type === "later" ? "put off on the glasses" : "not answered in time on the glasses";
         await sql.query("update cards set status = 'held', gate_reason = $2 where id = $1", [card.id, `held: ${why}`]);
       }
-      await writeLog(sql, now, { what: event.type === "delivered" ? "shown" : event.type, card, drill });
+      await writeLog(sql, now, { what: event.type === "delivered" ? "shown" : event.type, card });
       return { applied: true };
     });
   }
@@ -209,46 +207,46 @@ export class Screen {
   // Responses ------------------------------------------------------------------------
 
   /** Words about a card go to its module. With no card they open a module, or go to an agent after the wake word. */
-  async #heard(turn: Turn, event: Said, drill: boolean): Promise<ScreenCard | undefined> {
+  async #heard(turn: Turn, event: Said): Promise<ScreenCard | undefined> {
     const { sql, now, on } = turn;
     const said = afterWakeWord(event.text);
     const text = said ?? event.text;
     if (event.card_id) {
       const card = await findCard(sql, event.card_id);
       const reply = await this.#respond(turn, { card, page: event.page ?? 0, option: null, text });
-      await writeLog(sql, now, { what: reply === false ? "unheard" : "said", card, note: reply === false ? event.text : text, drill });
-      return reply === false ? note(OFF[card.module === "search" ? "search" : "agents"]!) : reply;
+      await writeLog(sql, now, { what: reply === false ? "unheard" : "said", card, note: reply === false ? event.text : text });
+      return reply === false ? note(OFF[card.module === "calendar" ? "agents" : card.module]) : reply; // what is said about the calendar is for them
     }
-    if (event.module) return this.#asked(turn, this.#modules.get(event.module)!, event.text, drill);
+    if (event.module) return this.#asked(turn, this.#modules.get(event.module)!, event.text);
     const module = this.#opened(event.text);
     if (module?.open && on[module.id]) {
-      await writeLog(sql, now, { what: "command", note: event.text, drill });
+      await writeLog(sql, now, { what: "command", note: event.text });
       return this.#shown(turn, module.id, await module.open(turn));
     }
-    if (said !== null && on.agents) return this.#asked(turn, this.#modules.get("agents")!, text, drill);
+    if (said !== null && on.agents) return this.#asked(turn, this.#modules.get("agents")!, text);
     const any = said === null && !module ? [...this.#modules.values()].find(({ id, takesAnything }) => takesAnything && on[id]) : undefined;
-    if (any) return this.#asked(turn, any, text, drill);
-    await writeLog(sql, now, { what: "unheard", note: event.text, drill });
-    if (module) return note(OFF[module.id]!);
+    if (any) return this.#asked(turn, any, text);
+    await writeLog(sql, now, { what: "unheard", note: event.text });
+    if (module) return note(OFF[module.id]);
     if (said !== null) return note("Agents are off");
     return note(sayHint(on));
   }
 
   /** Words for this module, about no card. */
-  async #asked(turn: Turn, module: Module, text: string, drill: boolean): Promise<ScreenCard | undefined> {
+  async #asked(turn: Turn, module: Module, text: string): Promise<ScreenCard | undefined> {
     if (!module.ask) throw new HTTPException(422, { message: "module: takes no words." });
     const { sql, now, on } = turn;
-    await writeLog(sql, now, { what: !on[module.id] ? "unheard" : module.id === "search" ? "searched" : "said", note: text, drill });
-    if (!on[module.id]) return note(OFF[module.id]!);
+    await writeLog(sql, now, { what: !on[module.id] ? "unheard" : module.id === "search" ? "searched" : "said", note: text });
+    if (!on[module.id]) return note(OFF[module.id]);
     await module.ask(turn, text);
   }
 
   /** Chosen in the menu. */
-  async #chosen(turn: Turn, id: ModuleId, drill: boolean): Promise<ScreenCard> {
+  async #chosen(turn: Turn, id: ModuleId): Promise<ScreenCard> {
     const module = this.#modules.get(id)!;
     if (!module.open) throw new HTTPException(422, { message: "module: can't be opened." });
-    if (!turn.on[id]) return note(OFF[id]!); // switched off since the menu came up
-    await writeLog(turn.sql, turn.now, { what: "command", note: menuOf(turn.on).find((item) => item.id === id)?.name ?? id, drill });
+    if (!turn.on[id]) return note(OFF[id]); // switched off since the menu came up
+    await writeLog(turn.sql, turn.now, { what: "command", note: menuOf(turn.on).find((item) => item.id === id)?.name ?? id });
     return this.#shown(turn, id, await module.open(turn));
   }
 
@@ -259,14 +257,14 @@ export class Screen {
   }
 
   /** Closes the question. False if it was closed already. */
-  async #answered(turn: Turn, id: string, option: number, via: "glasses" | "web", drill = false): Promise<ScreenCard | undefined | false> {
+  async #answered(turn: Turn, id: string, option: number, via: "glasses" | "web"): Promise<ScreenCard | undefined | false> {
     const { sql, now } = turn;
     const card = await findCard(sql, id);
     if (!isQuestion(card)) throw new HTTPException(422, { message: "Only a question can be answered." });
     if (option >= card.options.length) throw new HTTPException(422, { message: `option must be from 0 to ${card.options.length - 1}.` });
     if (!isOpen(card)) return false;
     await sql.query("update cards set status = 'answered', answer = $2, answered_via = $3, answered_at = $4 where id = $1", [id, option, via, now.toISOString()]);
-    await writeLog(sql, now, { what: "answered", card, note: card.options[option], drill });
+    await writeLog(sql, now, { what: "answered", card, note: card.options[option] });
     return (await this.#respond(turn, { card, page: 0, option: card.options[option], text: null })) || undefined;
   }
 
@@ -277,16 +275,16 @@ export class Screen {
     return this.#shown(turn, module, reply);
   }
 
-  /** A card the wearer asked for: it lights up right away, whatever the gate says, and doesn't count for its limit. */
+  /** A card the wearer asked for: it lights up right away, and doesn't count for the limit. */
   async #shown(turn: Turn, module: ModuleId, draft: Draft): Promise<ScreenCard> {
     return laidOut(turn, await insert(turn, module, { ...draft, ...fitting(draft) }, { ...ASKED, status: "delivered" }, false));
   }
 }
 
 const ASKED = { status: "queued", gate_reason: "now: the wearer asked for it" } as const;
-const OFF: Partial<Record<ModuleId, string>> = { agents: "Agents are off", search: "The web search is off", todo: "To-dos are off", calendar: "The calendar is off" };
+const OFF: Record<ModuleId, string> = { agents: "Agents are off", search: "The web search is off", todo: "To-dos are off", calendar: "The calendar is off" };
 const note = (text: string): ScreenCard => ({ id: null, pages: [wrap(text).join("\n")], side: [], options: [], confirm: false, loops: false });
-const laidOut = ({ state }: Turn, card: Card): ScreenCard => toScreen(card, { ...INFO_BAR_DEFAULT, ...state.info_bar });
+const laidOut = ({ state }: Turn, card: Card): ScreenCard => toScreen(card, timeStyle(state));
 
 /** Nothing is lost silently: text that was cut goes above the publisher's own details. */
 function fitting({ text: given, body, pages, options }: Draft): { text: string; body: string | null } {
@@ -312,7 +310,7 @@ async function insert({ sql, now }: Turn, module: ModuleId, draft: Draft, { stat
   return toCard(rows[0]);
 }
 
-/** How many cards the gate let through in the last hour, whatever happened to them since. */
+/** How many cards lit up by themselves in the last hour, whatever happened to them since. */
 export async function countLit(sql: Sql, now: Date): Promise<number> {
   const { rows } = await sql.query<{ n: number }>("select count(*) as n from cards where lit and created_at > $1", [
     new Date(now.getTime() - 60 * MINUTE).toISOString(),

@@ -18,9 +18,7 @@ kill_timeout = "15s" # time for a last backup
 [http_service]
   internal_port = 8080
   force_https = true
-  # The server is always on. Only the button in the web app turns it off, and on again.
-  # Fly must do neither by itself:
-  # with autostart, any webhook would turn it back on.
+  # The server is always on. Fly must neither stop nor start it by itself.
   # Never run two machines: waiting requests are woken from memory.
   auto_stop_machines = "off"
   auto_start_machines = false
@@ -33,7 +31,7 @@ kill_timeout = "15s" # time for a last backup
     timeout = "5s"
     grace_period = "20s"
 
-# A clean end stays off. Only a crash starts it again.
+# A clean end stays off until the button in the web app. Only a crash starts it again.
 [[restart]]
   policy = "on-failure"
 

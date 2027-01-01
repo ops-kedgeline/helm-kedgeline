@@ -16,8 +16,6 @@ CHECKS = {
     "server types": ("server", "npm run typecheck"),
     "agent tool tests": ("mcp", "npm test"),
     "agent tool types": ("mcp", "npm run typecheck"),
-    "agent behaviour tests": ("agents", "npm test"),
-    "agent behaviour types": ("agents", "npm run typecheck"),
     "web tests": ("web", "npm test"),
     "web types and build": ("web", "npm run build"),
 }

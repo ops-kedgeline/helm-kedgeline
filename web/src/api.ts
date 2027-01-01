@@ -1,4 +1,4 @@
-import type { Card, Controls, DeviceEvent, EventReply, Feature, Features, Helper, LogEntry, Photo, RemotePress, ScreenCard, Status, InfoBarData, InfoBarSettings } from "../../shared/contract.ts";
+import type { Card, DeepSeekUse, DeviceEvent, EventReply, Feature, Features, InfoBarData, LogEntry, RemotePress, ScreenCard, TimeStyle } from "../../shared/contract.ts";
 import type { Connection } from "./connection.ts";
 
 export interface ServerStatus {
@@ -6,8 +6,6 @@ export interface ServerStatus {
   counts: { queued: number; held: number; open_asks: number };
   now_last_hour: number;
   features: Features;
-  controls: Controls; // what counts now
-  off_in_s: number | null; // null = it does not turn itself off
 }
 
 /** `status` is the HTTP status, or 0 when no usable answer came back. */
@@ -56,16 +54,11 @@ export class Api {
     throw new ApiError(response.ok ? 0 : response.status, reason);
   }
 
-  /** Someone is using the web app, so the server should stay on. */
-  active() {
-    return this.#call<Pick<ServerStatus, "off_in_s">>("POST", "/v1/active");
-  }
-
   status() {
     return this.#call<ServerStatus>("GET", "/v1/status");
   }
 
-  async cards(query: { status?: Status; questions?: boolean; limit?: number; before?: string } = {}) {
+  async cards(query: { questions?: boolean; limit?: number; before?: string } = {}) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) params.set(key, String(value));
@@ -90,50 +83,43 @@ export class Api {
     return (await this.#call<{ entries: LogEntry[] }>("GET", `/v1/log?limit=${query.limit}${before}`)).entries;
   }
 
-  photo(id: string) {
-    return this.#call<Photo>("GET", `/v1/photos/${encodeURIComponent(id)}`);
-  }
-
-  deletePhoto(id: string) {
-    return this.#call<void>("DELETE", `/v1/photos/${encodeURIComponent(id)}`);
-  }
-
   /** The next card for the glasses, or undefined after `wait` seconds without one. */
-  async drillNext(wait: number) {
-    return (await this.#call<{ card: ScreenCard } | undefined>("GET", `/v1/drill/next?wait=${wait}`))?.card;
+  async next(wait: number) {
+    return (await this.#call<{ card: ScreenCard } | undefined>("GET", `/v1/device/next?wait=${wait}`))?.card;
   }
 
-  drillEvent(event: DeviceEvent) {
-    return this.#call<EventReply>("POST", "/v1/drill/events", event);
+  event(event: DeviceEvent) {
+    return this.#call<EventReply>("POST", "/v1/device/events", event);
   }
 
   /** The next one that waits, or null. */
-  async drillGlance(event_id: string, seen: string[]) {
-    return (await this.#call<{ card: ScreenCard | null }>("POST", "/v1/drill/glance", { event_id, seen })).card;
+  async glance(event_id: string, seen: string[]) {
+    return (await this.#call<{ card: ScreenCard | null }>("POST", "/v1/device/glance", { event_id, seen })).card;
   }
 
-  /** What a press on the dark glasses shows. */
-  drillInfoBar() {
-    return this.#call<InfoBarData>("POST", "/v1/drill/info-bar", {});
+  /** The time as this device shows it, the battery, what waits, and the menu. */
+  infoBar() {
+    return this.#call<InfoBarData>("POST", "/v1/device/info-bar", timeStyle());
   }
 
-  /** The next press of a remote after this one, or null after `wait` seconds without one. */
-  async drillRemote(after: number, wait: number) {
-    return (await this.#call<{ press: RemotePress | null }>("GET", `/v1/drill/remote?after=${after}&wait=${wait}`)).press;
+  /** The next press of the watch after this one, or null after `wait` seconds without one. */
+  async remote(after: number, wait: number) {
+    return (await this.#call<{ press: RemotePress | null }>("GET", `/v1/device/remote?after=${after}&wait=${wait}`)).press;
   }
 
-  /** What Helm's own agent has used. */
-  helper() {
-    return this.#call<Helper>("GET", "/v1/helper");
+  deepseek() {
+    return this.#call<DeepSeekUse>("GET", "/v1/deepseek");
   }
 
   setFeature(feature: Feature, on: boolean) {
     return this.#call<Features>("PUT", "/v1/features", { feature, on });
   }
+}
 
-  saveInfoBar(settings: InfoBarSettings) {
-    return this.#call<InfoBarSettings>("PUT", "/v1/info-bar", settings);
-  }
+/** How this phone or computer shows the time. */
+export function timeStyle(): TimeStyle {
+  const { timeZone, hour12 } = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions();
+  return { timezone: timeZone, hours24: !hour12 };
 }
 
 export function reason(error: unknown): string {

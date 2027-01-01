@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Power, PowerState } from "../../shared/contract.ts";
 import { reason } from "./api.ts";
 import type { Connection } from "./connection.ts";
@@ -7,12 +7,11 @@ import { useRefresh } from "./server-state.ts";
 export const POWER_POLL_MS = 2_000;
 const GIVE_UP_MS = 60_000;
 
-/** Reads the power switch, or sets it. Null when this page has no switch for that server. */
-export async function askPower(connection: Connection, on?: boolean): Promise<PowerState | null> {
+/** Whether the server runs. With `restart` it is started again, or started at all. Null when this page has no switch for that server. */
+export async function askPower(connection: Connection, restart = false): Promise<PowerState | null> {
   const response = await fetch(new URL("/api/power", location.origin), {
-    method: on === undefined ? "GET" : "POST",
-    headers: { Authorization: `Bearer ${connection.token}`, ...(on === undefined ? {} : { "Content-Type": "application/json" }) },
-    body: on === undefined ? undefined : JSON.stringify({ on }),
+    method: restart ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${connection.token}` },
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(60_000),
@@ -55,14 +54,14 @@ export function usePower(connection: Connection) {
   }, [connection, round]);
   useRefresh(check, POWER_POLL_MS);
 
-  async function turn(on: boolean) {
+  async function restart() {
     const before = state;
     setProblem("");
-    setState(on ? "starting" : "stopping");
+    setState("starting");
     since.current = 0;
     presses.current++;
     try {
-      const fresh = await askPower(connection, on);
+      const fresh = await askPower(connection, true);
       setState(fresh);
       if (fresh === "starting" || fresh === "stopping") setRound((n) => n + 1);
     } catch (caught) {
@@ -75,28 +74,20 @@ export function usePower(connection: Connection) {
 
   const recheck = useCallback(() => setRound((n) => n + 1), []);
 
-  return { state, problem, turn, recheck };
+  return { state, problem, restart, recheck };
 }
 
 export type PowerSwitch = ReturnType<typeof usePower>;
 
-/** The server's state, what is said about it, and the button. */
-export function PowerButton({ power, children }: { power: PowerSwitch; children: ReactNode }) {
-  const { state, problem, turn } = power;
+/** For when the server hangs, or is off. Nothing is lost: its data is on a disk. */
+export function PowerButton({ power }: { power: PowerSwitch }) {
+  const { state, problem, restart } = power;
   if (!state && !problem) return null;
   const moving = state === "starting" || state === "stopping";
   return (
     <div className="power">
-      {problem && <span role="alert" className="problem">{problem}</span>}
-      {state && (
-        <>
-          <span role="status">Server {state}</span>
-          {children}
-          <button disabled={moving && !problem} onClick={() => void turn(state === "off" || state === "stopping")}>
-            {state === "off" || state === "stopping" ? "Turn on" : "Turn off"}
-          </button>
-        </>
-      )}
+      {state && <button className="quiet" disabled={moving && !problem} onClick={() => void restart()}>{state === "off" ? "Turn on" : moving ? `Server ${state}` : "Restart server"}</button>}
+      {problem && <p role="alert" className="problem">{problem}</p>}
     </div>
   );
 }

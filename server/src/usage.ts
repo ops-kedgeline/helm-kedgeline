@@ -1,5 +1,5 @@
-// How many of DeepSeek's tokens went to Helm's own agent and the web search, a row a day (UTC).
-import type { Helper } from "../../shared/contract.ts";
+// How many of DeepSeek's tokens went to the web search and the to-do list, a row a day (UTC).
+import type { DeepSeekUse } from "../../shared/contract.ts";
 import type { Turns } from "./turns.ts";
 
 export interface Tokens {
@@ -16,9 +16,9 @@ export class Usage {
   }
 
   /** Today and this month. */
-  async used(): Promise<Pick<Helper, "today" | "month">> {
+  async used(): Promise<Pick<DeepSeekUse, "today" | "month">> {
     const today = this.#turns.clock().toISOString().slice(0, 10);
-    const { rows } = await this.#turns.db.query<Helper["month"] & { today: number; tokens: number }>(
+    const { rows } = await this.#turns.db.query<DeepSeekUse["month"] & { today: number; tokens: number }>(
       `select coalesce(sum(calls), 0) as calls, coalesce(sum(input), 0) as input,
         coalesce(sum(cached), 0) as cached, coalesce(sum(output), 0) as output,
         coalesce(sum(calls) filter (where day = $1), 0) as today,

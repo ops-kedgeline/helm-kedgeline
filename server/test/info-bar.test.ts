@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { CONTROLS_DEFAULT, INFO_BAR_DEFAULT, barParts, offsetMinutes } from "../../shared/contract.ts";
+import { barParts, offsetMinutes } from "../../shared/contract.ts";
 import { HOUR, setup } from "./helper.ts";
 
 type T = Awaited<ReturnType<typeof setup>>;
-/** What counts while taps are switched off, as they are at first. */
-const NO_TAPS = { ...CONTROLS_DEFAULT, tap: "none", double_tap: "none", triple_tap: "none" };
 const look = async (t: T, body: object = {}) => (await t.device("POST", "/v1/device/info-bar", body)).body;
 
 test("the info bar has the time and counts what waits, without using it up", async () => {
   const t = await setup();
   assert.deepEqual(await look(t, { battery: 64 }), {
-    show: INFO_BAR_DEFAULT, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64, talk: true, menu: [{ id: "agents", name: "Agents", asks: true }], controls: NO_TAPS,
+    hours24: true, utc: Date.parse("2026-01-15T12:00:00Z") / 1000, offset_min: 0, questions: 0, cards: 0, battery: 64, talk: true, menu: [{ id: "agents", name: "Agents", asks: true }], clock: true,
   });
   await t.card(); // held
   await t.card({ text: "Other", ttl_s: 60 });
@@ -28,44 +25,42 @@ test("the info bar has the time and counts what waits, without using it up", asy
   const { device } = (await t.api("GET", "/v1/status")).body;
   assert.deepEqual(device, { last_seen_at: "2026-01-15T12:30:00.000Z", battery: 64 });
   const { entries } = (await t.api("GET", "/v1/log")).body;
-  assert.equal(entries.filter((entry: { what: string }) => entry.what === "info-bar").length, 0, "looking at the time is not worth a line");
+  assert.deepEqual(entries.map(({ what }: { what: string }) => what), ["looked", "expired", "shown", "arrived", "arrived", "arrived"], "looking at the time is not worth a line");
 });
 
-test("saves what the info bar shows, and writes it down", async () => {
+test("shows the time as whoever asks reads it, and remembers that", async () => {
   const t = await setup("2026-07-01T12:00:00Z");
-  assert.deepEqual((await t.api("GET", "/v1/info-bar")).body, INFO_BAR_DEFAULT);
-  const show = { ...INFO_BAR_DEFAULT, hours24: false, battery: false, timezone: "America/New_York" };
-  assert.deepEqual(await t.api("PUT", "/v1/info-bar", show), { status: 200, body: show });
-  assert.deepEqual((await t.api("GET", "/v1/info-bar")).body, show);
-  const infoBar = await look(t);
-  assert.deepEqual([infoBar.show, infoBar.offset_min], [show, -240]);
-  assert.deepEqual((await t.api("POST", "/v1/drill/info-bar", {})).body, infoBar, "the same for the practice glasses");
-  assert.equal((await t.api("GET", "/v1/log")).body.entries[0].what, "info-bar");
+  const asked = await look(t, { timezone: "America/New_York", hours24: false });
+  assert.deepEqual([asked.hours24, asked.offset_min, barParts(asked)], [false, -240, { time: "8:00", battery: "", waiting: "" }]);
+  const again = await look(t);
+  assert.deepEqual([again.hours24, again.offset_min], [false, -240]);
+  const half = await look(t, { hours24: true });
+  assert.deepEqual([half.hours24, half.offset_min], [true, -240]);
 });
 
-test("refuses an info bar that shows nothing, or makes no sense", async () => {
+test("what was saved by an older version still counts, and its other settings don't", async () => {
+  const t = await setup("2026-07-01T12:00:00Z");
+  await t.db.query("update state set info_bar = $1", [JSON.stringify({ time: false, battery: false, hours24: false, chime: true, timezone: "America/Chicago" })]);
+  const infoBar = await look(t, { battery: 20 });
+  assert.deepEqual([infoBar.hours24, infoBar.offset_min, infoBar.show], [false, -300, undefined]);
+  assert.deepEqual(barParts(infoBar), { time: "7:00", battery: "20", waiting: "" });
+  assert.deepEqual((await t.db.query<{ info_bar: object }>("select info_bar from state")).rows[0].info_bar, { timezone: "America/Chicago", hours24: false });
+});
+
+test("the clock's switch goes along with it", async () => {
   const t = await setup();
-  const { hours24, ...missing } = INFO_BAR_DEFAULT;
-  const wrong: [object, RegExp][] = [
-    [{ ...INFO_BAR_DEFAULT, time: false, battery: false, waiting: false }, /at least one/],
-    [{ ...INFO_BAR_DEFAULT, timezone: "Mars/Base" }, /Europe\/London/],
-    [{ ...INFO_BAR_DEFAULT, seconds: true }, /seconds/],
-    [missing, /hours24/],
-    [{ ...INFO_BAR_DEFAULT, controls: { ...CONTROLS_DEFAULT, hold: "back", tap: "speak" } }, /Taps can't answer questions/],
-    [{ ...INFO_BAR_DEFAULT, controls: { ...CONTROLS_DEFAULT, press: "none" } }, /go to the next one/],
-    [{ ...INFO_BAR_DEFAULT, controls: { ...CONTROLS_DEFAULT, press: "jump" } }, /press/],
-    [{ ...INFO_BAR_DEFAULT, controls: { press: "next", hold: "speak" } }, /double_press/],
-  ];
-  for (const [body, reason] of wrong) {
-    const { status, body: answer } = await t.api("PUT", "/v1/info-bar", body);
+  await t.flip("clock", false);
+  assert.equal((await look(t)).clock, false);
+});
+
+test("refuses what makes no sense, and strangers", async () => {
+  const t = await setup();
+  for (const [body, reason] of [[{ battery: 101 }, /battery/], [{ timezone: "Mars/Base" }, /Europe\/London/], [{ hours24: "yes" }, /hours24/]] as const) {
+    const { status, body: answer } = await t.device("POST", "/v1/device/info-bar", body);
     assert.equal(status, 422);
     assert.match(answer.error, reason);
   }
-  assert.deepEqual((await t.api("GET", "/v1/info-bar")).body, INFO_BAR_DEFAULT);
-  assert.equal((await t.device("POST", "/v1/device/info-bar", { battery: 101 })).status, 422);
-  assert.equal((await t.api("POST", "/v1/device/info-bar", {})).status, 401);
-  assert.equal((await t.device("PUT", "/v1/info-bar", INFO_BAR_DEFAULT)).status, 401);
-  assert.equal(await t.glance(randomUUID()), null);
+  assert.equal((await t.remote("POST", "/v1/device/info-bar", {})).status, 401);
 });
 
 test("knows each time zone's offset, in summer and winter", () => {
@@ -74,24 +69,4 @@ test("knows each time zone's offset, in summer and winter", () => {
   for (const [zone, inWinter, inSummer] of [["UTC", 0, 0], ["Europe/London", 0, 60], ["America/St_Johns", -210, -150], ["Asia/Kathmandu", 345, 345]] as const) {
     assert.deepEqual([offsetMinutes(zone, winter), offsetMinutes(zone, summer)], [inWinter, inSummer], zone);
   }
-});
-
-test("a setting that is newer than what was saved has its default", async () => {
-  const t = await setup();
-  const { chime, ...saved } = { ...INFO_BAR_DEFAULT, hours24: false };
-  await t.db.query("update state set info_bar = $1", [JSON.stringify(saved)]);
-  assert.deepEqual((await t.api("GET", "/v1/info-bar")).body, { ...saved, chime });
-  assert.deepEqual((await t.device("POST", "/v1/device/info-bar", { battery: 64 })).body.show, { ...saved, chime });
-});
-
-test("the wearer chooses what each press and tap does, and taps only count while they are on", async () => {
-  const t = await setup();
-  const controls = { press: "speak", hold: "back", double_press: "next", tap: "next", double_tap: "speak", triple_tap: "none" };
-  assert.equal((await t.api("PUT", "/v1/info-bar", { ...INFO_BAR_DEFAULT, controls })).status, 200);
-  const now = async () => [(await look(t)).controls, (await t.api("GET", "/v1/status")).body.controls];
-  const without = { ...controls, tap: "none", double_tap: "none", triple_tap: "none" };
-  assert.deepEqual(await now(), [without, without]);
-  assert.deepEqual((await look(t)).show.controls, controls, "the choice is kept");
-  await t.api("PUT", "/v1/features", { feature: "taps", on: true });
-  assert.deepEqual(await now(), [controls, controls]);
 });
